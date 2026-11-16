@@ -4,16 +4,28 @@ import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
 import { paint, PaintedRow } from "./renderers";
+import { Formatters, modelNumber, scaledNumber, chooseUnits, decimalsFor, percentFn, dateFn } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter } from "./shared/codexThemeSettings";
-import { toRgba, surfaceTone } from "./shared/colorHelpers";
-import { formatModelNumber } from "./shared/numberFormat";
+import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
+import { mix } from "./shared/designTokens";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
 import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import VisualUpdateOptions = powerbi.extensibility.visual.VisualUpdateOptions;
 import VisualConstructorOptions = powerbi.extensibility.visual.VisualConstructorOptions;
 import ISelectionId = powerbi.visuals.ISelectionId;
+import VisualTooltipDataItem = powerbi.extensibility.VisualTooltipDataItem;
+
+type ColorKey = "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor";
+interface Mark { node: SVGElement; id: ISelectionId; row: PaintedRow }
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** The faintest blend of ink into the surface that still separates from it (chrome >= 1.5:1). */
+function chromeOn(ink: string, surface: string): string {
+    for (let t = .2; t <= 1.0001; t += .05) { const c = mix(surface, ink, t); if (contrastRatio(c, surface) >= 1.5) return c; }
+    return ink;
+}
 
 export class Visual implements IVisual {
     private root: HTMLElement;
@@ -26,13 +38,22 @@ export class Visual implements IVisual {
     private last?: VisualUpdateOptions;
     private destroyed = false;
     private tooltipOpen = false;
+    private hovered = -1;
+    private focusIndex = 0;
     private cleanup: (() => void)[] = [];
-    private marks: { node: SVGElement; id: ISelectionId }[] = [];
+    private marks: Mark[] = [];
+    private tooltipFor: (row: PaintedRow) => VisualTooltipDataItem[] = () => [];
     private signature?: CardSignatureHandle;
+    private markAt = (target: EventTarget | null): number => {
+        const el = (target as Element | null)?.closest?.("[data-i]");
+        if (!el || !this.root.contains(el)) return -1;
+        const i = Number(el.getAttribute("data-i"));
+        return this.marks[i]?.node === el ? i : -1;
+    };
     private context = (event: MouseEvent) => {
         event.preventDefault();
-        const item = this.marks.find(m => m.node.contains(event.target as Node));
-        this.selection.showContextMenu(item?.id || {}, { x: event.clientX, y: event.clientY });
+        const i = this.markAt(event.target);
+        this.selection.showContextMenu(i >= 0 ? this.marks[i].id : {}, { x: event.clientX, y: event.clientY });
     };
     private key = (event: KeyboardEvent) => {
         if (event.key !== "Escape") return;
@@ -42,7 +63,7 @@ export class Visual implements IVisual {
         event.preventDefault(); event.stopPropagation();
     };
     private backgroundClick = (event: MouseEvent) => {
-        if (this.host.hostCapabilities?.allowInteractions === false || event.ctrlKey || event.metaKey || this.marks.some(m => m.node.contains(event.target as Node))) return;
+        if (this.host.hostCapabilities?.allowInteractions === false || event.ctrlKey || event.metaKey || this.markAt(event.target) >= 0) return;
         this.selection.clear().then(() => this.applySelection());
     };
     constructor(options: VisualConstructorOptions) {
@@ -57,10 +78,19 @@ export class Visual implements IVisual {
         this.root.addEventListener("click", this.backgroundClick);
         this.gate = new LicenseGate(this.host, () => { if (!this.destroyed && this.last) this.update(this.last); }, "forecast-gap");
     }
-    private t(key: string): string { return this.loc.getDisplayName(key); }
+    private t(key: string, ...args: (string | number)[]): string {
+        return args.reduce<string>((s, a, i) => s.split(`{${i}}`).join(String(a)), this.loc.getDisplayName(key));
+    }
     private hideTooltip(): void {
         if (this.tooltipOpen) this.host.tooltipService.hide({ immediately: true, isTouchEvent: false });
-        this.tooltipOpen = false;
+        this.tooltipOpen = false; this.hovered = -1;
+    }
+    private showTooltip(i: number, point?: [number, number]): void {
+        const mark = this.marks[i];
+        if (!mark) return;
+        if (!point) { const box = mark.node.getBoundingClientRect(); point = [box.left + box.width / 2, box.top + box.height / 2]; }
+        this.host.tooltipService.show({ coordinates: point, isTouchEvent: false, dataItems: this.tooltipFor(mark.row), identities: [mark.id] });
+        this.tooltipOpen = true; this.hovered = i;
     }
     private clear(): void {
         this.hideTooltip();
@@ -70,12 +100,57 @@ export class Visual implements IVisual {
     }
     private applySelection(): void {
         if (this.destroyed) return;
-        const selected = this.selection.getSelectionIds();
+        const selected = this.selection.getSelectionIds() as ISelectionId[];
         for (const mark of this.marks) {
-            const active = selected.some(id => (id as ISelectionId).equals(mark.id));
+            const active = selected.length > 0 && selected.some(id => id.equals(mark.id));
             mark.node.setAttribute("aria-pressed", String(active));
-            mark.node.style.opacity = selected.length && !active ? ".35" : "1";
+            mark.node.style.opacity = selected.length && !active ? ".35" : "";
         }
+    }
+    private select(i: number, multi: boolean): void {
+        if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;
+        this.selection.select(this.marks[i].id, multi).then(() => this.applySelection());
+    }
+    private moveFocus(i: number): void {
+        const n = this.marks.length;
+        if (!n) return;
+        i = Math.max(0, Math.min(n - 1, i));
+        this.marks[this.focusIndex]?.node.setAttribute("tabindex", "-1");
+        this.focusIndex = i;
+        const target = this.marks[i].node;
+        target.setAttribute("tabindex", "0");
+        target.focus();
+    }
+    /** One listener set on the plot serves every mark (1,000 rows would otherwise carry 6,000). */
+    private wire(plot: HTMLElement): void {
+        const on = <K extends keyof HTMLElementEventMap>(name: K, fn: (e: HTMLElementEventMap[K]) => void) => {
+            plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
+        };
+        on("click", e => {
+            const i = this.markAt(e.target);
+            if (i < 0 || this.host.hostCapabilities?.allowInteractions === false) return;
+            e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey);
+        });
+        on("mouseover", e => { const i = this.markAt(e.target); if (i >= 0 && i !== this.hovered) this.showTooltip(i, [e.clientX, e.clientY]); });
+        on("mouseout", e => { if (this.markAt(e.relatedTarget) !== this.hovered) this.hideTooltip(); });
+        on("focusin", e => {
+            const i = this.markAt(e.target);
+            if (i < 0) return;
+            if (i !== this.focusIndex) { this.marks[this.focusIndex]?.node.setAttribute("tabindex", "-1"); this.focusIndex = i; this.marks[i].node.setAttribute("tabindex", "0"); }
+            this.showTooltip(i);
+        });
+        on("focusout", () => this.hideTooltip());
+        on("keydown", e => {
+            const i = this.markAt(e.target);
+            if (i < 0) return;
+            const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+            if (e.key in step) this.moveFocus(i + step[e.key]);
+            else if (e.key === "Home") this.moveFocus(0);
+            else if (e.key === "End") this.moveFocus(this.marks.length - 1);
+            else if (e.key === "Enter" || e.key === " ") { if (this.host.hostCapabilities?.allowInteractions !== false) e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey); }
+            else return;
+            e.preventDefault();
+        });
     }
     public update(options: VisualUpdateOptions): void {
         if (this.destroyed) return;
@@ -84,40 +159,63 @@ export class Visual implements IVisual {
         let failed = false;
         try {
             this.clear();
-            this.root.style.width = `${Math.max(0, options.viewport.width)}px`;
-            this.root.style.height = `${Math.max(0, options.viewport.height)}px`;
+            const vw = Math.max(0, options.viewport.width), vh = Math.max(0, options.viewport.height);
+            this.root.style.width = `${vw}px`;
+            this.root.style.height = `${vh}px`;
             if (this.gate.blockedThisFrame(options.dataViews)) { this.root.style.background = "transparent"; return; }
             const dv = options.dataViews?.[0];
             this.settings = dv ? this.service.populateFormattingSettingsModel(Settings, dv) : new Settings();
             const s = this.settings, palette = this.host.colorPalette, hc = palette.isHighContrast;
             s.codexTheme.reveal();
+            const pageBg = palette.background?.value || "#ffffff", pageFg = palette.foreground?.value || "#000000";
             const bg = s.background.backgroundColor.value.value;
+            const bgOn = s.background.show.value !== false;
             const theme = resolveCodexTheme(s.codexTheme, { hcActive: hc, autoBgHex: bg, autoTheme: surfaceTone(bg),
-                autoTransparencyPct: bound(s.background.transparency.value, 0, 0, 100), behindHex: palette.background?.value || "#ffffff" });
-            const dark = theme.theme === "dark", ink = hc ? palette.foreground.value : dark ? "#f2f2f7" : "#242433";
-            const surface = hc ? palette.background.value : theme.surfaceHex;
-            this.root.style.background = hc ? surface : s.background.show.value ? toRgba(theme.bgHex, theme.transparencyPct) : "transparent";
+                autoTransparencyPct: bound(s.background.transparency.value, 0, 0, 100), behindHex: pageBg });
+            // Background off (2026-11-17 amendment): no surface is painted in ANY mode, so ink and chrome come
+            // from the host page palette; a forced mode keeps only its mark/accent colours.
+            const pageDark = surfaceTone(pageBg) === "dark";
+            const dark = bgOn ? theme.theme === "dark" : pageDark;
+            const marksDark = bgOn ? dark : theme.mode === "auto" ? pageDark : theme.theme === "dark";
+            const surface = hc ? pageBg : bgOn ? theme.surfaceHex : pageBg;
+            const ink = hc ? pageFg : bgOn ? (dark ? "#f2f2f7" : "#242433") :
+                contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastInk(pageBg, "#242433", "#f2f2f7");
+            const muted = hc ? ink : mutedInk(ink, surface, 4.5);
+            const grid = hc ? ink : chromeOn(ink, surface);
+            this.root.style.background = hc ? surface : bgOn ? toRgba(theme.bgHex, theme.transparencyPct) : "transparent";
             this.root.style.color = ink;
             this.root.style.setProperty("--fg-ink", ink);
+            this.root.style.setProperty("--fg-muted", muted);
             this.root.style.setProperty("--fg-surface", surface);
-            this.root.style.setProperty("--fg-scroll", hc ? ink : dark ? "#797986" : "#707080");
-            this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : dark ? "#bea4ed" : "#8056cf",
+            this.root.style.setProperty("--fg-scroll", grid);
+            const accent = dark ? "#bea4ed" : "#8056cf";
+            this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
                 { size: 20, thickness: 2, cardRadius: 0, glowMix: 0, highContrast: hc });
             const content = document.createElement("div"); content.className = "fg-content"; this.root.appendChild(content);
             const pad = s.contentPadding;
-            content.style.padding = [pad.top, pad.right, pad.bottom, pad.left].map(v => `${bound(v.value, 12, 0, 80) + 2}px`).join(" ");
+            // PA1: padding is measured inside the 2px corner-bracket stroke.
+            const pads = [pad.top, pad.right, pad.bottom, pad.left].map(v => bound(v.value, 12, 0, 80) + 2);
+            content.style.padding = pads.map(v => `${v}px`).join(" ");
+            const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
+            const compact = innerH < 190 || innerW < 240;
+            if (compact) content.classList.add("fg-compact");
+            const keep = s.codexTheme.keepReportColours.value !== false;
+            const forced = theme.mode !== "auto";
             const title = s.titleSettings;
             if (title.showTitle.value && title.titleText.value) {
                 const el = document.createElement("div"); el.className = "fg-title"; el.textContent = title.titleText.value;
+                const user = title.titleColor.value.value, explicit = !!dv?.metadata.objects?.titleSettings?.titleColor;
                 Object.assign(el.style, { fontFamily: title.titleFontFamily.value, fontSize: `${bound(title.titleFontSize.value, 14, 9, 36)}px`,
                     fontWeight: title.titleBold.value ? "700" : "400", fontStyle: title.titleItalic.value ? "italic" : "normal",
                     textDecoration: title.titleUnderline.value ? "underline" : "none", textAlign: title.titleAlign.value,
-                    color: hc ? ink : dv?.metadata.objects?.titleSettings?.titleColor && s.codexTheme.keepReportColours.value ? title.titleColor.value.value : ink });
+                    color: hc || !explicit ? ink : keep || !forced ? user : contrastRatio(user, surface) >= 4.5 ? user : ink });
                 content.appendChild(el);
             }
-            const notice = (key: string, suffix = "") => {
-                const el = document.createElement("div"); el.className = "fg-notice"; el.setAttribute("role", "status");
-                el.textContent = this.t(key) + suffix; content.appendChild(el);
+            let notices: HTMLElement | undefined;
+            const notice = (key: string, ...args: (string | number)[]) => {
+                if (!notices) { notices = document.createElement("div"); notices.className = "fg-notices"; notices.setAttribute("role", "status"); content.appendChild(notices); }
+                const el = document.createElement("div"); el.className = "fg-notice";
+                el.textContent = this.t(key, ...args); el.title = el.textContent; notices.appendChild(el);
             };
             if (!dv) { notice("setup"); return; }
             const categories = dv.categorical?.categories?.filter(c => c.source.roles?.period) || [];
@@ -133,84 +231,149 @@ export class Visual implements IVisual {
             if (!category.values.length) { notice("empty"); return; }
             const count = Math.min(1000, category.values.length);
             const model = compute(Array.from({ length: count }, (_, i) => ({ actual: actual.values[i], forecast: forecast.values[i] })));
-            if (dv.metadata.segment) notice("subset");
-            if (category.values.length >= 1000) notice("rowCap");
-            if (model.skipped) notice("skipped", `: ${model.skipped}`);
-            if (model.zeroActual) notice("zeroActual", `: ${model.zeroActual}`);
+            const F = new Formatters(this.host.locale);
+            // F7: the limit notice fires only when the host says the data was cut (or more arrived than drawn).
+            if (dv.metadata.segment || category.values.length > count) notice("rowCap", F.nf(0, 0).format(count));
+            const count0 = (n: number) => F.nf(0, 0).format(n);
+            if (model.skipped) notice("skipped", count0(model.skipped));
+            if (model.zeroActual) notice("zeroActual", count0(model.zeroActual));
             if (model.overflow) notice("overflow");
-            if (model.rows.some(r => r.actual !== null && r.actual < 0)) notice("negativeBias");
+            if (model.negativeSum && s.comparison.showBias.value !== false) notice("negativeBias");
             if (!model.paired) { notice("noPairs"); return; }
-            const percent = (n: number | null) => n === null ? this.t("unavailable") : `${n.toLocaleString(this.host.locale, { maximumFractionDigits: 2 })}%`;
-            const format = (n: number | null, fmt = actual.source.format) => {
-                if (n === null) return this.t("unavailable");
-                if (Math.abs(n) >= 1e12 || (n !== 0 && Math.abs(n) < 1e-4)) return n.toExponential(3) + (fmt?.includes("%") ? ` ${this.t("fractionUnit")}` : "");
-                return formatModelNumber(n, fmt, this.host.locale);
+
+            // ---- formatting: one set of formatters per render (F10) ----
+            const unavailable = this.t("unavailable");
+            const pct1 = percentFn(F, 1, unavailable), pct2 = percentFn(F, 2, unavailable), biasPct = percentFn(F, 1, unavailable, true);
+            const exact = (fmt: string | undefined) => {
+                const base = modelNumber(fmt, F);
+                return (n: number | null) => n === null ? unavailable :
+                    Math.abs(n) >= 1e12 || (n !== 0 && Math.abs(n) < 1e-4) ? n.toExponential(3) + (fmt?.includes("%") ? ` ${this.t("fractionUnit")}` : "") : base(n);
             };
-            const header = document.createElement("div"); header.className = "fg-summary"; content.appendChild(header);
-            const metric = (key: string, value: string) => {
-                const el = document.createElement("div"); el.className = "fg-metric";
-                const label = document.createElement("span"); label.textContent = this.t(key);
-                const number = document.createElement("strong"); number.textContent = value;
-                el.append(label, number); header.appendChild(el);
+            const actualText = exact(actual.source.format), forecastText = exact(forecast.source.format);
+            const units = String(s.comparison.displayUnits.value?.value ?? "auto");
+            const fmt = actual.source.format;
+            const percentMeasure = !!fmt && fmt.replace(/\\./g, "").includes("%");
+            const fmtDigits = (() => { const m = (fmt || "").match(/\.([0#]+)/); return m ? (m[1].match(/0/g) || []).length : 0; })();
+            const axis = (maxAbs: number, step: number, auto: boolean) => {
+                const u = chooseUnits(auto && units === "none" ? "auto" : units, maxAbs, percentMeasure, k => this.t(k));
+                const stepDigits = decimalsFor((percentMeasure ? step * 100 : step) / u.divisor);
+                const digits = Math.max(stepDigits, u.divisor === 1 ? fmtDigits : 0);
+                const tick = scaledNumber(fmt, F, u, digits, digits);
+                const value = u.divisor === 1 && !auto ? (n: number) => actualText(n) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1));
+                return { tick, value };
             };
-            metric("mape", percent(model.mape));
-            if (s.comparison.showBias.value) metric("bias", percent(model.bias));
-            metric("above", `${model.above} / ${model.paired}`);
+            const catFormat = category.source.format;
+            const asDate = dateFn(catFormat, F), asNumber = catFormat ? modelNumber(catFormat, F) : null;
+            const labelOf = (v: unknown) => v instanceof Date ? asDate(v) : typeof v === "number" && asNumber ? asNumber(v) :
+                v === null || v === undefined ? unavailable : String(v);
+
+            // ---- colours ----
             const explicit = dv.metadata.objects?.comparison;
-            const resolve = (key: "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor", fallback: string) =>
-                hc ? ink : explicit?.[key] && s.codexTheme.keepReportColours.value ? s.comparison[key].value.value : fallback;
-            const colors = { actual: resolve("actualColor", ink), forecast: resolve("forecastColor", dark ? "#bea4ed" : "#8056cf"),
-                positive: resolve("positiveColor", dark ? "#a3dd55" : "#217a40"), negative: resolve("negativeColor", dark ? "#f67da7" : "#b52a65"),
-                neutral: resolve("neutralColor", dark ? "#edc65d" : "#a36309") };
-            const polarity = s.comparison.polarity.value?.value ?? "good";
-            const color = (r: GapRow) => r.actual === null || r.forecast === null || r.actual === r.forecast || polarity === "neutral" ? colors.neutral :
-                ((r.actual > r.forecast) !== (polarity === "bad")) ? colors.positive : colors.negative;
+            const defaults: Record<ColorKey, string> = {
+                actualColor: ink, forecastColor: marksDark ? "#bea4ed" : "#8056cf",
+                positiveColor: marksDark ? "#a3dd55" : "#217a40", negativeColor: marksDark ? "#f67da7" : "#b52a65",
+                neutralColor: marksDark ? "#edc65d" : "#a36309"
+            };
+            const set = (key: ColorKey) => !!explicit?.[key];
+            // Mark colours: Automatic or Keep report colours -> the author's colour verbatim; a forced mode
+            // without Keep keeps it only while it separates from the surface (>= 1.3:1).
+            const mark = (key: ColorKey) => {
+                if (hc) return ink;
+                const user = s.comparison[key].value.value;
+                if (!set(key)) return defaults[key];
+                return keep || !forced || contrastRatio(user, surface) >= 1.3 ? user : defaults[key];
+            };
+            // Text painted in a mark colour must read (>= 4.5:1) unless the author set it and asked to keep it.
+            const asText = (key: ColorKey, c: string) => hc || (set(key) && keep) || contrastRatio(c, surface) >= 4.5 ? c : ink;
+            const colors = { actual: mark("actualColor"), forecast: mark("forecastColor"), positive: mark("positiveColor"),
+                negative: mark("negativeColor"), neutral: mark("neutralColor") };
+            const textColors = { positive: asText("positiveColor", colors.positive), negative: asText("negativeColor", colors.negative),
+                neutral: asText("neutralColor", colors.neutral) };
+            const polarity = String(s.comparison.polarity.value?.value ?? "good");
+            const sign = (r: GapRow): "positive" | "negative" | "neutral" => r.actual === null || r.forecast === null || r.actual === r.forecast || polarity === "neutral" ? "neutral" :
+                ((r.actual > r.forecast) !== (polarity === "bad")) ? "positive" : "negative";
             const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
-            if (s.comparison.showLegend.value) {
-                const legend = document.createElement("div"); legend.className = "fg-legend";
-                const keys = style === "columns" ? ["legendGap"] : style === "rows" ? ["legendDot", "legendRing"] : ["legendActual", "legendForecast"];
-                keys.forEach(key => { const item = document.createElement("span"); item.textContent = this.t(key); legend.appendChild(item); });
-                content.appendChild(legend);
+
+            // ---- summary: MAPE leads, bias reads as a phrase (drawn look) ----
+            const summary = document.createElement("div"); summary.className = "fg-summary"; content.appendChild(summary);
+            const span = (parent: HTMLElement, cls: string, text: string, tag = "span") => {
+                const el = document.createElement(tag); el.className = cls; el.textContent = text; parent.appendChild(el); return el;
+            };
+            const phrase = model.bias === null ? "" : model.bias > 0 ? this.t("ranHigh") : model.bias < 0 ? this.t("ranLow") : this.t("onTarget");
+            const biasDef = this.t("biasDefinition");
+            const showBias = s.comparison.showBias.value !== false;
+            if (style === "columns" && !compact) {
+                summary.classList.add("fg-scorecard");
+                const metric = (label: string, value: string, cls = "") => {
+                    const el = span(summary, `fg-metric ${cls}`.trim(), "", "div");
+                    span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
+                    return el;
+                };
+                metric(this.t("mape"), pct1(model.mape));
+                if (showBias) metric(phrase ? this.t("biasLabel", phrase) : this.t("bias"), biasPct(model.bias), "fg-bias").title = biasDef;
+                metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
+            } else {
+                summary.classList.add("fg-leadline");
+                span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
+                const sub = span(summary, "fg-sub", "", "div");
+                if (showBias) {
+                    const b = span(sub, "fg-bias", compact || !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` : this.t("biasLine", biasPct(model.bias), phrase));
+                    b.title = biasDef;
+                }
+                if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
             }
-            const plot = document.createElement("div"); plot.className = "fg-plot"; content.appendChild(plot);
+            // ---- legend with drawn swatches ----
+            if (s.comparison.showLegend.value !== false && innerH >= 230) {
+                const legend = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
+                const key = (text: string, draw: (svg: SVGSVGElement) => void) => {
+                    const item = span(legend, "fg-key", "");
+                    const svg = document.createElementNS(SVG_NS, "svg"); svg.setAttribute("width", "18"); svg.setAttribute("height", "10");
+                    svg.setAttribute("aria-hidden", "true"); draw(svg); item.appendChild(svg); span(item, "fg-key-text", text);
+                };
+                const el = (svg: SVGSVGElement, tag: string, attrs: Record<string, string | number>) => {
+                    const e = document.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, String(attrs[k])); svg.appendChild(e);
+                };
+                const above = sign({ index: 0, actual: 2, forecast: 1, gap: 1, ape: 0 }), below = sign({ index: 0, actual: 1, forecast: 2, gap: -1, ape: 0 });
+                if (style === "lines") {
+                    key(this.t("legendActual"), svg => el(svg, "line", { x1: 1, x2: 17, y1: 5, y2: 5, stroke: colors.actual, "stroke-width": 2 }));
+                    key(this.t("legendForecast"), svg => el(svg, "line", { x1: 1, x2: 17, y1: 5, y2: 5, stroke: colors.forecast, "stroke-width": 1.6, "stroke-dasharray": "4 3" }));
+                } else if (style === "columns") {
+                    key(this.t("legendAbove"), svg => el(svg, "rect", { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[above], stroke: hc ? ink : "none" }));
+                    key(this.t("legendBelow"), svg => el(svg, "rect", { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[below], stroke: hc ? ink : "none" }));
+                } else {
+                    key(this.t("legendForecast"), svg => el(svg, "circle", { cx: 9, cy: 5, r: 3.6, fill: surface, stroke: colors.forecast, "stroke-width": 1.8 }));
+                    key(this.t("legendActual"), svg => el(svg, "circle", { cx: 9, cy: 5, r: 4, fill: hc ? ink : muted }));
+                }
+            }
+            const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
             const font = bound(s.comparison.fontSize.value, 12, 9, 24);
-            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: category.values[r.index] instanceof Date ?
-                (category.values[r.index] as Date).toLocaleDateString(this.host.locale) : String(category.values[r.index] ?? this.t("unavailable")) }));
+            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
+            const gapText = (n: number | null) => n === null ? unavailable : actualText(n);
+            this.tooltipFor = row => [
+                { displayName: category.source.displayName, value: row.label },
+                { displayName: actual.source.displayName, value: actualText(row.actual) },
+                { displayName: forecast.source.displayName, value: forecastText(row.forecast) },
+                { displayName: this.t("gap"), value: gapText(row.gap) },
+                { displayName: this.t("ape"), value: pct2(row.ape) }
+            ];
+            const allow = this.host.hostCapabilities?.allowInteractions !== false;
+            this.focusIndex = 0;
             const bind = (node: SVGElement, row: PaintedRow) => {
                 const id = this.host.createSelectionIdBuilder().withCategory(category, row.index).createSelectionId();
-                this.marks.push({ node, id });
-                const dataItems = [
-                    { displayName: category.source.displayName, value: row.label },
-                    { displayName: actual.source.displayName, value: format(row.actual) },
-                    { displayName: forecast.source.displayName, value: format(row.forecast, forecast.source.format) },
-                    { displayName: this.t("gap"), value: format(row.gap) },
-                    { displayName: this.t("ape"), value: percent(row.ape) }
-                ];
-                node.setAttribute("role", "button"); node.setAttribute("tabindex", "0");
-                node.setAttribute("aria-label", dataItems.map(item => `${item.displayName}: ${item.value}`).join("; "));
-                const show = (event: Event) => {
-                    const box = node.getBoundingClientRect();
-                    const point = event instanceof MouseEvent ? [event.clientX, event.clientY] : [box.left + box.width / 2, box.top + box.height / 2];
-                    this.host.tooltipService.show({ coordinates: point, isTouchEvent: false, dataItems, identities: [id] }); this.tooltipOpen = true;
-                };
-                const click = (event: MouseEvent | KeyboardEvent) => {
-                    if (this.host.hostCapabilities?.allowInteractions === false) return;
-                    event.stopPropagation();
-                    this.selection.select(id, event.ctrlKey || event.metaKey).then(() => this.applySelection());
-                };
-                const keyboard = (event: KeyboardEvent) => {
-                    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); click(event); }
-                };
-                const listen = (name: string, listener: EventListener) => {
-                    node.addEventListener(name, listener); this.cleanup.push(() => node.removeEventListener(name, listener));
-                };
-                listen("click", click as EventListener); listen("keydown", keyboard as EventListener);
-                listen("mouseenter", show); listen("focus", show);
-                listen("mouseleave", () => this.hideTooltip()); listen("blur", () => this.hideTooltip());
+                const i = this.marks.length;
+                this.marks.push({ node, id, row });
+                node.setAttribute("role", "button");
+                node.setAttribute("data-i", String(i));
+                node.setAttribute("tabindex", i === 0 ? "0" : "-1");
+                node.setAttribute("aria-label", `${row.label}: ${actual.source.displayName} ${actualText(row.actual)}; ${forecast.source.displayName} ${forecastText(row.forecast)}; ${this.t("gap")} ${gapText(row.gap)}; ${this.t("ape")} ${pct2(row.ape)}`);
+                if (!allow) node.setAttribute("aria-disabled", "true");
             };
-            paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, surface,
-                forecast: colors.forecast, actual: colors.actual, grid: hc ? ink : dark ? "#51515d" : "#ceced8",
-                labelLast: s.comparison.labelLast.value, color, number: (n, pct) => pct ? percent(n) : format(n), text: key => this.t(key), bind });
+            paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
+                forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
+                labelLast: s.comparison.labelLast.value !== false,
+                color: r => colors[sign(r)], textColor: r => textColors[sign(r)],
+                axis, percent: n => pct1(n), text: key => this.t(key), bind });
+            this.wire(plot);
             if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);
             this.applySelection();
         } catch (error) {

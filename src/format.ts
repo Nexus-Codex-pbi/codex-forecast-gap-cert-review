@@ -1,0 +1,158 @@
+// Number, percent and date formatting for one render. Every Intl formatter is built once per
+// distinct option set and reused for all rows (fix round 1, F10): Number.toLocaleString builds a
+// fresh formatter on each call, which cost several hundred milliseconds at 1,000 rows.
+import { fractionDigitsFor, numericSections } from "./shared/numberFormat";
+
+export type NumberFn = (n: number) => string;
+
+export class Formatters {
+    private cache = new Map<string, Intl.NumberFormat>();
+    private dates = new Map<string, Intl.DateTimeFormat>();
+    public readonly locale: string | undefined;
+    constructor(locale: string | undefined) {
+        let valid: string | undefined = locale;
+        try { new Intl.NumberFormat(locale); } catch { valid = undefined; }
+        this.locale = valid;
+    }
+    public nf(min: number, max: number, grouping = true, sign: "auto" | "exceptZero" = "auto"): Intl.NumberFormat {
+        const key = `${min}|${max}|${grouping}|${sign}`;
+        let format = this.cache.get(key);
+        if (!format) {
+            format = new Intl.NumberFormat(this.locale, { minimumFractionDigits: min, maximumFractionDigits: Math.max(min, max), useGrouping: grouping, signDisplay: sign });
+            this.cache.set(key, format);
+        }
+        return format;
+    }
+    public df(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+        const key = JSON.stringify(options);
+        let format = this.dates.get(key);
+        if (!format) { format = new Intl.DateTimeFormat(this.locale, options); this.dates.set(key, format); }
+        return format;
+    }
+}
+
+const CURRENCY = /^([^#0]*)([#0][,#0]*(?:\.[0#]+)?)/;
+function currencySymbol(format: string): string {
+    const m = format.match(CURRENCY);
+    return m && m[1] && /[$£€¥]/.test(m[1]) ? m[1].trim() : "";
+}
+
+/** formatModelNumber (shared/numberFormat.ts) with its formatters built once. Same branches:
+ *  sections, accounting negatives, backslash literals, percent, currency, decimal. */
+export function modelNumber(format: string | null | undefined, F: Formatters): NumberFn {
+    if (!format) { const nf = F.nf(0, 3); return n => nf.format(n); }
+    const sections = numericSections(format);
+    if (sections.length > 1) {
+        const negative = sections[1]?.trim();
+        const paren = negative?.startsWith("(") && negative.endsWith(")") ? modelNumber(negative.slice(1, -1), F) : null;
+        const zero = sections.length >= 3 && sections[2].trim() ? modelNumber(sections[2], F) : null;
+        const positive = modelNumber(sections[0], F);
+        const whole = single(format, F);
+        return n => {
+            if (n < 0) {
+                if (paren) { const body = paren(Math.abs(n)); return /[1-9]/.test(body) ? `(${body})` : positive(0); }
+                return whole(n);
+            }
+            if (n === 0 && zero) return zero(0);
+            return positive(n);
+        };
+    }
+    return single(format, F);
+}
+function single(format: string, F: Formatters): NumberFn {
+    if (format.indexOf("\\") >= 0) format = format.replace(/\\(.)/g, "$1");
+    const { min, max } = fractionDigitsFor(format);
+    if (format.indexOf("%") >= 0) { const nf = F.nf(min, max, false); return n => `${nf.format(n * 100)}%`; }
+    const symbol = currencySymbol(format);
+    const nf = F.nf(min, max);
+    if (symbol) return n => { const body = nf.format(Math.abs(n)); return `${n < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}`; };
+    return n => nf.format(n);
+}
+
+/** Decimal places needed to print a tick step exactly (0..6). */
+export function decimalsFor(step: number): number {
+    if (!(step > 0) || !Number.isFinite(step)) return 0;
+    for (let d = 0; d <= 6; d++) if (Math.abs(step * Math.pow(10, d) - Math.round(step * Math.pow(10, d))) < 1e-9 * Math.max(1, step * Math.pow(10, d))) return d;
+    return 6;
+}
+
+export interface Units { divisor: number; suffix: string }
+/** Display units: Auto picks K at 10,000, M at 1,000,000 and bn at 1,000,000,000 (largest tick). */
+export function chooseUnits(setting: string, maxAbs: number, percent: boolean, text: (key: string) => string): Units {
+    if (percent || setting === "none") return { divisor: 1, suffix: "" };
+    const pick = setting === "thousands" ? 1e3 : setting === "millions" ? 1e6 : setting === "billions" ? 1e9 :
+        maxAbs >= 1e9 ? 1e9 : maxAbs >= 1e6 ? 1e6 : maxAbs >= 1e4 ? 1e3 : 1;
+    return { divisor: pick, suffix: pick === 1e3 ? text("unitK") : pick === 1e6 ? text("unitM") : pick === 1e9 ? text("unitBn") : "" };
+}
+
+/** A number in display units with a fixed digit range, keeping the source format's currency symbol
+ *  and percent scaling. Never truncated: callers drop a label that does not fit. */
+export function scaledNumber(format: string | null | undefined, F: Formatters, units: Units, min: number, max: number): NumberFn {
+    const fmt = (format || "").replace(/\\(.)/g, "$1");
+    const percent = fmt.indexOf("%") >= 0;
+    const symbol = currencySymbol(numericSections(fmt || "0")[0] || "");
+    const nf = F.nf(min, max);
+    return n => {
+        const v = percent ? n * 100 : n / units.divisor;
+        if (Math.abs(v) >= 1e15) return `${n < 0 ? "-" : ""}${symbol}${Math.abs(v).toExponential(1)}${percent ? "%" : units.suffix}`;
+        const body = nf.format(Math.abs(v));
+        return `${n < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}${percent ? "%" : units.suffix}`;
+    };
+}
+
+/** Percent of a ratio already in percent units (MAPE, bias, APE). Never "-0%"; tiny non-zero values
+ *  print "<0.1%"; values from 1,000,000% use an exponent instead of a 300-digit string (F8). */
+export function percentFn(F: Formatters, digits: number, unavailable: string, signed = false): (n: number | null) => string {
+    const nf = F.nf(0, digits, true, signed ? "exceptZero" : "auto");
+    const floor = Math.pow(10, -digits);
+    const floorText = `<${F.nf(digits, digits).format(floor)}%`;
+    return n => {
+        if (n === null || !Number.isFinite(n)) return unavailable;
+        const a = Math.abs(n);
+        if (a === 0) return `${F.nf(0, 0).format(0)}%`;
+        if (a >= 1e6) return `${signed && n > 0 ? "+" : ""}${n.toExponential(2).replace("e+", "e")}%`;
+        if (a < floor) return floorText;
+        const s = nf.format(n);
+        return `${/^[-−+]0([.,]0*)?$/.test(s) ? s.slice(1) : s}%`;
+    };
+}
+
+const DATE_TOKENS = /yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|ss|tt|"[^"]*"|'[^']*'|\\./g;
+/** A Date printed with the column's .NET-style format string (MMM yyyy, dd/MM/yyyy, ...). Named
+ *  formats map to Intl styles; no format falls back to the locale's short date. */
+export function dateFn(format: string | null | undefined, F: Formatters): (d: Date) => string {
+    const named: Record<string, Intl.DateTimeFormatOptions> = {
+        "long date": { dateStyle: "long" }, "short date": { dateStyle: "short" },
+        "general date": { dateStyle: "short", timeStyle: "short" }, "long time": { timeStyle: "medium" }, "short time": { timeStyle: "short" }
+    };
+    const key = (format || "").trim().toLowerCase();
+    if (!format || named[key] || !/[yMdHhms]/.test(format)) {
+        const df = F.df(named[key] || { year: "numeric", month: "numeric", day: "numeric" });
+        return d => df.format(d);
+    }
+    const monthLong = F.df({ month: "long" }), monthShort = F.df({ month: "short" });
+    const dayLong = F.df({ weekday: "long" }), dayShort = F.df({ weekday: "short" });
+    const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+    return d => format.replace(DATE_TOKENS, token => {
+        switch (token) {
+            case "yyyy": return pad(d.getFullYear(), 4);
+            case "yy": return pad(d.getFullYear() % 100);
+            case "MMMM": return monthLong.format(d);
+            case "MMM": return monthShort.format(d);
+            case "MM": return pad(d.getMonth() + 1);
+            case "M": return String(d.getMonth() + 1);
+            case "dddd": return dayLong.format(d);
+            case "ddd": return dayShort.format(d);
+            case "dd": return pad(d.getDate());
+            case "d": return String(d.getDate());
+            case "HH": return pad(d.getHours());
+            case "H": return String(d.getHours());
+            case "hh": return pad(d.getHours() % 12 || 12);
+            case "h": return String(d.getHours() % 12 || 12);
+            case "mm": return pad(d.getMinutes());
+            case "ss": return pad(d.getSeconds());
+            case "tt": return d.getHours() < 12 ? "AM" : "PM";
+            default: return token.startsWith("\\") ? token.slice(1) : token.slice(1, -1);
+        }
+    });
+}

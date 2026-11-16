@@ -28,12 +28,17 @@ class Comparison extends f.SimpleCard {
     showLegend = toggle("showLegend", "Show legend", true);
     labelLast = toggle("labelLast", "Label last actual", true);
     fontSize = numeric("fontSize", "Label font size", 12, 9, 24);
+    displayUnits = new f.ItemDropdown({ name: "displayUnits", displayName: "Display units", items: [
+        { value: "auto", displayName: "Auto" }, { value: "none", displayName: "None" },
+        { value: "thousands", displayName: "Thousands" }, { value: "millions", displayName: "Millions" },
+        { value: "billions", displayName: "Billions" }
+    ], value: { value: "auto", displayName: "Auto" } });
     actualColor = color("actualColor", "Actual", "#242433");
     forecastColor = color("forecastColor", "Forecast", "#8056cf");
     positiveColor = color("positiveColor", "Positive", "#217a40");
     negativeColor = color("negativeColor", "Negative", "#b52a65");
     neutralColor = color("neutralColor", "Neutral", "#a36309");
-    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize,
+    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.displayUnits,
         this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
 }
 class Theme extends CodexThemeSettings {

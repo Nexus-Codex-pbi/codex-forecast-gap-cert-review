@@ -342,6 +342,39 @@
           },
           "displayNameKey": "comparison_fontSize"
         },
+        "displayUnits": {
+          "displayName": "Display units",
+          "type": {
+            "enumeration": [
+              {
+                "value": "auto",
+                "displayName": "Auto",
+                "displayNameKey": "comparison_displayUnits_auto"
+              },
+              {
+                "value": "none",
+                "displayName": "None",
+                "displayNameKey": "comparison_displayUnits_none"
+              },
+              {
+                "value": "thousands",
+                "displayName": "Thousands",
+                "displayNameKey": "comparison_displayUnits_thousands"
+              },
+              {
+                "value": "millions",
+                "displayName": "Millions",
+                "displayNameKey": "comparison_displayUnits_millions"
+              },
+              {
+                "value": "billions",
+                "displayName": "Billions",
+                "displayNameKey": "comparison_displayUnits_billions"
+              }
+            ]
+          },
+          "displayNameKey": "comparison_displayUnits"
+        },
         "actualColor": {
           "displayName": "Actual",
           "type": {
