@@ -54,6 +54,7 @@
   "codexTheme_neonScope": "Neon Applies To",
   "codexTheme_glowStrength": "Glow Strength",
   "codexTheme_keepReportColours": "Keep report colours",
+  "Codex_KeepReportColours_Desc": "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
   "background": "Background",
   "background_backgroundColor": "Background Colour",
   "background_transparency": "Transparency",

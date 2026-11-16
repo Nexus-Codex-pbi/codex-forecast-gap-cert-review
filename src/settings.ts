@@ -42,7 +42,13 @@ class Comparison extends f.SimpleCard {
         this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
 }
 class Theme extends CodexThemeSettings {
-    keepReportColours = toggle("keepReportColours", "Keep report colours", true);
+    // Suite standard (fxbg brief): opt-in, default false; a forced mode guards report colours unless this is on.
+    keepReportColours = new f.ToggleSwitch({
+        name: "keepReportColours", displayName: "Keep report colours",
+        description: "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
+        descriptionKey: "Codex_KeepReportColours_Desc",
+        value: false
+    });
     constructor() { super(); this.slices.push(this.keepReportColours); }
 }
 class Background extends BackgroundSettings {

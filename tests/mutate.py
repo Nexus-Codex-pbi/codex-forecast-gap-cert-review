@@ -23,7 +23,7 @@ MUTANTS = [
     ("padding-setting-ignored", V, "bound(v.value, 12, 0, 80) + 2", "12 + 2", ["MUT-padding"]),
     ("bracket-clearance-gone", V, "bound(v.value, 12, 0, 80) + 2", "bound(v.value, 12, 0, 80)", ["MUT-padding"]),
     ("showbias-ignored", V, "const showBias = s.comparison.showBias.value !== false;", "const showBias = true;", ["MUT-show-bias"]),
-    ("keep-report-colours-ignored", V, "const keep = s.codexTheme.keepReportColours.value !== false;", "const keep = false;", ["F2-keep-report-colours"]),
+    ("keep-report-colours-ignored", V, "const keep = s.codexTheme.keepReportColours.value === true;", "const keep = false;", ["F2-keep-report-colours"]),
     ("labellast-ignored", R, "if (p.labelLast) {", "if (true) {", ["MUT-label-last"]),
     ("ratio-precision-49", M, "n.toString(2).length - 54", "n.toString(2).length - 49", "model"),
     ("crossing-split-off", R, "if (da * db < 0) {", "if (false) {", ["MUT-crossing-split"]),
@@ -46,6 +46,8 @@ MUTANTS = [
     ("DRAWN-nice-ticks-off", R, "for (const m of [1, 2, 2.5, 5, 10])", "for (const m of [1, 3, 7, 10])", ["DRAWN-nice-ticks"]),
     ("DRAWN-last-dot-ink", R, "r: 4, fill: lastLabel[0]", "r: 4, fill: p.ink", ["DRAWN-A"]),
     ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : .3', '"fill-opacity": p.hc ? 0 : .08', ["DRAWN-shading"]),
+    # Fix round 2: gate ("fix2", [check substrings]) runs tests/fix2.py; ("unit", None) runs tests/fix2-unit.cjs.
+    ("ITEM1-keep-default-true", "src/settings.ts", "        value: false\n    });", "        value: true\n    });", ("fix2", ["ITEM1"])),
 ]
 
 
@@ -75,6 +77,13 @@ def main():
             if gate == "model":
                 g = run(["node", "tests/model-tests.cjs"], d)
                 build = 0
+            elif isinstance(gate, tuple) and gate[0] == "unit":
+                g = run(["node", "tests/fix2-unit.cjs"], d)
+                build = 0
+            elif isinstance(gate, tuple):
+                b = run(["node", "tests/build.cjs"], d)
+                build = b.returncode
+                g = run(["python3", "-B", "tests/fix2.py", *gate[1]], d) if build == 0 else b
             else:
                 b = run(["node", "tests/build.cjs"], d)
                 build = b.returncode

@@ -199,7 +199,7 @@ export class Visual implements IVisual {
             const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
             const compact = innerH < 190 || innerW < 240;
             if (compact) content.classList.add("fg-compact");
-            const keep = s.codexTheme.keepReportColours.value !== false;
+            const keep = s.codexTheme.keepReportColours.value === true;
             const forced = theme.mode !== "auto";
             const title = s.titleSettings;
             if (title.showTitle.value && title.titleText.value) {
