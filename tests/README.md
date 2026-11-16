@@ -29,7 +29,7 @@ The schema gate needs the existing sibling `_shared` directory for byte-comparis
 
 ## Independent Arithmetic
 
-`cases.json` contains the predicted fixtures. `reference.py` uses Python exact fractions of binary64 inputs and does not import production TypeScript. `model-tests.cjs` compares numeric results, validity/null states, row cardinality and counts. Small relative rounding tolerance is explicit; this is not proof of correctly rounded arithmetic for every possible input.
+`cases.json` contains the predicted fixtures. `reference.py` uses Python exact fractions of binary64 inputs and does not import production TypeScript. `model-tests.cjs` compares numeric results, validity/null states, row cardinality and counts. The tolerance is 2 ulps of the correctly rounded Fraction value over 26 named and 42 seeded random fixtures (`cases-random.json`); this is not proof for every possible input.
 
 Eight source mutations are applied in memory and never touch product files. Each must fail a named case. Compilation/reference/harness failures are errors, not caught mutants.
 
@@ -37,7 +37,7 @@ Eight source mutations are applied in memory and never touch product files. Each
 
 The harness builds only into `tests/out/bundle`. `host.js` is a mock host, not a production file. The package check rejects its sentinel.
 
-`browser.py` checks text-line intersections clipped to the visible scroll region, not just whole-element bounding boxes. Its layout matrix covers three styles, four real visual themes, five sizes and short/long Unicode captions. Scrollbars are not hidden. This matrix uses the default label font and no custom title; it is not an exhaustive formatting-state or font matrix.
+`browser.py` checks text-line intersections clipped to the visible scroll region, not just whole-element bounding boxes. Its layout matrix covers three styles, four real visual themes, five sizes and five fixtures (short, long Unicode, million-scale values, font 24, both), plus the contact-sheet renders. Scrollbars are not hidden. This matrix uses the default label font and no custom title; it is not an exhaustive formatting-state or font matrix.
 
 Additional probes cover summary figures, identities, multi-select, focus tooltips, two-stage Escape, root/mark context menus, missing fields, duplicate measures, partial data, colour override, high contrast, licensing, bogus Style, overflow, zero actual, interaction-disabled mode, update failures and disposal.
 
@@ -48,3 +48,7 @@ Captures use the supplied Marketplace-release business fixture: 24 narrow/wide i
 ## Limits
 
 No actual Desktop host, report-page tooltips, screen reader, offer provisioning, host fx evaluation, cross-visual filtering or sample PBIX was exercised. The numeric mutation set does not prove visual paint order, pointer hit-testing or all formatting combinations. The independent reviewer should attack those next.
+
+## Fix Round 1
+
+`python3 -B tests/fix1.py` runs 34 named checks (F1-F10, LOW, drawn look, reviewer mutants, format-pane states); its red run at 3db38d2 is `tests/receipts/fix1/red.log`. `python3 -B tests/mutate.py` copies the repository to scratch space per mutant, applies one source edit, rebuilds and runs the named check that must catch it; the control (no edit) must pass. The harness bundle now builds from `src/visual.ts` alone, so it renders only the stylesheet the entry point imports, exactly like the package.

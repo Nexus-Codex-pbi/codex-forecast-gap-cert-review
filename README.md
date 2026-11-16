@@ -4,6 +4,8 @@ Local phase-1 build. Not approved for release or publication.
 
 Compare Period, Actual and Forecast through Shaded gap lines, Gap columns or Dumbbell month rows. The visual calculates gap, MAPE and aggregate forecast bias; it does not generate a forecast.
 
+Forecast bias = (sum of forecast - sum of actual) / |sum of actual| over complete pairs, so a positive bias always means the forecast ran high and a negative bias that it ran low, including when the actuals sum below zero. Sums are accumulated without rounding; each reported ratio is within 2 ulps of the correctly rounded value.
+
 See [BUILD_SCOPE.md](BUILD_SCOPE.md) for field bindings, formulas, handling of missing and extreme values, style adaptations and the remaining owner decisions. See [tests/README.md](tests/README.md) for reproducible local gates and evidence.
 
 ## Build
