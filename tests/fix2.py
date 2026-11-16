@@ -287,6 +287,13 @@ def item8(page):
                 bad.append((style, size, n, "anchor/bounds", [(l["t"], l["a"], l["in"]) for l in labels if l["a"] != "middle" or not l["in"]][:4]))
             if any("…" in l["t"] for l in labels):
                 bad.append((style, size, n, "ellipsised"))
+    # Small plots: fewer labels, never ellipsised "MMM yyyy" stubs when one full label fits.
+    for style in ("lines", "columns"):
+        for size in ((200, 150), (300, 200)):
+            mount(page, cfg(style, size, rows=dated(PAIRS), **DATE_OPTS))
+            labels = texts(page, ".fg-period")
+            if not labels or any("…" in t for t in labels):
+                bad.append((style, size, "small plot labels", labels))
     assert not bad, f"{len(bad)} cases: {bad[:6]}"
 
 
