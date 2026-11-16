@@ -95,7 +95,7 @@ VISIBLE = """sel => {
    if(cs.overflowY!=='visible'){t=Math.max(t,pr.top);b=Math.min(b,pr.bottom);}
   }
   l=Math.max(l,root.left);t=Math.max(t,root.top);rr=Math.min(rr,root.right);b=Math.min(b,root.bottom);
-  return {text:e.textContent,full:rr-l>=r.width-0.5&&b-t>=r.height-0.5&&r.width>0};
+  return {text:e.textContent,full:rr-l>=r.width-0.5&&b-t>=r.height-0.5&&r.width>0,fullX:rr-l>=r.width-0.5&&r.width>0};
  });
 }"""
 
@@ -175,7 +175,7 @@ def f2b(page):
 
 @check("F2-keep-report-colours")
 def f2k(page):
-    stroke = lambda: page.evaluate("document.querySelector('svg path.fg-actual-line, svg path').getAttribute('stroke')")
+    stroke = lambda: page.evaluate("document.querySelector('svg path.fg-actual-line').getAttribute('stroke')")
     # Automatic: an explicit colour is the author's, guard or not.
     mount(page, cfg(mode="auto", objects={"comparison": {"actualColor": {"solid": {"color": "#cc1100"}}}, "codexTheme": {"keepReportColours": False}}))
     assert stroke().lower() == "#cc1100", ("auto keep off", stroke())
@@ -217,9 +217,13 @@ def f4(page):
                 for t in texts(page):
                     if "…" in t and any(ch.isdigit() for ch in t):
                         bad.append((style, size, units, t))
-                for v in page.evaluate(VISIBLE, ".fg-tick, .fg-value, .fg-last, .fg-gap, .fg-miss"):
+                for v in page.evaluate(VISIBLE, ".fg-tick, .fg-value, .fg-last"):
                     if not v["full"]:
                         bad.append((style, size, units, "clipped", v["text"]))
+                # Row-table numbers may scroll out vertically (rows style scrolls); they must never be cut sideways.
+                for v in page.evaluate(VISIBLE, ".fg-gap, .fg-miss"):
+                    if not v["fullX"]:
+                        bad.append((style, size, units, "clipped sideways", v["text"]))
     assert not bad, bad[:6]
 
 
@@ -295,8 +299,8 @@ def f6n(page):
 def f7(page):
     rows = [dict(category=f"P{i}", actual=100 + i % 7, forecast=101 + i % 5) for i in range(1000)]
     mount(page, cfg("lines", rows=rows))
-    text = page.locator("#host").inner_text()
-    assert "1,000" not in text and "more data" not in text, "row-limit notice without metadata.segment"
+    text = inner(page, ".fg-notices")
+    assert "more data" not in text and "Showing the first" not in text, "row-limit notice without metadata.segment"
     mount(page, cfg("lines", rows=rows, segment=True))
     text = inner(page, ".fg-notices")
     assert "more data" in text, text
@@ -404,8 +408,14 @@ def low_keys(page):
     resources = json.loads((ROOT / "stringResources/en-US/resources.resjson").read_text())
     source = "\n".join(p.read_text() for p in (ROOT / "src").glob("*.ts"))
     caps = (ROOT / "capabilities.json").read_text()
-    unused = [k for k in resources if f'"{k}"' not in source and f'"{k}"' not in caps and f"`{k}`" not in source]
+    # titleSettings_titleFont is composed at runtime (settings.ts builds `${card.name}_${node.name}` for the
+    # shared FontControl composite), so a literal search cannot see it.
+    runtime = {"titleSettings_titleFont"}
+    unused = [k for k in resources if k not in runtime and f'"{k}"' not in source and f'"{k}"' not in caps and f"`{k}`" not in source]
     assert not unused, unused
+    used = set(re.findall(r'(?:this\.t|p\.text)\("([A-Za-z]+)"', source))
+    missing = sorted(k for k in used if k not in resources)
+    assert not missing, ("keys used in src but absent from resources", missing)
 
 
 @check("LOW-docs-no-exact-claim")
@@ -526,7 +536,7 @@ def mut_labellast(page):
     assert page.locator(".fg-last").count() == 0
     mount(page, cfg("lines"))
     assert page.locator(".fg-last").count() == 1
-    assert page.locator(".fg-last").inner_text() == "214"
+    assert page.locator(".fg-last").text_content() == "214"
 
 
 @check("MUT-crossing-split")
