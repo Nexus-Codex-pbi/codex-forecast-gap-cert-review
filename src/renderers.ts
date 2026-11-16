@@ -212,7 +212,9 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         lastLabel = [p.color(last), lx, ly];
     }
     // Period axis: the last period always first, then every stride-th period back from it.
-    const maxLabel = Math.max(30, Math.min((chartRight - chartLeft) / 3, Math.max(...rows.map(r => measure(r.label, font)))));
+    // A short label (e.g. "MMM yyyy") is never cut to a stub: the cap is a third of the plot or half the
+    // visual, whichever is wider; fewer labels are drawn instead (item 8 follow-up).
+    const maxLabel = Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), Math.max(...rows.map(r => measure(r.label, font)))));
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
     const periodY = height - 6, periods: SVGTextElement[] = [];
     for (let i = n - 1; periodAxis && i >= 0; i -= stride) {
