@@ -115,6 +115,30 @@ def item2(page):
     assert "864,700" in aria, aria
 
 
+# ---------------- Item 3: an explicit Display units choice is never overridden ----------------
+SUFFIX = re.compile(r"\d(K|M|bn)$")
+
+
+@check("ITEM3-explicit-display-units-honoured")
+def item3(page):
+    bad, n = [], 0
+    flat = [dict(category=f"P{i+1}", actual=a, forecast=f) for i, (a, f) in enumerate(FLAT)]
+    for style in ("lines", "columns", "rows"):
+        for size in ((200, 150), (300, 200), (720, 400)):
+            for name, rows in (("big", BIG), ("flat", flat)):
+                for units, want in (("none", None), ("thousands", "K"), ("millions", "M"), ("billions", "bn")):
+                    mount(page, cfg(style, size, rows=rows, objects={"comparison": {"displayUnits": units}}))
+                    n += 1
+                    ticks = texts(page, ".fg-tick")
+                    values = texts(page, ".fg-value, .fg-last, .fg-gap")
+                    for t in ticks + values:
+                        m = SUFFIX.search(t)
+                        got = m.group(1) if m else None
+                        if t != "—" and got != want:
+                            bad.append((style, size, name, units, t))
+    assert not bad, f"{len(bad)} texts in {n} renders: {bad[:6]}"
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
