@@ -146,3 +146,17 @@ The browser matrix does not cover every font/title/padding combination; numeric 
 - Package: content keys css/iconBase64/js, css length 2776. Capabilities diff vs 3db38d2: additions only (comparison.displayUnits).
 - Browser: 345 layout cases, 0 overlaps, 0 page errors, 60 captures + 3 contact sheets. Rows x1,000 median 145 ms in browser.py (fix1 F10 median 199.6 ms) at load average 24-27; was 799 ms at 3db38d2.
 - Receipts: tests/receipts/fix1/.
+
+## Fix Round 2 Results (2026-11-17, all gates at db90738, `node tests/gates.cjs`)
+
+- Red at 1281945 (tests/receipts/fix2/red-full.txt): FIX2 4/16; every ITEM and the DEV check red; MUT2 pins green except background-click, which the DEV bug blocks (a value label swallowed the click). Green at db90738: FIX2 16/16, FIX2-UNIT 12/12, FIX1 34/34.
+- Mutations: control passed, 63/63 caught, 0 anchor errors. The reviewer's survivors bg-click-clear-gone, placer-tolerance-12, yy-is-yyyy, exp-threshold-1e30, allow-interactions-ignored and seps-always are each caught by a non-timing check. none-units-fallback-removed is retired, since its edit is the item 3 fix; the inverse, ITEM3-none-fallback-restored, is caught. minus-zero-strip-gone is retired as equivalent: a fuzz of 80,808 floor-adjacent values gave 0 zero-looking outputs, both at head and on 1281945 with the strip removed (tests/receipts/fix2/minus-zero-equivalence.txt).
+- Tools: tsc and eslint exit 0; npm audit found 0 vulnerabilities; schema OK; model mutations 11/11; preflight reported "All 22 clean against 5 known findings"; package css length 3331 with the licence call present.
+- Browser, with scrollbars shown: 345 layout cases, 0 overlaps, 60 captures. Contact sheets (tests/sheets.py) rendered 72 times, 0 overlaps. F10 rows x1,000 median was 160.9 ms at load average 29.8.
+- What running falsified:
+  - Showing scrollbars changed no browser.py or fix1.py result; at 1281945, fix1 is 34/34 with them shown too.
+  - Item 2 needed falling and last-point-drop fixtures before an "above only" placer could fail.
+  - My first item-4 min-height code was dead code; its mutant survived.
+  - Mutation and visual review found two defects outside the brief, now fixed: labels intercepting clicks, and 200x150 period labels ellipsised to stubs.
+  - The full run found 2 stale fix-1 anchors (F3, F8) from the item 9 edits.
+- Not built: a Lines option to fit the axis to the data instead of zero (README design note). Remaining: review 3, the guide, the owner's Desktop check, release.
