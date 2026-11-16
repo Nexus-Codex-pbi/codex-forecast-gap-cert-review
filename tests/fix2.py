@@ -188,6 +188,36 @@ def item4(page):
     assert not bad, f"{len(bad)} findings: {bad[:6]}"
 
 
+# ---------------- Item 5: rows at tiny sizes and large fonts: no clipped text, every row has its period ----------------
+ROWS_FIT = """() => {
+ const root=document.querySelector('.forecast-gap'), plot=root.querySelector('.fg-plot'), pr=plot.getBoundingClientRect();
+ const body=root.querySelector('.fg-rowbody'), br=body.getBoundingClientRect(), out=[];
+ for(const t of plot.querySelectorAll('.fg-rowhead text, .fg-rowfoot text')){const r=t.getBoundingClientRect();
+  const vis=Math.max(0,Math.min(r.bottom,pr.bottom)-Math.max(r.top,pr.top))*Math.max(0,Math.min(r.right,pr.right)-Math.max(r.left,pr.left));
+  if(vis<r.width*r.height-0.5) out.push('clipped '+t.getAttribute('class')+' '+t.textContent+' '+Math.round(100*vis/(r.width*r.height))+'%');}
+ const groups=[...body.querySelectorAll('[role=button]')];
+ let full=0;
+ for(const g of groups){const r=g.getBoundingClientRect();
+  if(r.top>=br.top-.5&&r.bottom<=br.bottom+.5){full++;
+   const l=g.querySelector('.fg-label'); if(!l||!l.textContent.trim()) out.push('row without period label');
+   for(const t of g.querySelectorAll('text')){const q=t.getBoundingClientRect(); if(q.left<br.left-.5||q.right>Math.min(br.right,br.left+body.clientWidth)+.5) out.push('cut sideways '+t.textContent);}}}
+ if(br.bottom>pr.bottom+.5) out.push('row body runs past the plot');
+ return {problems:out, full, rows:groups.length};
+}"""
+
+
+@check("ITEM5-rows-tiny-sizes-fonts-no-clipping")
+def item5(page):
+    bad = []
+    for size in ((200, 150), (300, 200)):
+        for font in (12, 18, 24):
+            mount(page, cfg("rows", size, rows=dated(PAIRS), objects={"comparison": {"fontSize": font}}, **DATE_OPTS))
+            r = page.evaluate(ROWS_FIT)
+            if r["problems"] or r["full"] < 1:
+                bad.append((size, font, r["full"], r["problems"][:4]))
+    assert not bad, f"{len(bad)} cases: {bad[:6]}"
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []

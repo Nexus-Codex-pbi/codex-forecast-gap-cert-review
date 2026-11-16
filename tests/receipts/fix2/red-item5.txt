@@ -1,0 +1,3 @@
+# run at 1281945 (git archive copy) with this commit's tests/fix2.py
+FAIL ITEM5-rows-tiny-sizes-fonts-no-clipping: AssertionError: 2 cases: [((200, 150), 24, 0, ['clipped fg-tick 0 65%', 'clipped fg-tick 200 65%', 'clipped fg-tick 400 65%']), ((300, 200), 24, 1, ['clipped fg-tick 0 98%', 'clipped fg-tick 100 98%', 'clipped fg-tick 200 98%', 'clipped fg-tick 300 98%'])]
+FIX2 0/1 checks passed
