@@ -1,5 +1,5 @@
 // Builds ONLY this visual into a browser bundle for the test harness.
-// Output goes outside the repo ($TB_OUT, default /tmp/tb-abc-harness) so eslint, git and
+// Output goes to $FG_OUT (default tests/out, git-ignored) so eslint, git and
 // the .pbiviz package never see it. TypeScript runs with noEmitOnError:false, so a successful
 // build here is NOT a typecheck: run `npx tsc --noEmit -p tsconfig.json` separately.
 const fs = require('fs');
@@ -44,10 +44,10 @@ async function build() {
     const mapPath = path.join(cache, 'modules.json');
     fs.writeFileSync(mapPath, JSON.stringify(moduleMap));
     const output = path.join(outputRoot, 'bundle');
-    // pbiviz bundles pbiviz.json's "style" (style/visual.less) beside the script; load it the
-    // same way, ahead of the visual, so the harness renders with the production stylesheet.
-    const styleFile = JSON.parse(fs.readFileSync(path.join(repoRoot, 'pbiviz.json'), 'utf8')).style;
-    const entries = styleFile ? [path.join(repoRoot, styleFile), entry] : [entry];
+    // ONE entry: the harness renders only what src/visual.ts itself imports. pbiviz 7.0.2 packages
+    // the CSS that the entry point imports (content.css); a stylesheet the entry does not import
+    // never ships, so the harness must not inject it either (fix round 1, F1).
+    const entries = [entry];
     const configuration = {
         mode: 'none',
         entry: entries,

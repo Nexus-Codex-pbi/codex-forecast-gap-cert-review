@@ -13,10 +13,16 @@
   {"name":"nonfinite","pairs":[["@@NaN",1],[2,"@@Inf"],[3,3]]},
   {"name":"max-equal","pairs":[["@@MAX","@@MAX"],["@@MAX","@@MAX"]]},
   {"name":"gap-overflow","pairs":[["@@MAX","@@-MAX"]]},
-  {"name":"residual","pairs":[[1e308,1e308],[1e-100,2e-100],[-1e308,-1e308]]},
+  {"name":"residual","pairs":[[1e+308,1e+308],[1e-100,2e-100],[-1e+308,-1e+308]]},
   {"name":"subnormal","pairs":[["@@MIN","@@MIN"],["@@MIN",0]]},
   {"name":"unequal-weight","pairs":[[1,2],[1000,900]]},
   {"name":"boolean","pairs":[[true,1],[1,false],[2,1]]},
   {"name":"ape-overflow","pairs":[["@@MIN",1]]},
-  {"name":"empty","pairs":[]}
+  {"name":"empty","pairs":[]},
+  {"name":"negative-sum-forecast-high","pairs":[[-100,-80],[-50,-40]],"expectBias":20},
+  {"name":"negative-sum-forecast-low","pairs":[[-100,-120],[-50,-60]],"expectBias":-20},
+  {"name":"mixed-sign-positive-sum","pairs":[[-20,-10],[30,10]]},
+  {"name":"sum-actual-zero","pairs":[[10,12],[-10,-7]]},
+  {"name":"tiny-actual","pairs":[[1e-300,1],[1,1]]},
+  {"name":"cancel-large","pairs":[[1e+16,10000000000000002],[1,1]]}
 ]

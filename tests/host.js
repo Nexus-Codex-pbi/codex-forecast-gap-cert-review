@@ -10,7 +10,14 @@ const TB_HARNESS_SENTINEL = "TB_HARNESS_SENTINEL_9c1d";
         '@@MAX': Number.MAX_VALUE, '@@-MAX': -Number.MAX_VALUE, '@@false': false, '@@true': true,
     };
     // JSON cannot carry undefined / Infinity / NaN / booleans-as-measure-values: decode tagged strings.
-    const decode = value => (typeof value === 'string' && Object.prototype.hasOwnProperty.call(TAGS, value)) ? TAGS[value] : value;
+    // '@@date:2026-01-15' -> a local-midnight Date, the object a dateTime category delivers.
+    const decode = value => {
+        if (typeof value === 'string' && value.startsWith('@@date:')) {
+            const [y, m, d] = value.slice(7).split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+        return (typeof value === 'string' && Object.prototype.hasOwnProperty.call(TAGS, value)) ? TAGS[value] : value;
+    };
 
     // Measure columns in the order capabilities.json binds them: [role, row key, default display name].
     // `s1b` / `total2` are a SECOND column carrying the same role (ambiguous binding fixtures).
@@ -30,7 +37,9 @@ const TB_HARNESS_SENTINEL = "TB_HARNESS_SENTINEL_9c1d";
         const catKeys = [['category', 't.category'], ['category2', 't.category2']];
         for (const [key, queryName] of catKeys) {
             if (!rows.some(r => has(r, key))) continue;
-            const source = { displayName: key === 'category' ? 'Period' : 'Period 2', queryName, roles: { period: true }, type: { text: true } };
+            const source = { displayName: key === 'category' ? 'Period' : 'Period 2', queryName, roles: { period: true },
+                type: options.categoryType === 'dateTime' ? { dateTime: true } : options.categoryType === 'numeric' ? { numeric: true } : { text: true } };
+            if (options.categoryFormat) source.format = options.categoryFormat;
             columns.push(source);
             categories.push({ source, values: rows.map(r => decode(r[key])), identity: rows.map((r, i) => ({ index: i })), objects: options.categoryObjects });
         }
@@ -105,7 +114,7 @@ const TB_HARNESS_SENTINEL = "TB_HARNESS_SENTINEL_9c1d";
         const host = {
             colorPalette: {
                 isHighContrast: hc,
-                foreground: { value: hc ? (config.hcForeground || '#ffffff') : '#14141f' },
+                foreground: { value: hc ? (config.hcForeground || '#ffffff') : (config.pageForeground || '#14141f') },
                 background: { value: hc ? (config.hcBackground || '#000000') : page },
                 hyperlink: { value: '#ffff00' }, foregroundSelected: { value: '#ffff00' },
                 getColor: () => ({ value: '#0078d4' }),
