@@ -1,0 +1,3 @@
+# run at 1281945 (git archive copy) with this commit's tests/fix2.py
+FAIL ITEM4-compact-notices-fold-plot-keeps-height: AssertionError: 27 findings: [(('lines', (200, 150)), ['clipped by plot: fg-tick -400', 'clipped by plot: fg-last -214', 'clipped by plot: fg-period Oct 2…Oct 2025']), (('lines', (200, 150)), 'plot height', 28.0), (('lines', (200, 150)), 'notices take more than one line', 48.5), (('lines', (200, 150)), 'notice not reachable (text + tooltip)', 'zero actual'), (('lines', (200, 150)), 'notice not reachable (text + tooltip)', 'Actuals sum below zero'), (('lines', (200, 150)), 'no fully visible axis label')]
+FIX2 0/1 checks passed

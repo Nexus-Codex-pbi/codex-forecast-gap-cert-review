@@ -139,6 +139,50 @@ def item3(page):
     assert not bad, f"{len(bad)} texts in {n} renders: {bad[:6]}"
 
 
+# ---------------- Item 4: notices never collapse the plot at compact sizes ----------------
+NOTICE_PAIRS = [(-a, -f) for a, f in PAIRS]
+NOTICE_PAIRS[2] = (None, -30)
+NOTICE_PAIRS[4] = (0, -12)
+FIT = """() => {
+ const root=document.querySelector('.forecast-gap'), c=root.querySelector('.fg-content'), cs=getComputedStyle(c), cr=c.getBoundingClientRect();
+ const inner={l:cr.left+parseFloat(cs.paddingLeft),t:cr.top+parseFloat(cs.paddingTop),r:cr.right-parseFloat(cs.paddingRight),b:cr.bottom-parseFloat(cs.paddingBottom)};
+ const plot=root.querySelector('.fg-plot'), pr=plot.getBoundingClientRect(), out=[];
+ for(const el of c.children){const r=el.getBoundingClientRect(); if(r.height<1)continue;
+  if(r.bottom>inner.b+.5||r.top<inner.t-.5||r.right>inner.r+.5||r.left<inner.l-.5) out.push('outside content box: '+el.className);}
+ for(const el of plot.querySelectorAll('svg text, svg circle, svg rect:not(.fg-hit), svg path, svg polygon')){
+  if(el.closest('.fg-rowbody'))continue; const r=el.getBoundingClientRect(); if(r.width<=0&&r.height<=0)continue;
+  if(r.bottom>pr.bottom+.5||r.top<pr.top-.5||r.right>pr.right+.5||r.left<pr.left-.5) out.push('clipped by plot: '+(el.getAttribute('class')||el.tagName)+' '+(el.textContent||'').slice(0,20));}
+ const n=root.querySelector('.fg-notices');
+ return {problems:out, plotH:pr.height, noticesH:n?n.getBoundingClientRect().height:0,
+   noticeText:n?n.textContent:'', title:n?(n.querySelector('[title]')||n).title:''};
+}"""
+
+
+@check("ITEM4-compact-notices-fold-plot-keeps-height")
+def item4(page):
+    bad = []
+    rows = [dict(category=f"{MON[i % 12]} {2025 + i // 12}", actual=a, forecast=f) for i, (a, f) in enumerate(NOTICE_PAIRS)]
+    want = ["incomplete pair", "zero actual", STRINGS["negativeBias"].split(":")[0]]
+    for style in ("lines", "columns", "rows"):
+        for size in ((200, 150), (300, 200)):
+            mount(page, cfg(style, size, rows=rows, objects={"titleSettings": {"showTitle": True, "titleText": "Net migration vs forecast"}}))
+            r = page.evaluate(FIT)
+            key = (style, size)
+            if r["problems"]:
+                bad.append((key, r["problems"][:3]))
+            if r["plotH"] < 60:
+                bad.append((key, "plot height", round(r["plotH"], 1)))
+            if r["noticesH"] > 20:
+                bad.append((key, "notices take more than one line", round(r["noticesH"], 1)))
+            for w in want:
+                if w not in r["noticeText"] or w not in r["title"]:
+                    bad.append((key, "notice not reachable (text + tooltip)", w))
+            axis = page.evaluate(VISIBLE, ".fg-tick" if style == "rows" else ".fg-period")
+            if not any(a["full"] for a in axis):
+                bad.append((key, "no fully visible axis label"))
+    assert not bad, f"{len(bad)} findings: {bad[:6]}"
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
