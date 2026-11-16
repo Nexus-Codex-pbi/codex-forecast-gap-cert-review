@@ -54,6 +54,9 @@ MUTANTS = [
     ("ITEM4-fold-off", V, "if (compact && notices) {", "if (false && notices) {", ("fix2", ["ITEM4"])),
     ("ITEM4-svg-min-60", R, "height = Math.max(24, Math.floor(p.height));", "height = Math.max(60, Math.floor(p.height));", ("fix2", ["ITEM4"])),
     ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix2", ["ITEM4"])),
+    ("ITEM5-head-never-yields", R, "if (height - headH - footH < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
+    ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
+    ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix2", ["ITEM5"])),
 ]
 
 

@@ -265,12 +265,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
 
 function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
     const font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
-    const total = Math.max(40, Math.floor(p.width)), height = Math.max(40, Math.floor(p.height));
-    const headH = lineH + 4, footH = lineH + 6;
-    const head = node(parent as unknown as Element, "svg", { width: total, height: headH, class: "fg-rowhead", "aria-hidden": "true" });
-    const body = document.createElement("div"); body.className = "fg-rowbody"; parent.appendChild(body);
-    const foot = node(parent as unknown as Element, "svg", { width: total, height: footH, class: "fg-rowfoot", "aria-hidden": "true" });
-    const bodyH = Math.max(lineH + 4, height - headH - footH);
+    const total = Math.max(40, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const gapText: string[] = rows.map(r => r.gap === null ? NONE : "");
     const missText = rows.map(r => r.ape === null ? NONE : p.percent(r.ape));
     const vals: number[] = [];
@@ -288,10 +283,24 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
         const labelW = Math.min(maxLabel, w * .28);
         const x0 = labelW + 12, x1 = gapR - gapW - 16;
         const twoLine = w < 400 || x1 - x0 < 60;
-        return twoLine ? { twoLine, missR, gapR, labelW: Math.max(20, gapR - gapW - 10), x0: 8, x1: w - 8 } : { twoLine, missR, gapR, labelW, x0, x1 };
+        if (!twoLine) return { twoLine, showGap: true, missR, gapR, labelW, x0, x1 };
+        // Item 5: when the period label would be cut to a stub, the Gap column yields (it stays in the
+        // tooltip and aria-label); the period label and Miss keep the first line.
+        const withGap = gapR - gapW - 10, want = Math.min(maxLabel, font * 4);
+        const showGap = withGap >= want;
+        return { twoLine, showGap, missR, gapR, labelW: Math.max(20, showGap ? withGap : missR - missW - 10), x0: 8, x1: w - 8 };
     };
     let L = layout(total);
     const rowMin = L.twoLine ? lineH + 10 : Math.max(14, Math.ceil(font * 1.25));
+    // Item 5: at least one whole row before chrome. The column heads go first, then the scale footer; the
+    // body is never taller than what is left, so nothing is clipped at the plot edge.
+    let headH = lineH + 4, footH = lineH + 6;
+    if (height - headH - footH < rowMin) headH = 0;
+    if (height - headH - footH < rowMin) footH = 0;
+    const head = headH ? node(parent as unknown as Element, "svg", { width: total, height: headH, class: "fg-rowhead", "aria-hidden": "true" }) : null;
+    const body = document.createElement("div"); body.className = "fg-rowbody"; parent.appendChild(body);
+    const foot = footH ? node(parent as unknown as Element, "svg", { width: total, height: footH, class: "fg-rowfoot", "aria-hidden": "true" }) : null;
+    const bodyH = Math.max(1, height - headH - footH);
     const rowMax = L.twoLine ? Math.ceil(lineH * 2.2) : Math.max(28, Math.ceil(lineH * 1.9));
     const scroll = n * rowMin > bodyH + .5;
     const rowH = scroll ? rowMin : Math.max(rowMin, Math.min(rowMax, Math.floor(bodyH / Math.max(1, n))));
@@ -304,7 +313,7 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
         svg.setAttribute("width", String(w));
         L = layout(w);
     }
-    head.setAttribute("width", String(w)); foot.setAttribute("width", String(w));
+    head?.setAttribute("width", String(w)); foot?.setAttribute("width", String(w));
     // Ticks across the track, thinned until their labels fit.
     for (let target = 5; target >= 1; target--) {
         ({ ticks, step } = niceTicks(lo, hi, target));
@@ -315,18 +324,20 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     const placer = new Placer();
     for (const t of ticks) {
         node(svg, "line", { x1: sx(t), x2: sx(t), y1: 0, y2: n * rowH, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        label(foot, axis.tick(t), sx(t), footH - 5, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] });
+        if (foot) label(foot, axis.tick(t), sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] });
     }
     const headY = headH - 5;
-    label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
-    label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
+    if (head) {
+        if (L.showGap) label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
+        label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
+    }
     rows.forEach((r, i) => {
         const group = node(svg, "g", { transform: `translate(0,${i * rowH})` });
         node(group, "rect", { width: w, height: rowH, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
         const base = L.twoLine ? Math.ceil(font * .95) + 2 : rowH / 2 + font * .35;
         const trackY = L.twoLine ? Math.min(rowH - 5, base + 8) : rowH / 2;
         label(group, r.label, 0, base, { cls: "fg-label", color: p.ink, font, maxWidth: L.labelW });
-        label(group, gapText[i], L.gapR, base, { cls: "fg-gap", color: r.gap === null ? p.muted : p.textColor(r), font, anchor: "end" });
+        if (L.showGap) label(group, gapText[i], L.gapR, base, { cls: "fg-gap", color: r.gap === null ? p.muted : p.textColor(r), font, anchor: "end" });
         label(group, missText[i], L.missR, base, { cls: "fg-miss", color: p.ink, font, bold: true, anchor: "end" });
         if (L.twoLine && i < n - 1) node(group, "line", { x1: 0, x2: w, y1: rowH - .5, y2: rowH - .5, stroke: p.grid, class: "fg-sep" });
         if (r.actual !== null && r.forecast !== null) {
