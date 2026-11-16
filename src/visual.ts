@@ -1,4 +1,5 @@
 import powerbi from "powerbi-visuals-api";
+import "./../style/visual.less";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
