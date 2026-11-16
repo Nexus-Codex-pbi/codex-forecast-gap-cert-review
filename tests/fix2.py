@@ -74,6 +74,43 @@ def item1(page):
     assert prop.get("description") == want, prop
 
 
+# ---------------- Item 2: the last-point label is never struck through ----------------
+LAST_HITS = """() => {
+ const last=document.querySelector('.fg-last'); if(!last) return {label:null,hits:0,dots:0};
+ const b=last.getBoundingClientRect(), h=b.bottom-b.top;
+ const g={l:b.left,r:b.right,t:b.top+h*.2,b:b.bottom-h*.18};
+ let hits=0, dots=0;
+ for(const path of document.querySelectorAll('path.fg-actual-line, path.fg-forecast-line')){
+  const m=path.getScreenCTM(), L=path.getTotalLength();
+  for(let s=0;s<=L;s+=0.5){const p=path.getPointAtLength(s);const x=m.a*p.x+m.c*p.y+m.e,y=m.b*p.x+m.d*p.y+m.f;
+   if(x>=g.l&&x<=g.r&&y>=g.t&&y<=g.b)hits++;}
+ }
+ for(const c of document.querySelectorAll('.fg-plot circle')){const r=c.getBoundingClientRect();
+  if(Math.min(r.right,g.r)-Math.max(r.left,g.l)>0&&Math.min(r.bottom,g.b)-Math.max(r.top,g.t)>0)dots++;}
+ return {label:last.textContent,hits,dots};
+}"""
+
+
+@check("ITEM2-last-label-not-struck-by-lines")
+def item2(page):
+    bad, shown, n = [], 0, 0
+    for name, pairs in (("sales", SALES), ("flat", FLAT)):
+        for size in SIZES5:
+            for units in ("auto", "none"):
+                mount(page, cfg("lines", size, rows=dated(pairs), objects={"comparison": {"displayUnits": units}}, **DATE_OPTS))
+                r = page.evaluate(LAST_HITS)
+                n += 1
+                shown += r["label"] is not None
+                if r["hits"] or r["dots"]:
+                    bad.append((name, size, units, r))
+    print(f"    ITEM2 {n} cases, label shown in {shown}, struck {len(bad)}")
+    assert not bad, f"{len(bad)} of {n} struck: {bad[:4]}"
+    # The value stays reachable when the label is dropped: the last mark's aria-label carries it.
+    mount(page, cfg("lines", (200, 150), rows=dated(SALES), **DATE_OPTS))
+    aria = page.evaluate("[...document.querySelectorAll('[role=button]')].at(-1).getAttribute('aria-label')")
+    assert "864,700" in aria, aria
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
