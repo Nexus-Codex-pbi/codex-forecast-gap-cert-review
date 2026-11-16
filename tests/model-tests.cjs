@@ -1,0 +1,58 @@
+const fs = require("fs");
+const ts = require("typescript");
+const vm = require("vm");
+const {execFileSync} = require("child_process");
+const source = fs.readFileSync("src/model.ts", "utf8");
+const cases = JSON.parse(fs.readFileSync("tests/cases.json", "utf8"));
+const expected = JSON.parse(execFileSync("python3", ["-B", "tests/reference.py"], {input: JSON.stringify(cases)}));
+const tags = {"@@MIN":Number.MIN_VALUE,"@@MAX":Number.MAX_VALUE,"@@-MAX":-Number.MAX_VALUE,"@@NaN":NaN,"@@Inf":Infinity};
+const decode = v => Object.hasOwn(tags,v) ? tags[v] : v;
+function load(text) {
+    const code = ts.transpileModule(text, {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+    const context = {exports:{},DataView,ArrayBuffer,Math,Number,BigInt};
+    vm.runInNewContext(code, context);
+    return context.exports.compute;
+}
+function compare(a,b,path) {
+    if (typeof b === "number") {
+        if (typeof a !== "number" || !Number.isFinite(a) || Math.abs(a-b) > Math.max(Number.MIN_VALUE*2, Math.abs(b)*8e-15)) return `${path}: ${a} != ${b}`;
+    } else if (b === null) { if (a !== null) return `${path}: ${a} != null`; }
+    else if (Array.isArray(b)) {
+        if (!Array.isArray(a) || a.length !== b.length) return `${path}: cardinality`;
+        for (let i=0;i<b.length;i++) { const error=compare(a[i],b[i],`${path}[${i}]`); if(error)return error; }
+    } else for(const key of Object.keys(b)){const error=compare(a[key],b[key],`${path}.${key}`);if(error)return error;}
+    return null;
+}
+function check(text) {
+    const compute=load(text), failures=[];
+    cases.forEach((c,i)=>{
+        const result=compute(c.pairs.map(([actual,forecast])=>({actual:decode(actual),forecast:decode(forecast)})));
+        const failure=compare(result,expected[i],c.name);
+        if(failure) failures.push(failure);
+    });
+    return failures;
+}
+const failures=check(source);
+if(failures.length){console.error(failures.join("\n"));process.exit(1);}
+console.log(`MODEL ${cases.length}/${cases.length} independent fixtures passed`);
+if(process.argv.includes("--mutations")){
+    const mutations=[
+        ["gap-sign","a - f : null","f - a : null"],
+        ["ape-signed","(delta < 0n ? -delta : delta) * 100n","delta * 100n"],
+        ["bias-sign","(fSum - aSum) * 100n","(aSum - fSum) * 100n"],
+        ["above-direction","if (a > f)","if (a < f)"],
+        ["skip-count","model.skipped++","model.skipped += 0"],
+        ["zero-count","model.zeroActual++","model.zeroActual += 0"],
+        ["mean-denominator","BigInt(apeCount) << 1074n","BigInt(apeCount + 1) << 1074n"],
+        ["text-coercion",'typeof v === "number" && Number.isFinite(v)','Number.isFinite(Number(v))']
+    ];
+    for(const [name,anchor,replacement] of mutations){
+        if(source.split(anchor).length!==2) throw Error(`${name}: mutation anchor not unique`);
+        let caught;
+        try { caught=check(source.replace(anchor,replacement)); }
+        catch(error) { console.error(`HARNESS ERROR ${name}: ${error.stack}`);process.exit(2); }
+        if(!caught.length)throw Error(`SURVIVED ${name}`);
+        console.log(`CAUGHT ${name}: ${caught[0]}`);
+    }
+    console.log(`MUTATIONS ${mutations.length}/${mutations.length} caught; 0 harness errors`);
+}

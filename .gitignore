@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tmp/
+tests/out/
+.claude/
+__pycache__/
+*.log
+webpack.statistics.prod.html

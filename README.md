@@ -1,0 +1,34 @@
+# Codex Forecast Gap
+
+Local phase-1 build. Not approved for release or publication.
+
+Compare Period, Actual and Forecast through Shaded gap lines, Gap columns or Dumbbell month rows. The visual calculates gap, MAPE and aggregate forecast bias; it does not generate a forecast.
+
+See [BUILD_SCOPE.md](BUILD_SCOPE.md) for field bindings, formulas, handling of missing and extreme values, style adaptations and the remaining owner decisions. See [tests/README.md](tests/README.md) for reproducible local gates and evidence.
+
+## Build
+
+```sh
+npm ci --cache .tmp/npm-cache
+npm run package
+```
+
+Dependencies follow the existing suite, including its minimatch override. API version is 5.11.0. Packaging emits a local `.pbiviz` under `dist/`; do not distribute this first-pass production-GUID package.
+
+The GUID in `pbiviz.json` was generated once for this visual. Do not regenerate it. Later Desktop development packages follow the owner's development-GUID workflow.
+
+## Shared Code
+
+`src/shared` is an unchanged copy of canonical formatting and licensing TypeScript. Refresh only with:
+
+```sh
+node scripts/vendor-local.mjs
+```
+
+This target-only helper was explicitly approved because the shared vendor script writes sibling directories. Do not edit vendored files. `scripts/bootstrap.mjs` records the one-time scaffold process and refuses an already-generated GUID before writing anything.
+
+`scripts/schema.mjs` generates capabilities and English resources from local definitions and canonical shared schema. Regeneration requires the sibling `_shared` directory; normal builds use the committed files.
+
+## Review
+
+The local harness is not Power BI Desktop. Mapping, conditional-format evaluation, actual licensing, cross-filtering, host tooltips, screen readers and offer provisioning need the subsequent review phases. See [CHECKLIST.md](CHECKLIST.md).

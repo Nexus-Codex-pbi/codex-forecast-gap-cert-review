@@ -1,0 +1,140 @@
+# Phase 1 Handoff: Codex Forecast Gap
+
+Built locally for independent review. Not release-ready, not approved for publication. No remote, push, sibling edit or Partner Center work.
+
+## Identity And Contract
+
+Directory: `/home/harmsolo/projects/active/pbi-visuals/pbiForecastGap`
+
+Branch: `main`. Read the final commit with `git rev-parse HEAD`; the reply accompanying this report records it without creating a self-referential commit.
+
+GUID: `codexForecastGapd71ce671a71c4c1e810739a9e2104c30`
+
+Manifest version: `1.0.0.0`. API: `5.11.0`.
+
+| Role | Kind | Author's input |
+| --- | --- | --- |
+| Period | Grouping | One date/ordered period column |
+| Actual | Measure | One numeric actual measure |
+| Forecast | Measure | One numeric forecast/plan measure |
+
+Observed in `capabilities.json`: one categorical mapping, one bind for each measure, max one field per role, 1,000-row window. No extra windows fetched. Host-delivered order is preserved. A segment or local bound produces a visible disclosure.
+
+Example DAX shape: `Actual Releases = SUM('Period Facts'[Actual Releases])` and `Forecast Releases = SUM('Period Facts'[Forecast Releases])`, with the related Calendar period bound to Period. The input must already contain the appropriate forecast at the same grain; the visual does not calculate a rolling forecast. Rates require meaningful model measures, not automatic sums.
+
+Observed formulas in `src/model.ts`, independently checked through Python Fraction in `tests/reference.py`:
+
+- Gap: `A - F`.
+- Per-period absolute percentage error: `100 * abs(A-F) / abs(A)`.
+- MAPE: equal-weight mean of those errors over complete, nonzero-actual pairs.
+- Forecast bias: `100 * (sum(F)-sum(A)) / sum(A)` over complete pairs.
+- Above forecast: strict count `A > F`.
+- Blank/text/boolean/nonfinite values are not numeric zero; incomplete pairs are excluded from metrics and gap marks.
+- Zero actual remains in gap/bias, but is excluded from MAPE. Zero summed actual makes bias unavailable.
+- Signed actuals are accepted; the bias denominator stays signed and negative input gets an explanatory notice.
+- Unrepresentable gap/APE produces a range notice. An unrepresentable APE makes MAPE unavailable. Exact binary accumulation protects cancellation and intermediate sums.
+
+## Styles Versus Drawings
+
+Observed implemented: A Shaded gap lines (default), B Gap columns, C Dumbbell month rows.
+
+Deliberate adaptations, visible in the captures:
+
+- The three-number scorecard is consistent across styles rather than unique to B.
+- Narrow dumbbells stack and scroll; labels are thinned in dense A/B charts.
+- A/B use min/zero/max scale labels rather than the drawing's intermediate nice ticks.
+- Source number formats control printed gaps, including rounding and signed-number conventions; positive values do not get a forced plus sign.
+- High contrast removes colour shading and neon, uses only system foreground/background and distinguishes series by dashes/rings/dots.
+- B's legend states the gap formula; A and C name their actual mark shapes.
+- The captures use received month keys 01-10 instead of inventing month names from arbitrary text categories.
+
+The local template lacked licensing and the shared vendor script was not target-isolated. The user approved a target-only helper and canonical licence wiring. `scripts/vendor-local.mjs` copies canonical TypeScript unchanged, verified byte-for-byte. No new dependency outside the sibling set was added.
+
+## Gates: Observed Final Run
+
+Full command/stdout/stderr/duration receipts: `tests/receipts/phase1/gates.json`.
+
+| Command | Observed result |
+| --- | --- |
+| `npx --no-install tsc --noEmit -p tsconfig.json` | exit 0; 5,000 ms |
+| `npx --no-install eslint src` | exit 0; 3,287 ms |
+| `npm audit --cache .tmp/npm-cache` | exit 0; `found 0 vulnerabilities` |
+| `node tests/schema-check.cjs` | exit 0; `SCHEMA OK: API 5.11.0; 3 roles; 1 mapping; 1000-row window; canonical vendors byte-identical` |
+| `node tests/model-tests.cjs --mutations` | exit 0; `MODEL 20/20 independent fixtures passed`; `MUTATIONS 8/8 caught; 0 harness errors` |
+| `python3 -B ../scripts/preflight-cert-invariants.py` | exit 0; includes `ok pbiForecastGap`; workspace known-invariant scan, not certification |
+| `npm run package` | exit 0; 13,489 ms |
+| `python3 -B tests/package-check.py` | exit 0; `3 archive entries; styles/licence/resources/GUID present; no harness sentinel` |
+| `node tests/build.cjs` | exit 0; 6,208 ms |
+| `python3 -B tests/browser.py` | exit 0; 120 layout cases, 0 overlaps, 0 page errors, 24 captures; 51,232 ms |
+| `node tests/snapshot.cjs` | exit 0; 55 source/package/capture SHA-256 hashes recorded |
+| Impeccable `detect --json --target src/visual.ts --target src/renderers.ts --target style/visual.less` | exit 0; `[]`; ran before the final legend-caption correction |
+
+Static source search for fetch/XMLHttpRequest/WebSocket/eval/setInterval calls, innerHTML assignment and new Function returned no matches (`rg` exit 1). This is a narrow source search, not a security proof. Normal Git commits still run the required security hook.
+
+Schema validator emitted the API-schema warning `$ref: keywords ignored in schema at path "#/properties/rule"`. Packaging recommends optional highlighting; it is intentionally disabled rather than falsely advertised.
+
+Mutants and named catches are in the model receipt: gap sign, signed APE, bias sign, above direction, skipped count, zero count, mean denominator and text coercion. No mutant was counted merely because its harness failed.
+
+## Timing
+
+Observed five synchronous update samples per style at 1,000 rows:
+
+| Style | Median | Minimum | Maximum |
+| --- | ---: | ---: | ---: |
+| Lines | 409.6 ms | 364.2 ms | 493.2 ms |
+| Columns | 404.6 ms | 379.3 ms | 450.7 ms |
+| Dumbbell rows | 806.0 ms | 785.0 ms | 1,014.3 ms |
+
+`uptime` before: `23:50:10`, load averages `25.81, 22.72, 22.44`; after: `23:51:01`, `28.72, 24.13, 22.95`, on November 16, 2026. Suites ran serially; other builders were active. These are mock-host wall timings, not Desktop guarantees. Inference: the dense dumbbell path deserves optimization or a lower practical bound before release.
+
+## Predictions Versus Results
+
+`PREDICTIONS.md` was written before execution and has not been rebased:
+
+| Prediction | Final observation |
+| --- | --- |
+| 20 numeric fixtures | 20 passed |
+| 8 mutations | 8 caught by named cases; no harness errors |
+| 120 layout configurations, no overlap/page errors | 120; zero final findings |
+| 24 renders, 3 contact sheets | 24 renders, 3 sheets |
+| One package with styles, licence, resources, no harness | verified archive |
+| Type/lint/audit/schema/vendors/preflight pass | final run passed |
+| 1,000 rows do not hang or generate invalid coordinates | all styles finished; timings above |
+
+## What Running Falsified
+
+1. The first layout run found 24 configurations with overlap: long period captions at 440px and negative column labels colliding with period captions at larger sizes. Period-label thinning/widths and bottom spacing were corrected. The original failing JSON is preserved as `tests/receipts/phase1/browser-first-results.json`.
+2. A bogus saved Style produced `TypeError: Cannot read properties of undefined (reading 'value')`. The dropdown parser can return undefined. Both Style and polarity now have defensive fallbacks; the final browser probe uses bogus values for both.
+3. The first copied dependency graph reported ten vulnerabilities. Applying the already-used sibling minimatch override produced the recorded clean audit.
+4. Image inspection showed a misleading Actual/Forecast legend in the gap-only style. It now states `Gap = Actual - Forecast`; separate shape-specific legends are tested for A and C.
+5. The first image lacked useful numeric scale labels and used excessive vertical space in wide dumbbell rows. Scale labels and compact wide rows were included before final verification.
+
+## Captures And Visual Review
+
+Folder: `tests/out/captures/`.
+
+- `lines-contact.png`
+- `columns-contact.png`
+- `rows-contact.png`
+
+Each sheet contains 300x200 and 720x400 in light, dark, neon and high contrast. The source fixture is the supplied Marketplace-release series in `tests/cases.json` (`business`). The final capture hashes are committed in `tests/receipts/phase1/sha256.json`; PNGs are local generated artifacts, not committed release assets.
+
+Observed by image inspection: all three contact sheets show nonblank plots with theme differences, sign-sensitive marks and legible summary figures. The final B caption was separately inspected after correction. Narrow captures show the initial scroll position, not all content. No scrollbar-hiding normalization is used.
+
+A separate finish-review agent could not be started because the agent thread limit was reached. Independent visual review is still owed; the author's image inspection is not a substitute.
+
+## Owner Questions And Recommendations
+
+1. **1,000-period limit:** keep provisionally for phase-1 review, but optimize or lower the dense-row cost before release; the measured dumbbell median is 806 ms.
+2. **Signed actuals:** keep absolute-denominator MAPE and the negative-bias disclosure; legitimate net measures should not be rejected automatically.
+3. **Good polarity default:** keep, since it matches the approved releases example; costs and neutral comparisons can change it explicitly.
+4. **Narrow stacked rows and label thinning:** keep; scrolling preserves readable marks rather than squeezing all periods into the frame.
+5. **Extreme-value formatting:** the scientific fallback loses custom currency/literal decorations. Require format-string review before release if those formats are part of the supported contract.
+
+These are recommendations, not owner approval.
+
+## Not Done
+
+Independent review/fix rounds, customer guide, actual Power BI data mapping/fx/licensing/tooltips/context menus/cross-filtering/screen reader, development package workflow, sample PBIX, offer provisioning, pricing, release approval and Partner Center. The inherited suite icon and template metadata still need owner review.
+
+The browser matrix does not cover every font/title/padding combination; numeric mutation tests do not prove every rendering or interaction property. No paid-subscriber compatibility or certification claim is made for this new GUID.

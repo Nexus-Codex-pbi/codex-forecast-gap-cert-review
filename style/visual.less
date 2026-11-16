@@ -1,0 +1,30 @@
+.forecast-gap {
+    position: relative;
+    box-sizing: border-box;
+    padding: 0;
+    overflow: hidden;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    .fg-content {
+        box-sizing: border-box;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        overflow: auto;
+        scrollbar-color: var(--fg-scroll) var(--fg-surface);
+        scrollbar-width: thin;
+    }
+    .fg-title { flex: 0 0 auto; overflow-wrap: anywhere; }
+    .fg-summary { display: flex; flex-wrap: wrap; gap: 8px 20px; flex: 0 0 auto; }
+    .fg-metric { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+    .fg-metric strong { font-size: 18px; font-weight: 600; }
+    .fg-legend { display: flex; gap: 4px 18px; flex-wrap: wrap; flex: 0 0 auto; }
+    .fg-notice { font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; flex: 0 0 auto; }
+    .fg-plot { flex: 1 0 150px; min-width: 0; overflow: auto; scrollbar-color: var(--fg-scroll) var(--fg-surface); scrollbar-width: thin; }
+    svg { display: block; overflow: hidden; }
+    [role="button"] { cursor: pointer; }
+    [role="button"]:focus-visible { outline: 2px solid var(--fg-ink); outline-offset: -2px; }
+}

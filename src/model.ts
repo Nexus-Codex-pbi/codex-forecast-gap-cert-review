@@ -1,0 +1,59 @@
+export interface InputRow { actual: unknown; forecast: unknown }
+export interface GapRow {
+    index: number; actual: number | null; forecast: number | null;
+    gap: number | null; ape: number | null;
+}
+export interface GapModel {
+    rows: GapRow[]; mape: number | null; bias: number | null;
+    above: number; paired: number; skipped: number; zeroActual: number; overflow: number;
+}
+const buffer = new ArrayBuffer(8);
+const bits = new DataView(buffer);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+// Exact dyadic superaccumulator: integer units of the smallest binary64 subnormal.
+// Opposite large values cannot destroy a small residual or overflow an intermediate sum.
+export function units(value: number): bigint {
+    bits.setFloat64(0, value);
+    const hi = bits.getUint32(0), lo = bits.getUint32(4);
+    const exp = (hi >>> 20) & 2047;
+    const mantissa = BigInt(hi & 0xfffff) * 4294967296n + BigInt(lo);
+    const magnitude = exp ? (mantissa + 4503599627370496n) << BigInt(exp - 1) : mantissa;
+    return hi >>> 31 ? -magnitude : magnitude;
+}
+export function ratio(n: bigint, d: bigint): number | null {
+    if (d === 0n) return null;
+    const negative = (n < 0n) !== (d < 0n);
+    n = n < 0n ? -n : n; d = d < 0n ? -d : d;
+    if (!n) return 0;
+    const ns = Math.max(0, n.toString(2).length - 54);
+    const ds = Math.max(0, d.toString(2).length - 54);
+    const exponent = ns - ds;
+    const first = Math.max(-1022, Math.min(1023, exponent));
+    const value = Number(n >> BigInt(ns)) / Number(d >> BigInt(ds)) *
+        Math.pow(2, first) * Math.pow(2, exponent - first);
+    return Number.isFinite(value) ? (negative ? -value : value) : null;
+}
+export function compute(input: InputRow[]): GapModel {
+    let aSum = 0n, fSum = 0n, apeSum = 0n, apeCount = 0, apeOverflow = false;
+    const model: GapModel = { rows: [], mape: null, bias: null, above: 0, paired: 0, skipped: 0, zeroActual: 0, overflow: 0 };
+    for (let index = 0; index < input.length; index++) {
+        const a = input[index].actual, f = input[index].forecast;
+        const row: GapRow = { index, actual: finite(a) ? a : null, forecast: finite(f) ? f : null, gap: null, ape: null };
+        model.rows.push(row);
+        if (!finite(a) || !finite(f)) { model.skipped++; continue; }
+        model.paired++; if (a > f) model.above++;
+        const au = units(a), fu = units(f), delta = au - fu;
+        aSum += au; fSum += fu;
+        row.gap = Number.isFinite(a - f) ? a - f : null;
+        if (row.gap === null) model.overflow++;
+        if (a === 0) { model.zeroActual++; continue; }
+        row.ape = ratio((delta < 0n ? -delta : delta) * 100n, au < 0n ? -au : au);
+        apeCount++;
+        if (row.ape === null) { apeOverflow = true; model.overflow++; }
+        else apeSum += units(row.ape);
+    }
+    model.mape = apeCount && !apeOverflow ? ratio(apeSum, BigInt(apeCount) << 1074n) : null;
+    model.bias = ratio((fSum - aSum) * 100n, aSum);
+    return model;
+}
