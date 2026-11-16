@@ -242,10 +242,11 @@ def item6(page):
     for size in ((200, 150), (300, 200), (380, 400), (720, 400)):
         for theme in ({}, {"highContrast": True, "page": "#000000"}):
             hc = bool(theme)
-            mount(page, cfg("rows", size, rows=dated(PAIRS), **DATE_OPTS, **({"highContrast": True} if hc else {})))
-            r = page.evaluate(GRID_CROSS)
-            if r["crossed"] or not r["segments"]:
-                bad.append((size, "hc" if hc else "light", r["segments"], r["crossed"][:6]))
+            for font in (12, 18):
+                mount(page, cfg("rows", size, rows=dated(PAIRS), objects={"comparison": {"fontSize": font}}, **DATE_OPTS, **({"highContrast": True} if hc else {})))
+                r = page.evaluate(GRID_CROSS)
+                if r["crossed"] or not r["segments"]:
+                    bad.append((size, font, "hc" if hc else "light", r["segments"], r["crossed"][:6]))
     assert not bad, f"{len(bad)} cases: {bad[:6]}"
 
 
