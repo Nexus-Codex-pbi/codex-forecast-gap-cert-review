@@ -202,6 +202,8 @@ ROWS_FIT = """() => {
    const l=g.querySelector('.fg-label'); if(!l||!l.textContent.trim()) out.push('row without period label');
    for(const t of g.querySelectorAll('text')){const q=t.getBoundingClientRect(); if(q.left<br.left-.5||q.right>Math.min(br.right,br.left+body.clientWidth)+.5) out.push('cut sideways '+t.textContent);}}}
  if(br.bottom>pr.bottom+.5) out.push('row body runs past the plot');
+ // Priority: the column heads yield before the scale footer.
+ if(!root.querySelector('.fg-rowfoot') && root.querySelector('.fg-rowhead')) out.push('scale dropped while column heads kept');
  return {problems:out, full, rows:groups.length};
 }"""
 
