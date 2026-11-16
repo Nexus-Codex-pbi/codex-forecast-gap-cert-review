@@ -164,12 +164,17 @@ def item4(page):
     rows = [dict(category=f"{MON[i % 12]} {2025 + i // 12}", actual=a, forecast=f) for i, (a, f) in enumerate(NOTICE_PAIRS)]
     want = ["incomplete pair", "zero actual", STRINGS["negativeBias"].split(":")[0]]
     for style in ("lines", "columns", "rows"):
-        for size in ((200, 150), (300, 200)):
-            mount(page, cfg(style, size, rows=rows, objects={"titleSettings": {"showTitle": True, "titleText": "Net migration vs forecast"}}))
+        for size, title in (((200, 150), "Net migration vs forecast"), ((300, 200), "Net migration vs forecast"),
+                            ((240, 170), "Net migration versus forecast by month"), ((200, 130), "Net migration versus forecast by month")):
+            if style == "rows" and size == (200, 130):
+                continue  # rows at tiny heights: item 5
+            mount(page, cfg(style, size, rows=rows, objects={"titleSettings": {"showTitle": True, "titleText": title}}))
             r = page.evaluate(FIT)
             key = (style, size)
             if r["problems"]:
                 bad.append((key, r["problems"][:3]))
+            if size == (200, 130):
+                continue  # beyond the brief's sizes: only "nothing clipped" is required; the plot may lose its axis
             if r["plotH"] < 60:
                 bad.append((key, "plot height", round(r["plotH"], 1)))
             if r["noticesH"] > 20:
