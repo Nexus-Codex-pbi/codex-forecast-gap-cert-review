@@ -254,12 +254,12 @@ export class Visual implements IVisual {
             const fmt = actual.source.format;
             const percentMeasure = !!fmt && fmt.replace(/\\./g, "").includes("%");
             const fmtDigits = (() => { const m = (fmt || "").match(/\.([0#]+)/); return m ? (m[1].match(/0/g) || []).length : 0; })();
-            const axis = (maxAbs: number, step: number, auto: boolean) => {
-                const u = chooseUnits(auto && units === "none" ? "auto" : units, maxAbs, percentMeasure, k => this.t(k));
+            const axis = (maxAbs: number, step: number) => {
+                const u = chooseUnits(units, maxAbs, percentMeasure, k => this.t(k));
                 const stepDigits = decimalsFor((percentMeasure ? step * 100 : step) / u.divisor);
                 const digits = Math.max(stepDigits, u.divisor === 1 ? fmtDigits : 0);
                 const tick = scaledNumber(fmt, F, u, digits, digits);
-                const value = u.divisor === 1 && !auto ? (n: number) => actualText(n) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1));
+                const value = u.divisor === 1 ? (n: number) => actualText(n) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1));
                 return { tick, value };
             };
             const catFormat = category.source.format;

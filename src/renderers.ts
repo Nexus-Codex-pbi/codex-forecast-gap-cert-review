@@ -8,8 +8,9 @@ export interface PaintOptions {
     labelLast: boolean;
     color: (r: GapRow) => string;
     textColor: (r: GapRow) => string;
-    /** Axis/value text for a scale whose largest tick is maxAbs; `auto` forces display units. */
-    axis: (maxAbs: number, step: number, auto: boolean) => AxisText;
+    /** Axis/value text for a scale whose largest tick is maxAbs, in the chosen Display units (item 3: an
+     *  explicit choice is never replaced; Auto adapts to the scale). */
+    axis: (maxAbs: number, step: number) => AxisText;
     percent: (n: number | null) => string;
     text: (key: string) => string;
     bind: (node: SVGElement, row: PaintedRow) => void;
@@ -123,11 +124,12 @@ function linear(d0: number, d1: number, r0: number, r1: number): (v: number) => 
     const a = d0 / m, span = (d1 / m - a) || 1;
     return v => r0 + ((v / m - a) / span) * (r1 - r0);
 }
-function axisFor(p: PaintOptions, ticks: number[], step: number, room: number): AxisText {
+/** Axis text in the chosen units; `fits` is false when the widest tick label exceeds `room`, and the
+ *  caller then drops tick labels instead of switching units (item 3). */
+function axisFor(p: PaintOptions, ticks: number[], step: number, room: number): AxisText & { fits: boolean } {
     const maxAbs = ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0);
-    let axis = p.axis(maxAbs, step, false);
-    if (Math.max(...ticks.map(t => measure(axis.tick(t), p.font))) > room) axis = p.axis(maxAbs, step, true);
-    return axis;
+    const axis = p.axis(maxAbs, step);
+    return { ...axis, fits: Math.max(...ticks.map(t => measure(axis.tick(t), p.font))) <= room };
 }
 
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
@@ -147,8 +149,8 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - 8; }
     const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
     const axis = axisFor(p, ticks, step, width * .4);
-    const tickText = ticks.map(t => axis.tick(t));
-    const chartLeft = Math.ceil(Math.max(...tickText.map(t => measure(t, font)))) + 8;
+    const tickText = ticks.map(t => axis.fits ? axis.tick(t) : "");
+    const chartLeft = Math.ceil(Math.max(0, ...tickText.map(t => measure(t, font)))) + 8;
     const chartRight = width - (columns ? 2 : 6);
     const d0 = ticks[0], d1 = ticks[ticks.length - 1];
     const y = linear(d0, d1, bottom, top);
@@ -159,7 +161,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     for (const i of tickOrder) {
         const yy = y(ticks[i]);
         if (ticks[i] !== 0) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] });
+        if (tickText[i]) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] });
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     if (columns) {
