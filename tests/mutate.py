@@ -51,6 +51,9 @@ MUTANTS = [
     ("ITEM2-avoid-off", R, "if (s.avoid && s.avoid(box)) return null;", "", ("fix2", ["ITEM2"])),
     ("ITEM2-segments-ignored", R, "return segs.some(sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||", "return false ||", ("fix2", ["ITEM2"])),
     ("ITEM3-none-fallback-restored", V, "const u = chooseUnits(units, maxAbs,", "const u = chooseUnits(units === \"none\" && maxAbs >= 1e6 ? \"auto\" : units, maxAbs,", ("fix2", ["ITEM3"])),
+    ("ITEM4-fold-off", V, "if (compact && notices) {", "if (false && notices) {", ("fix2", ["ITEM4"])),
+    ("ITEM4-svg-min-60", R, "height = Math.max(24, Math.floor(p.height));", "height = Math.max(60, Math.floor(p.height));", ("fix2", ["ITEM4"])),
+    ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix2", ["ITEM4"])),
 ]
 
 

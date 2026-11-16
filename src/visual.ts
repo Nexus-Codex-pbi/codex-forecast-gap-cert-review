@@ -212,10 +212,12 @@ export class Visual implements IVisual {
                 content.appendChild(el);
             }
             let notices: HTMLElement | undefined;
+            const noticeTexts: string[] = [];
             const notice = (key: string, ...args: (string | number)[]) => {
                 if (!notices) { notices = document.createElement("div"); notices.className = "fg-notices"; notices.setAttribute("role", "status"); content.appendChild(notices); }
                 const el = document.createElement("div"); el.className = "fg-notice";
                 el.textContent = this.t(key, ...args); el.title = el.textContent; notices.appendChild(el);
+                noticeTexts.push(el.textContent);
             };
             if (!dv) { notice("setup"); return; }
             const categories = dv.categorical?.categories?.filter(c => c.source.roles?.period) || [];
@@ -321,6 +323,17 @@ export class Visual implements IVisual {
                     b.title = biasDef;
                 }
                 if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
+            }
+            // Item 4: at compact sizes the notices fold into one marker on the summary line; every notice
+            // stays in its tooltip and in screen-reader text, and the plot keeps its height.
+            if (compact && notices) {
+                const n = noticeTexts.length;
+                notices.replaceChildren();
+                notices.className = "fg-notices fg-notices-folded";
+                notices.title = noticeTexts.join("\n");
+                span(notices, "fg-notice-marker", n === 1 ? this.t("noticeOne") : this.t("noticeMany", count0(n))).setAttribute("aria-hidden", "true");
+                span(notices, "fg-sr", noticeTexts.join(" "));
+                summary.appendChild(notices);
             }
             // ---- legend with drawn swatches ----
             if (s.comparison.showLegend.value !== false && innerH >= 230) {

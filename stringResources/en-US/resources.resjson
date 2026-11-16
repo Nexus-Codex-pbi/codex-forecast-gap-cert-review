@@ -12,6 +12,8 @@
   "rowCap": "Showing the first {0} periods received; more data is available. Filter the report to see the rest.",
   "skipped": "{0} incomplete pairs excluded",
   "zeroActual": "{0} zero actuals excluded from MAPE",
+  "noticeOne": "1 note",
+  "noticeMany": "{0} notes",
   "overflow": "Some calculations exceed the supported numeric range.",
   "negativeBias": "Actuals sum below zero: bias divides by the size of that total, so positive still means the forecast ran high.",
   "mape": "MAPE",

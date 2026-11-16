@@ -134,7 +134,8 @@ function axisFor(p: PaintOptions, ticks: number[], step: number, room: number): 
 
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
     if (p.style === "rows") { paintRows(parent, rows, p); return; }
-    const width = Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));
+    // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped).
+    const width = Math.max(60, Math.floor(p.width)), height = Math.max(24, Math.floor(p.height));
     const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3);
     const svg = node(parent, "svg", { width, height, role: "group", "aria-label": p.text("accessible") });
     const vals: number[] = [];
@@ -147,6 +148,9 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const topPad = Math.ceil(font * .5) + 2;
     let top = topPad + lane, bottom = height - lineH - 8 - lane;
     if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - 8; }
+    // Too short for a period axis: drop it rather than clip it.
+    const periodAxis = bottom - top >= lineH * 1.5;
+    if (!periodAxis) bottom = height - 4;
     const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
     const axis = axisFor(p, ticks, step, width * .4);
     const tickText = ticks.map(t => axis.fits ? axis.tick(t) : "");
@@ -161,7 +165,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     for (const i of tickOrder) {
         const yy = y(ticks[i]);
         if (ticks[i] !== 0) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (tickText[i]) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] });
+        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= height) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] });
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     if (columns) {
@@ -204,7 +208,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const maxLabel = Math.max(30, Math.min((chartRight - chartLeft) / 3, Math.max(...rows.map(r => measure(r.label, font)))));
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
     const periodY = height - 6, periods: SVGTextElement[] = [];
-    for (let i = n - 1; i >= 0; i -= stride) {
+    for (let i = n - 1; periodAxis && i >= 0; i -= stride) {
         const anchor = columns ? "middle" : n > 1 && i === n - 1 ? "end" : n > 1 && i === 0 ? "start" : "middle";
         const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.muted, font, anchor, maxWidth: maxLabel, placer, bounds: [0, width] });
         if (el) periods.unshift(el);
