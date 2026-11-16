@@ -64,6 +64,8 @@ interface LabelSpec {
     /** Text may be ellipsised to this width; numbers never are (they are dropped instead). */
     maxWidth?: number; numeric?: boolean;
     placer?: Placer; bounds?: [number, number];
+    /** The label is dropped when its box hits a drawn mark (fix round 2, item 2). */
+    avoid?: (b: Box) => boolean;
 }
 function label(parent: Element, value: string, x: number, y: number, s: LabelSpec): SVGTextElement | null {
     let shown = value, w = measure(value, s.font, s.bold);
@@ -80,12 +82,25 @@ function label(parent: Element, value: string, x: number, y: number, s: LabelSpe
         if (left < s.bounds[0] - .5 || left + w > s.bounds[1] + .5) return null;
     }
     const box = { l: left, t: y - s.font * .95, r: left + w, b: y + s.font * .3 };
+    if (s.avoid && s.avoid(box)) return null;
     if (s.placer) { if (!s.placer.free(box)) return null; s.placer.add(box); }
     const el = node(parent, "text", { x, y, fill: s.color, "font-size": s.font, "text-anchor": anchor, class: s.cls });
     if (s.bold) el.setAttribute("font-weight", "700");
     el.textContent = shown;
     if (shown !== value) node(el, "title").textContent = value;
     return el;
+}
+
+/** True when segment (x1,y1)-(x2,y2) enters box b (Liang-Barsky clip). */
+export function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box): boolean {
+    let t0 = 0, t1 = 1;
+    const dx = x2 - x1, dy = y2 - y1;
+    for (const [p, q] of [[-dx, x1 - b.l], [dx, b.r - x1], [-dy, y1 - b.t], [dy, b.b - y1]]) {
+        if (p === 0) { if (q < 0) return false; continue; }
+        const r = q / p;
+        if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return t0 <= t1;
 }
 
 // ---- nice ticks ----
@@ -158,9 +173,27 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         const lx = x(n - 1), ly = y(last.actual);
         if (p.labelLast) {
             const value = axis.value(last.actual);
-            for (const [ax, ay] of [[lx - 9, ly + font * .35], [lx - 6, ly - 8], [lx - 6, ly + font + 6]]) {
+            // Item 2: a candidate box is rejected when either polyline or a dot passes through it (padded for
+            // stroke width); above and below the point are preferred, left of it last; no free spot = no label
+            // (the value stays in the tooltip and the mark's aria-label).
+            const segs: number[][] = [], dots: number[][] = [];
+            const showDots = n <= (chartRight - chartLeft) / 3;
+            for (const key of ["actual", "forecast"] as const) {
+                for (let i = 1; i < n; i++) {
+                    const a = rows[i - 1][key], b = rows[i][key];
+                    if (a !== null && b !== null) segs.push([x(i - 1), y(a), x(i), y(b)]);
+                }
+            }
+            rows.forEach((r, i) => { if (r.actual !== null && (showDots || i === n - 1)) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]); });
+            const pad = 1.5;
+            const avoid = (b: Box) => {
+                const q = { l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad };
+                return segs.some(sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||
+                    dots.some(([cx, cy, r]) => cx + r > q.l && cx - r < q.r && cy + r > q.t && cy - r < q.b);
+            };
+            for (const [ax, ay] of [[lx - 6, ly - 11], [lx - 6, ly + font + 7], [lx - 9, ly + font * .35]]) {
                 if (ay - font < 0 || ay > bottom + lineH * .2) continue;
-                if (label(svg, value, ax, ay, { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width] })) break;
+                if (label(svg, value, ax, ay, { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid })) break;
             }
         }
         lastLabel = [p.color(last), lx, ly];
