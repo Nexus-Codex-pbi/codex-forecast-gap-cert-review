@@ -74,6 +74,15 @@ MUTANTS = [
     ("ITEM10-bars-never-hollow", R, "const hollow = p.hollowBelow && r.gap < 0;", "const hollow = false;", ("fix2", ["ITEM10"])),
     ("ITEM10-legend-twin-off", V, 'svg => el(svg, "rect", twin ? {', 'svg => el(svg, "rect", false ? {', ("fix2", ["ITEM10"])),
     ("DEV-text-pointer-events-back", S, ".fg-value, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }", "", ("fix2", ["DEV-labels"])),
+    # Reviewer's fix-1 survivors, each now with a non-timing catcher. Retired: none-units-fallback-removed (its
+    # edit IS the item-3 fix; ITEM3-none-fallback-restored is the inverse) and minus-zero-strip-gone (the branch
+    # was unreachable and is removed; tests/receipts/fix2/minus-zero-equivalence.txt).
+    ("bg-click-clear-gone", V, "this.selection.clear().then(() => this.applySelection());\n    };", "};", ("fix2", ["MUT2-background-click"])),
+    ("placer-tolerance-12", R, "Math.max(o.l, b.l) > -1 &&", "Math.max(o.l, b.l) > -12 &&", ("unit", None)),
+    ("yy-is-yyyy", F, 'case "yy": return pad(d.getFullYear() % 100);', 'case "yy": return pad(d.getFullYear(), 4);', ("fix2", ["MUT2-two-digit-year"])),
+    ("exp-threshold-1e30", F, "if (Math.abs(v) >= 1e15)", "if (Math.abs(v) >= 1e30)", ("fix2", ["MUT2-exponent"])),
+    ("allow-interactions-ignored", V, "if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;", "if (!this.marks[i]) return;", ("fix2", ["MUT2-allow-interactions"])),
+    ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
 ]
 
 
