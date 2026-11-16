@@ -37,7 +37,7 @@ Eight source mutations are applied in memory and never touch product files. Each
 
 The harness builds only into `tests/out/bundle`. `host.js` is a mock host, not a production file. The package check rejects its sentinel.
 
-`browser.py` checks text-line intersections clipped to the visible scroll region, not just whole-element bounding boxes. Its layout matrix covers three styles, four real visual themes, five sizes and five fixtures (short, long Unicode, million-scale values, font 24, both), plus the contact-sheet renders. Scrollbars are not hidden. This matrix uses the default label font and no custom title; it is not an exhaustive formatting-state or font matrix.
+`browser.py` checks text-line intersections clipped to the visible scroll region, not just whole-element bounding boxes. Its layout matrix covers three styles, four real visual themes, five sizes and five fixtures (short, long Unicode, million-scale values, font 24, both), plus the contact-sheet renders. Scrollbars are shown: Chromium launches with `ignore_default_args=["--hide-scrollbars"]` (Playwright adds `--hide-scrollbars` by default; phase-1 and fix-1 runs had it and so hid scrollbars). This matrix uses the default label font and no custom title; it is not an exhaustive formatting-state or font matrix.
 
 Additional probes cover summary figures, identities, multi-select, focus tooltips, two-stage Escape, root/mark context menus, missing fields, duplicate measures, partial data, colour override, high contrast, licensing, bogus Style, overflow, zero actual, interaction-disabled mode, update failures and disposal.
 

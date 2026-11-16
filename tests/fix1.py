@@ -571,7 +571,7 @@ def main():
     wanted = sys.argv[1:]
     failed = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])
         page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))

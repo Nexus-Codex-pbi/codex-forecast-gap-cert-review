@@ -119,7 +119,7 @@ Folder: `tests/out/captures/`.
 
 Each sheet contains 300x200 and 720x400 in light, dark, neon and high contrast. The source fixture is the supplied Marketplace-release series in `tests/cases.json` (`business`). The final capture hashes are committed in `tests/receipts/phase1/sha256.json`; PNGs are local generated artifacts, not committed release assets.
 
-Observed by image inspection: all three contact sheets show nonblank plots with theme differences, sign-sensitive marks and legible summary figures. The final B caption was separately inspected after correction. Narrow captures show the initial scroll position, not all content. No scrollbar-hiding normalization is used.
+Observed by image inspection: all three contact sheets show nonblank plots with theme differences, sign-sensitive marks and legible summary figures. The final B caption was separately inspected after correction. Narrow captures show the initial scroll position, not all content. Correction (fix round 2, item 7): these captures and every phase-1/fix-1 browser run used Playwright's default Chromium flag `--hide-scrollbars`, so scrollbars were hidden; this line previously said otherwise. From fix round 2 every harness (`tests/browser.py`, `tests/fix1.py`, `tests/fix2.py`) launches with `ignore_default_args=["--hide-scrollbars"]`, and scrollbars are shown.
 
 A separate finish-review agent could not be started because the agent thread limit was reached. Independent visual review is still owed; the author's image inspection is not a substitute.
 

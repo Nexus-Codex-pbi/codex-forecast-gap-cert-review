@@ -73,7 +73,7 @@ def mount(page,c):
 def main():
     failures=[]; captures=[]; checks=0; timing={}
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(headless=True)
+        browser=pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])
         page=browser.new_page(viewport={"width":1250,"height":750},device_scale_factor=1)
         errors=[]
         page.on("pageerror",lambda error:errors.append(str(error)))
