@@ -250,6 +250,27 @@ def item6(page):
     assert not bad, f"{len(bad)} cases: {bad[:6]}"
 
 
+# ---------------- Item 7: every harness shows scrollbars; the docs say so truthfully ----------------
+@check("ITEM7-harness-shows-scrollbars")
+def item7(page):
+    width = page.evaluate("""()=>{const d=document.createElement('div');d.style.cssText='width:100px;height:50px;overflow:scroll';
+      document.body.appendChild(d);const w=d.offsetWidth-d.clientWidth;d.remove();return w;}""")
+    assert width > 0, f"this harness hides scrollbars (scrollbar width {width})"
+    bad = []
+    for name in ("tests/browser.py", "tests/fix1.py"):
+        src = (ROOT / name).read_text()
+        launches = re.findall(r"chromium\.launch\(([^)]*)\)", src)
+        if not launches or not all('ignore_default_args=["--hide-scrollbars"]' in a for a in launches):
+            bad.append((name, launches))
+    for name in ("REPORT.md", "tests/README.md"):
+        text = (ROOT / name).read_text()
+        if re.search(r"No scrollbar-hiding normalization is used|Scrollbars are not hidden\.", text):
+            bad.append((name, "claims scrollbars were never hidden"))
+        if "--hide-scrollbars" not in text:
+            bad.append((name, "does not state the --hide-scrollbars handling"))
+    assert not bad, bad
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
