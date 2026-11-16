@@ -64,6 +64,13 @@ MUTANTS = [
     ("ITEM8-end-anchors-back", R, 'periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle",', 'periodY, { cls: "fg-period", color: p.muted, font, anchor: i === n - 1 && !columns ? "end" : "middle",', ("fix2", ["ITEM8"])),
     ("ITEM8-no-inset", R, "const chartRight = width - (columns ? 2 : Math.max(6, half(n - 1)));", "const chartRight = width - (columns ? 2 : 6);", ("fix2", ["ITEM8"])),
     ("ITEM8-axis-gap-back", R, "bottom = height - lineH - 12 - lane;", "bottom = height - lineH - 8 - lane;", ("fix2", ["ITEM8"])),
+    ("ITEM9-unstable-threshold-1pct", M, "* 10n < aAbs;", "* 100n < aAbs;", "model"),
+    ("ITEM9-zero-sum-notice-gone", V, "if (model.zeroSum && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
+    ("ITEM9-unstable-notice-gone", V, "if (model.unstable && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
+    ("ITEM9-floor-unsigned", F, 'return signed ? `${n > 0 ? "+" : MINUS}${floorText}` : floorText;', "return floorText;", ("fix2", ["ITEM9"])),
+    ("ITEM9-gap-unsigned", V, "scaledNumber(fmt, F, u, fmtDigits, fmtDigits, true)", "scaledNumber(fmt, F, u, fmtDigits, fmtDigits)", ("fix2", ["ITEM9"])),
+    ("ITEM9-hyphen-minus-back", F, 'const sign = (body: string) => !/[1-9]/.test(body) ? "" : n < 0 ? MINUS :', 'const sign = (body: string) => !/[1-9]/.test(body) ? "" : n < 0 ? "-" :', ("fix2", ["ITEM9"])),
+    ("ITEM9-plural-always", V, 'model.skipped === 1 ? "skippedOne" : "skipped"', '"skipped"', ("fix2", ["ITEM9"])),
 ]
 
 

@@ -106,7 +106,7 @@ def main():
         # Independent state and interaction assertions, not derived from renderer output.
         mount(page,config())
         assert "MAPE 74.9%" in page.locator(".fg-summary").inner_text()
-        assert "Bias -8.8%, forecast ran low" in page.locator(".fg-summary").inner_text()
+        assert "Bias \u22128.8%, forecast ran low" in page.locator(".fg-summary").inner_text()
         assert "6 of 10 above forecast" in page.locator(".fg-summary").inner_text()
         marks=page.locator("svg [role=button]")
         marks.nth(2).click()
@@ -155,7 +155,7 @@ def main():
             assert "supported numeric range" in page.locator("#host").inner_text()
             assert "NaN" not in page.locator("#host").evaluate("(e)=>e.outerHTML")
         mount(page,config("rows",rows=[{"category":"zero","actual":0,"forecast":10}]))
-        assert "1 zero actuals excluded from MAPE" in page.locator("#host").inner_text()
+        assert "1 zero actual excluded from MAPE" in page.locator("#host").inner_text()
         assert "Unavailable" in page.locator(".fg-summary").inner_text()
         mount(page,config(allowInteractions=False))
         page.locator("svg [role=button]").nth(0).click(force=True)  # aria-disabled: Playwright would refuse

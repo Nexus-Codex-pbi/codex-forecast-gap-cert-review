@@ -1,6 +1,6 @@
 import { GapRow } from "./model";
 export interface PaintedRow extends GapRow { label: string }
-export interface AxisText { tick: (n: number) => string; value: (n: number) => string }
+export interface AxisText { tick: (n: number) => string; value: (n: number) => string; gap: (n: number) => string }
 export interface PaintOptions {
     width: number; height: number; font: number; style: string; hc: boolean;
     ink: string; muted: string; surface: string; grid: string;
@@ -257,7 +257,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             const yy = y(r.gap), zy = y(0);
             node(group, "rect", { x: x(i) - barWidth / 2, y: Math.min(yy, zy), width: barWidth, height: Math.max(1, Math.abs(zy - yy)),
                 rx: barWidth > 6 ? 1.5 : 0, fill: p.color(r), "fill-opacity": p.hc ? 1 : .9, stroke: p.hc ? p.ink : "none", class: "fg-bar" });
-            if (valueFits) label(svg, axis.value(r.gap), x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2,
+            if (valueFits) label(svg, axis.gap(r.gap), x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2,
                 { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
         }
         if (!columns && r.actual !== null && n <= (chartRight - chartLeft) / 3) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
@@ -277,7 +277,7 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     // A first pass of ticks fixes the display units used by the gap column too.
     let { ticks, step } = niceTicks(lo, hi, 5);
     const axis = axisFor(p, ticks, step, total * .3);
-    rows.forEach((r, i) => { if (r.gap !== null) gapText[i] = axis.value(r.gap); });
+    rows.forEach((r, i) => { if (r.gap !== null) gapText[i] = axis.gap(r.gap); });
     const missW = Math.max(measure(p.text("miss"), font), ...missText.map(t => measure(t, font, true)));
     const gapW = Math.max(measure(p.text("gap"), font), ...gapText.map(t => measure(t, font)));
     const maxLabel = Math.max(...rows.map(r => measure(r.label, font)));

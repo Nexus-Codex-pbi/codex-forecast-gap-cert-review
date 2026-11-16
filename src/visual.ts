@@ -4,7 +4,7 @@ import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
 import { paint, PaintedRow } from "./renderers";
-import { Formatters, modelNumber, scaledNumber, chooseUnits, decimalsFor, percentFn, dateFn } from "./format";
+import { Formatters, modelNumber, scaledNumber, chooseUnits, decimalsFor, percentFn, dateFn, uminus } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter } from "./shared/codexThemeSettings";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
@@ -237,10 +237,13 @@ export class Visual implements IVisual {
             // F7: the limit notice fires only when the host says the data was cut (or more arrived than drawn).
             if (dv.metadata.segment || category.values.length > count) notice("rowCap", F.nf(0, 0).format(count));
             const count0 = (n: number) => F.nf(0, 0).format(n);
-            if (model.skipped) notice("skipped", count0(model.skipped));
-            if (model.zeroActual) notice("zeroActual", count0(model.zeroActual));
+            if (model.skipped) notice(model.skipped === 1 ? "skippedOne" : "skipped", count0(model.skipped));
+            if (model.zeroActual) notice(model.zeroActual === 1 ? "zeroActualOne" : "zeroActual", count0(model.zeroActual));
             if (model.overflow) notice("overflow");
             if (model.negativeSum && s.comparison.showBias.value !== false) notice("negativeBias");
+            // Item 9: say why bias is missing or fragile instead of printing a bare "Unavailable" / a huge figure.
+            if (model.zeroSum && s.comparison.showBias.value !== false) notice("biasZeroSum");
+            if (model.unstable && s.comparison.showBias.value !== false) notice("biasUnstable");
             if (!model.paired) { notice("noPairs"); return; }
 
             // ---- formatting: one set of formatters per render (F10) ----
@@ -249,7 +252,7 @@ export class Visual implements IVisual {
             const exact = (fmt: string | undefined) => {
                 const base = modelNumber(fmt, F);
                 return (n: number | null) => n === null ? unavailable :
-                    Math.abs(n) >= 1e12 || (n !== 0 && Math.abs(n) < 1e-4) ? n.toExponential(3) + (fmt?.includes("%") ? ` ${this.t("fractionUnit")}` : "") : base(n);
+                    uminus(Math.abs(n) >= 1e12 || (n !== 0 && Math.abs(n) < 1e-4) ? n.toExponential(3) + (fmt?.includes("%") ? ` ${this.t("fractionUnit")}` : "") : base(n));
             };
             const actualText = exact(actual.source.format), forecastText = exact(forecast.source.format);
             const units = String(s.comparison.displayUnits.value?.value ?? "auto");
@@ -262,7 +265,9 @@ export class Visual implements IVisual {
                 const digits = Math.max(stepDigits, u.divisor === 1 ? fmtDigits : 0);
                 const tick = scaledNumber(fmt, F, u, digits, digits);
                 const value = u.divisor === 1 ? (n: number) => actualText(n) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1));
-                return { tick, value };
+                // Item 9: gap labels share the ticks' convention (U+2212, display units) and always carry a sign.
+                const gap = u.divisor === 1 ? scaledNumber(fmt, F, u, fmtDigits, fmtDigits, true) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1), true);
+                return { tick, value, gap };
             };
             const catFormat = category.source.format;
             const asDate = dateFn(catFormat, F), asNumber = catFormat ? modelNumber(catFormat, F) : null;
@@ -319,7 +324,9 @@ export class Visual implements IVisual {
                 span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
                 const sub = span(summary, "fg-sub", "", "div");
                 if (showBias) {
-                    const b = span(sub, "fg-bias", compact || !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` : this.t("biasLine", biasPct(model.bias), phrase));
+                    const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
+                    const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
+                        compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
                     b.title = biasDef;
                 }
                 if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));

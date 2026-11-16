@@ -8,6 +8,10 @@ export interface GapModel {
     above: number; paired: number; skipped: number; zeroActual: number; overflow: number;
     /** Sum of paired actuals is below zero: the bias notice applies. */
     negativeSum: boolean;
+    /** Paired actuals sum to exactly zero: bias is unavailable (item 9). */
+    zeroSum: boolean;
+    /** |sum of actuals| is under 10% of the sum of |actuals|: bias is unstable (item 9). */
+    unstable: boolean;
 }
 const buffer = new ArrayBuffer(8);
 const bits = new DataView(buffer);
@@ -37,8 +41,8 @@ export function ratio(n: bigint, d: bigint): number | null {
     return Number.isFinite(value) ? (negative ? -value : value) : null;
 }
 export function compute(input: InputRow[]): GapModel {
-    let aSum = 0n, fSum = 0n, apeSum = 0n, apeCount = 0, apeOverflow = false;
-    const model: GapModel = { rows: [], mape: null, bias: null, above: 0, paired: 0, skipped: 0, zeroActual: 0, overflow: 0, negativeSum: false };
+    let aSum = 0n, aAbs = 0n, fSum = 0n, apeSum = 0n, apeCount = 0, apeOverflow = false;
+    const model: GapModel = { rows: [], mape: null, bias: null, above: 0, paired: 0, skipped: 0, zeroActual: 0, overflow: 0, negativeSum: false, zeroSum: false, unstable: false };
     for (let index = 0; index < input.length; index++) {
         const a = input[index].actual, f = input[index].forecast;
         const row: GapRow = { index, actual: finite(a) ? a : null, forecast: finite(f) ? f : null, gap: null, ape: null };
@@ -46,7 +50,7 @@ export function compute(input: InputRow[]): GapModel {
         if (!finite(a) || !finite(f)) { model.skipped++; continue; }
         model.paired++; if (a > f) model.above++;
         const au = units(a), fu = units(f), delta = au - fu;
-        aSum += au; fSum += fu;
+        aSum += au; aAbs += au < 0n ? -au : au; fSum += fu;
         row.gap = Number.isFinite(a - f) ? a - f : null;
         if (row.gap === null) model.overflow++;
         if (a === 0) { model.zeroActual++; continue; }
@@ -60,5 +64,7 @@ export function compute(input: InputRow[]): GapModel {
     // sign of the actual total (fix round 1, F3).
     model.bias = ratio((fSum - aSum) * 100n, aSum < 0n ? -aSum : aSum);
     model.negativeSum = aSum < 0n;
+    model.zeroSum = model.paired > 0 && aSum === 0n;
+    model.unstable = aSum !== 0n && (aSum < 0n ? -aSum : aSum) * 10n < aAbs;
     return model;
 }

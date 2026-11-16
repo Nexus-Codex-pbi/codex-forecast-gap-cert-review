@@ -5,6 +5,10 @@ import { fractionDigitsFor, numericSections } from "./shared/numberFormat";
 
 export type NumberFn = (n: number) => string;
 
+/** Item 9: one negative convention, the real minus sign U+2212, wherever a hyphen-minus precedes a number. */
+export const MINUS = "\u2212";
+export function uminus(s: string): string { return s.replace(/-(?=[\d$£€¥.,])/g, MINUS); }
+
 export class Formatters {
     private cache = new Map<string, Intl.NumberFormat>();
     private dates = new Map<string, Intl.DateTimeFormat>();
@@ -87,21 +91,24 @@ export function chooseUnits(setting: string, maxAbs: number, percent: boolean, t
 
 /** A number in display units with a fixed digit range, keeping the source format's currency symbol
  *  and percent scaling. Never truncated: callers drop a label that does not fit. */
-export function scaledNumber(format: string | null | undefined, F: Formatters, units: Units, min: number, max: number): NumberFn {
+export function scaledNumber(format: string | null | undefined, F: Formatters, units: Units, min: number, max: number, signed = false): NumberFn {
     const fmt = (format || "").replace(/\\(.)/g, "$1");
     const percent = fmt.indexOf("%") >= 0;
     const symbol = currencySymbol(numericSections(fmt || "0")[0] || "");
     const nf = F.nf(min, max);
     return n => {
         const v = percent ? n * 100 : n / units.divisor;
-        if (Math.abs(v) >= 1e15) return `${n < 0 ? "-" : ""}${symbol}${Math.abs(v).toExponential(1)}${percent ? "%" : units.suffix}`;
+        const sign = (body: string) => !/[1-9]/.test(body) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
+        if (Math.abs(v) >= 1e15) { const body = uminus(Math.abs(v).toExponential(1)); return `${sign(body)}${symbol}${body}${percent ? "%" : units.suffix}`; }
         const body = nf.format(Math.abs(v));
-        return `${n < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}${percent ? "%" : units.suffix}`;
+        return `${sign(body)}${symbol}${body}${percent ? "%" : units.suffix}`;
     };
 }
 
 /** Percent of a ratio already in percent units (MAPE, bias, APE). Never "-0%"; tiny non-zero values
- *  print "<0.1%"; values from 1,000,000% use an exponent instead of a 300-digit string (F8). */
+ *  print "<0.1%" (signed: "+<0.1%" / "−<0.1%", item 9); values from 1,000,000% use an exponent instead of
+ *  a 300-digit string (F8). Negatives use U+2212. Any |n| >= 10^-digits rounds to at least 10^-digits, so
+ *  no "-0" can reach the formatter's output (the old strip was unreachable; fix2-unit fuzzes it). */
 export function percentFn(F: Formatters, digits: number, unavailable: string, signed = false): (n: number | null) => string {
     const nf = F.nf(0, digits, true, signed ? "exceptZero" : "auto");
     const floor = Math.pow(10, -digits);
@@ -110,10 +117,9 @@ export function percentFn(F: Formatters, digits: number, unavailable: string, si
         if (n === null || !Number.isFinite(n)) return unavailable;
         const a = Math.abs(n);
         if (a === 0) return `${F.nf(0, 0).format(0)}%`;
-        if (a >= 1e6) return `${signed && n > 0 ? "+" : ""}${n.toExponential(2).replace("e+", "e")}%`;
-        if (a < floor) return floorText;
-        const s = nf.format(n);
-        return `${/^[-−+]0([.,]0*)?$/.test(s) ? s.slice(1) : s}%`;
+        if (a >= 1e6) return `${signed && n > 0 ? "+" : ""}${uminus(n.toExponential(2).replace("e+", "e"))}%`;
+        if (a < floor) return signed ? `${n > 0 ? "+" : MINUS}${floorText}` : floorText;
+        return `${uminus(nf.format(n))}%`;
     };
 }
 
