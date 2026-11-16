@@ -379,6 +379,54 @@ def dev_pointer(page):
     assert not bad, bad
 
 
+# ---------------- Reviewer's surviving mutants: pin existing behaviour with a non-timing catcher ----------------
+@check("MUT2-background-click-clears-selection")
+def mut2_bg(page):
+    mount(page, cfg("columns"))
+    page.locator("svg [role=button]").nth(2).click()
+    before = page.evaluate("TBH.instances.host.receipts.clearCalls")
+    page.locator(".fg-summary").click(modifiers=["Control"])
+    assert page.evaluate("TBH.instances.host.receipts.clearCalls") == before, "Ctrl+click on the background cleared"
+    page.locator(".fg-summary").click()
+    assert page.evaluate("TBH.instances.host.receipts.clearCalls") == before + 1, "background click did not clear"
+    page.locator("svg [role=button]").nth(3).click()
+    assert page.evaluate("TBH.instances.host.receipts.clearCalls") == before + 1, "a mark click cleared"
+
+
+@check("MUT2-allow-interactions-false-blocks-keyboard-select")
+def mut2_allow(page):
+    mount(page, cfg("columns", allowInteractions=False))
+    page.locator(".forecast-gap [tabindex='0']").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press(" ")
+    assert not page.evaluate("TBH.instances.host.receipts.selectCalls"), page.evaluate("TBH.instances.host.receipts.selectCalls")
+
+
+@check("MUT2-two-digit-year")
+def mut2_yy(page):
+    mount(page, cfg("columns", rows=dated(PAIRS), categoryType="dateTime", categoryFormat="MMM yy"))
+    labels = texts(page, ".fg-period")
+    assert "Jan 25" in labels and "Oct 25" in labels, labels
+
+
+@check("MUT2-exponent-from-1e15")
+def mut2_exp(page):
+    rows = [dict(category=f"P{i+1}", actual=3e25 + i * 1e24, forecast=2.9e25 + i * 1e24) for i in range(6)]
+    for style in ("lines", "columns"):
+        mount(page, cfg(style, rows=rows, objects={"comparison": {"displayUnits": "none"}}))
+        ticks = texts(page, ".fg-tick")
+        nonzero = [t for t in ticks if t != "0"]
+        assert nonzero and all("e" in t and len(t) <= 12 for t in nonzero), (style, ticks)
+
+
+@check("MUT2-row-separators-only-in-two-line-layout")
+def mut2_seps(page):
+    mount(page, cfg("rows", (720, 400)))
+    assert page.evaluate("document.querySelectorAll('.fg-sep').length") == 0
+    mount(page, cfg("rows", (300, 200)))
+    assert page.evaluate("document.querySelectorAll('.fg-sep').length") > 0
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
