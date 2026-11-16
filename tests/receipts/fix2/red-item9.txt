@@ -1,0 +1,3 @@
+# run at 1281945 (git archive copy) with this commit's tests/fix2.py
+FAIL ITEM9-signs-and-wording: AssertionError: 19 findings: [('zero-sum notice', ''), ('unstable notice', ''), ('compact tiny bias', 1000000.5, 'Bias <0.1%'), ('compact tiny bias', 999999.5, 'Bias <0.1%'), ('columns', 'signed gap labels', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141']), ('columns', 'unsigned gap label', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141']), ('rows', 'signed gap labels', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141']), ('rows', 'unsigned gap label', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141'])]
+FIX2 0/1 checks passed

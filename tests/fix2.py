@@ -290,6 +290,58 @@ def item8(page):
     assert not bad, f"{len(bad)} cases: {bad[:6]}"
 
 
+# ---------------- Item 9: signs and wording ----------------
+ALL_TEXT = "()=>{const r=document.querySelector('.forecast-gap');const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);const o=[];let n;while(n=w.nextNode()){if(n.parentElement.closest('title'))continue;if(n.textContent.trim())o.push(n.textContent)}return o}"
+HYPHEN_NUMBER = re.compile(r"(^|[^\w])-\d")
+
+
+@check("ITEM9-signs-and-wording")
+def item9(page):
+    bad = []
+    simple = lambda pairs: [dict(category=f"P{i+1}", actual=a, forecast=f) for i, (a, f) in enumerate(pairs)]
+    # (a) bias unavailable because actuals sum to zero; (b) unstable when |sum A| < 10% of sum |A|.
+    mount(page, cfg(rows=simple([(10, 12), (-10, -9)])))
+    if "sum to zero" not in inner(page, ".fg-notices"):
+        bad.append(("zero-sum notice", inner(page, ".fg-notices")))
+    mount(page, cfg(rows=simple([(100, 110), (-95, -90)])))
+    if "under 10%" not in inner(page, ".fg-notices"):
+        bad.append(("unstable notice", inner(page, ".fg-notices")))
+    mount(page, cfg(rows=simple([(100, 110), (-50, -45)])))  # |50| / 150 = 33%: no notice
+    if "under 10%" in inner(page, ".fg-notices") or "sum to zero" in inner(page, ".fg-notices"):
+        bad.append(("unstable notice on a stable total", inner(page, ".fg-notices")))
+    # (c) compact "<0.1%" bias keeps its sign and its direction.
+    for f, sign, word in ((1000000.5, "+", "high"), (999999.5, MINUS, "low")):
+        mount(page, cfg("lines", (200, 150), rows=simple([(1000000, f)])))
+        b = inner(page, ".fg-bias")
+        if "<0.1%" not in b or sign not in b or word not in b:
+            bad.append(("compact tiny bias", f, b))
+    # (d) signed gap labels in Columns and Rows; (e) U+2212 everywhere, never a hyphen before a digit.
+    for style, sel in (("columns", ".fg-value"), ("rows", ".fg-gap")):
+        mount(page, cfg(style, (720, 400)))
+        vals = texts(page, sel)
+        if "+141" not in vals or MINUS + "36" not in vals:
+            bad.append((style, "signed gap labels", vals))
+        if any(v not in ("0", "—") and v[0] not in ("+", MINUS) for v in vals):
+            bad.append((style, "unsigned gap label", vals))
+    for style in ("lines", "columns", "rows"):
+        for rows in (None, simple(NOTICE_PAIRS)):
+            mount(page, cfg(style, (720, 400), rows=rows))
+            hy = [t for t in page.evaluate(ALL_TEXT) if HYPHEN_NUMBER.search(t)]
+            if hy:
+                bad.append((style, "hyphen-minus numbers", hy[:5]))
+            ticks = texts(page, ".fg-tick")
+            if rows and not any(t.startswith(MINUS) for t in ticks):
+                bad.append((style, "negative ticks without U+2212", ticks))
+    # (f) singular and plural notices.
+    for pairs, want in (([(None, 1), (1, 2)], "1 incomplete pair excluded"), ([(None, 1), (None, 2), (1, 2)], "2 incomplete pairs excluded"),
+                        ([(0, 1), (1, 2)], "1 zero actual excluded from MAPE"), ([(0, 1), (0, 3), (1, 2)], "2 zero actuals excluded from MAPE")):
+        mount(page, cfg(rows=simple(pairs)))
+        got = inner(page, ".fg-notices")
+        if want not in got.split("\n"):
+            bad.append(("plural", want, got))
+    assert not bad, f"{len(bad)} findings: {bad[:8]}"
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
