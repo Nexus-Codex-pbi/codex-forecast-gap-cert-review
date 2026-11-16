@@ -271,6 +271,25 @@ def item7(page):
     assert not bad, bad
 
 
+# ---------------- Item 8: period labels that fit are all drawn, middle-anchored and inside the plot ----------------
+@check("ITEM8-period-labels-all-drawn-when-they-fit")
+def item8(page):
+    bad = []
+    for style in ("lines", "columns"):
+        for size, n in (((720, 400), 10), ((1200, 700), 10), ((1200, 700), 18)):
+            mount(page, cfg(style, size, rows=dated((PAIRS * 2)[:n]), **DATE_OPTS))
+            labels = page.evaluate("""()=>{const p=document.querySelector('.fg-plot').getBoundingClientRect();
+              return [...document.querySelectorAll('.fg-period')].map(t=>{const r=t.getBoundingClientRect();
+                return {t:t.textContent,a:t.getAttribute('text-anchor'),in:r.left>=p.left-.5&&r.right<=p.right+.5}});}""")
+            if len(labels) != n:
+                bad.append((style, size, n, "drawn", len(labels), [l["t"] for l in labels]))
+            if any(l["a"] != "middle" or not l["in"] for l in labels):
+                bad.append((style, size, n, "anchor/bounds", [(l["t"], l["a"], l["in"]) for l in labels if l["a"] != "middle" or not l["in"]][:4]))
+            if any("…" in l["t"] for l in labels):
+                bad.append((style, size, n, "ellipsised"))
+    assert not bad, f"{len(bad)} cases: {bad[:6]}"
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
