@@ -71,6 +71,8 @@ MUTANTS = [
     ("ITEM9-gap-unsigned", V, "scaledNumber(fmt, F, u, fmtDigits, fmtDigits, true)", "scaledNumber(fmt, F, u, fmtDigits, fmtDigits)", ("fix2", ["ITEM9"])),
     ("ITEM9-hyphen-minus-back", F, 'const sign = (body: string) => !/[1-9]/.test(body) ? "" : n < 0 ? MINUS :', 'const sign = (body: string) => !/[1-9]/.test(body) ? "" : n < 0 ? "-" :', ("fix2", ["ITEM9"])),
     ("ITEM9-plural-always", V, 'model.skipped === 1 ? "skippedOne" : "skipped"', '"skipped"', ("fix2", ["ITEM9"])),
+    ("ITEM10-bars-never-hollow", R, "const hollow = p.hollowBelow && r.gap < 0;", "const hollow = false;", ("fix2", ["ITEM10"])),
+    ("ITEM10-legend-twin-off", V, 'svg => el(svg, "rect", twin ? {', 'svg => el(svg, "rect", false ? {', ("fix2", ["ITEM10"])),
 ]
 
 

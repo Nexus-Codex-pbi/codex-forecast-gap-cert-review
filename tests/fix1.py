@@ -506,7 +506,8 @@ def mut_polarity(page):
     fills = page.evaluate("()=>[...document.querySelectorAll('[role=button] rect:not(.fg-hit)')].map(r=>r.getAttribute('fill'))")
     assert fills[0].lower() == "#217a40" and fills[3].lower() == "#b52a65", fills[:4]
     mount(page, cfg("columns", objects={"comparison": {"polarity": "neutral"}}))
-    fills = page.evaluate("()=>[...document.querySelectorAll('[role=button] rect:not(.fg-hit)')].map(r=>r.getAttribute('fill'))")
+    # Fix round 2 item 10: with one shared colour, below-forecast bars are hollow; their colour is the outline.
+    fills = page.evaluate("()=>[...document.querySelectorAll('[role=button] rect:not(.fg-hit)')].map(r=>r.getAttribute(r.getAttribute('stroke-width')==='1.5'?'stroke':'fill'))")
     assert set(f.lower() for f in fills) == {"#a36309"}, set(fills)
 
 

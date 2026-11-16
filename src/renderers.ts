@@ -6,6 +6,9 @@ export interface PaintOptions {
     ink: string; muted: string; surface: string; grid: string;
     forecast: string; actual: string; forecastText: string;
     labelLast: boolean;
+    /** Item 10: above and below share one colour (high contrast, Neutral polarity): below-forecast bars are
+     *  drawn hollow (surface fill, coloured outline) so the legend and bars stay distinguishable. */
+    hollowBelow: boolean;
     color: (r: GapRow) => string;
     textColor: (r: GapRow) => string;
     /** Axis/value text for a scale whose largest tick is maxAbs, in the chosen Display units (item 3: an
@@ -255,8 +258,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             height: bottom - top + 2 * lane, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
         if (columns && r.gap !== null) {
             const yy = y(r.gap), zy = y(0);
+            const hollow = p.hollowBelow && r.gap < 0;
             node(group, "rect", { x: x(i) - barWidth / 2, y: Math.min(yy, zy), width: barWidth, height: Math.max(1, Math.abs(zy - yy)),
-                rx: barWidth > 6 ? 1.5 : 0, fill: p.color(r), "fill-opacity": p.hc ? 1 : .9, stroke: p.hc ? p.ink : "none", class: "fg-bar" });
+                rx: barWidth > 6 ? 1.5 : 0, fill: hollow ? p.surface : p.color(r), "fill-opacity": p.hc || hollow ? 1 : .9,
+                stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
             if (valueFits) label(svg, axis.gap(r.gap), x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2,
                 { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
         }

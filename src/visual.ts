@@ -299,6 +299,7 @@ export class Visual implements IVisual {
             const polarity = String(s.comparison.polarity.value?.value ?? "good");
             const sign = (r: GapRow): "positive" | "negative" | "neutral" => r.actual === null || r.forecast === null || r.actual === r.forecast || polarity === "neutral" ? "neutral" :
                 ((r.actual > r.forecast) !== (polarity === "bad")) ? "positive" : "negative";
+            const twin = colors[sign({ index: 0, actual: 2, forecast: 1, gap: 1, ape: 0 })] === colors[sign({ index: 0, actual: 1, forecast: 2, gap: -1, ape: 0 })];
             const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
 
             // ---- summary: MAPE leads, bias reads as a phrase (drawn look) ----
@@ -359,7 +360,8 @@ export class Visual implements IVisual {
                     key(this.t("legendForecast"), svg => el(svg, "line", { x1: 1, x2: 17, y1: 5, y2: 5, stroke: colors.forecast, "stroke-width": 1.6, "stroke-dasharray": "4 3" }));
                 } else if (style === "columns") {
                     key(this.t("legendAbove"), svg => el(svg, "rect", { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[above], stroke: hc ? ink : "none" }));
-                    key(this.t("legendBelow"), svg => el(svg, "rect", { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[below], stroke: hc ? ink : "none" }));
+                    key(this.t("legendBelow"), svg => el(svg, "rect", twin ? { x: 4.75, y: 1.75, width: 8.5, height: 6.5, rx: 1.5, fill: surface, stroke: colors[below], "stroke-width": 1.5 } :
+                        { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[below], stroke: hc ? ink : "none" }));
                 } else {
                     key(this.t("legendForecast"), svg => el(svg, "circle", { cx: 9, cy: 5, r: 3.6, fill: surface, stroke: colors.forecast, "stroke-width": 1.8 }));
                     key(this.t("legendActual"), svg => el(svg, "circle", { cx: 9, cy: 5, r: 4, fill: hc ? ink : muted }));
@@ -390,7 +392,7 @@ export class Visual implements IVisual {
             };
             paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
-                labelLast: s.comparison.labelLast.value !== false,
+                labelLast: s.comparison.labelLast.value !== false, hollowBelow: twin,
                 color: r => colors[sign(r)], textColor: r => textColors[sign(r)],
                 axis, percent: n => pct1(n), text: key => this.t(key), bind });
             this.wire(plot);
