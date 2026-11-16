@@ -47,6 +47,6 @@ def reference(pairs):
     if errors and all(represent(e) is not None for e in errors):
         mape = represent(sum(errors)/len(errors))
     return dict(rows=rows, mape=mape, bias=represent((fsum-asum)/abs(asum)*100) if asum else None,
-                above=above, paired=paired, skipped=skipped, zeroActual=zero, overflow=overflow)
+                above=above, negativeSum=asum < 0, paired=paired, skipped=skipped, zeroActual=zero, overflow=overflow)
 if __name__ == "__main__":
     print(json.dumps([reference(c["pairs"]) for c in json.load(sys.stdin)], allow_nan=False))

@@ -6,6 +6,8 @@ export interface GapRow {
 export interface GapModel {
     rows: GapRow[]; mape: number | null; bias: number | null;
     above: number; paired: number; skipped: number; zeroActual: number; overflow: number;
+    /** Sum of paired actuals is below zero: the bias notice applies. */
+    negativeSum: boolean;
 }
 const buffer = new ArrayBuffer(8);
 const bits = new DataView(buffer);
@@ -36,7 +38,7 @@ export function ratio(n: bigint, d: bigint): number | null {
 }
 export function compute(input: InputRow[]): GapModel {
     let aSum = 0n, fSum = 0n, apeSum = 0n, apeCount = 0, apeOverflow = false;
-    const model: GapModel = { rows: [], mape: null, bias: null, above: 0, paired: 0, skipped: 0, zeroActual: 0, overflow: 0 };
+    const model: GapModel = { rows: [], mape: null, bias: null, above: 0, paired: 0, skipped: 0, zeroActual: 0, overflow: 0, negativeSum: false };
     for (let index = 0; index < input.length; index++) {
         const a = input[index].actual, f = input[index].forecast;
         const row: GapRow = { index, actual: finite(a) ? a : null, forecast: finite(f) ? f : null, gap: null, ape: null };
@@ -54,6 +56,9 @@ export function compute(input: InputRow[]): GapModel {
         else apeSum += units(row.ape);
     }
     model.mape = apeCount && !apeOverflow ? ratio(apeSum, BigInt(apeCount) << 1074n) : null;
-    model.bias = ratio((fSum - aSum) * 100n, aSum);
+    // Bias = (sum F - sum A) / |sum A|: positive always means the forecast ran high, whatever the
+    // sign of the actual total (fix round 1, F3).
+    model.bias = ratio((fSum - aSum) * 100n, aSum < 0n ? -aSum : aSum);
+    model.negativeSum = aSum < 0n;
     return model;
 }

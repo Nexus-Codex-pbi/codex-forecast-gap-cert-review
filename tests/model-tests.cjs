@@ -25,7 +25,8 @@ function compare(a,b,path) {
     if (typeof b === "number") {
         // Tolerance: 2 units in the last place of the correctly rounded Fraction reference.
         if (typeof a !== "number" || !Number.isFinite(a) || ulps(a, b) > 2n) return `${path}: ${a} != ${b} (${typeof a === "number" ? ulps(a, b) : "?"} ulps)`;
-    } else if (b === null) { if (a !== null) return `${path}: ${a} != null`; }
+    } else if (typeof b === "boolean") { if (a !== b) return `${path}: ${a} != ${b}`; }
+    else if (b === null) { if (a !== null) return `${path}: ${a} != null`; }
     else if (Array.isArray(b)) {
         if (!Array.isArray(a) || a.length !== b.length) return `${path}: cardinality`;
         for (let i=0;i<b.length;i++) { const error=compare(a[i],b[i],`${path}[${i}]`); if(error)return error; }
@@ -59,6 +60,7 @@ if(process.argv.includes("--mutations")){
         ["mean-denominator","BigInt(apeCount) << 1074n","BigInt(apeCount + 1) << 1074n"],
         ["text-coercion",'typeof v === "number" && Number.isFinite(v)','Number.isFinite(Number(v))'],
         ["ratio-precision-49","n.toString(2).length - 54","n.toString(2).length - 49"],
+        ["negative-sum-flag","model.negativeSum = aSum < 0n;","model.negativeSum = aSum <= 0n;"],
         ["bias-signed-denominator","ratio((fSum - aSum) * 100n, aSum < 0n ? -aSum : aSum)","ratio((fSum - aSum) * 100n, aSum)"]
     ];
     for(const [name,anchor,replacement] of mutations){
