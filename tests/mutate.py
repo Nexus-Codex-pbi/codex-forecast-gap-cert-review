@@ -73,6 +73,7 @@ MUTANTS = [
     ("ITEM9-plural-always", V, 'model.skipped === 1 ? "skippedOne" : "skipped"', '"skipped"', ("fix2", ["ITEM9"])),
     ("ITEM10-bars-never-hollow", R, "const hollow = p.hollowBelow && r.gap < 0;", "const hollow = false;", ("fix2", ["ITEM10"])),
     ("ITEM10-legend-twin-off", V, 'svg => el(svg, "rect", twin ? {', 'svg => el(svg, "rect", false ? {', ("fix2", ["ITEM10"])),
+    ("DEV-text-pointer-events-back", S, ".fg-value, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }", "", ("fix2", ["DEV-labels"])),
 ]
 
 
