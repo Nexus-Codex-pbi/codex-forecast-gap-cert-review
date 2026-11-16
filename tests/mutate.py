@@ -61,6 +61,9 @@ MUTANTS = [
     ("ITEM6-band-ignores-text", R, ", trackY - (base + font * .3) - .5));", "));", ("fix2", ["ITEM6"])),
     ("ITEM7-browser-hides-scrollbars", "tests/browser.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM7-fix1-hides-scrollbars", "tests/fix1.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
+    ("ITEM8-end-anchors-back", R, 'periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle",', 'periodY, { cls: "fg-period", color: p.muted, font, anchor: i === n - 1 && !columns ? "end" : "middle",', ("fix2", ["ITEM8"])),
+    ("ITEM8-no-inset", R, "const chartRight = width - (columns ? 2 : Math.max(6, half(n - 1)));", "const chartRight = width - (columns ? 2 : 6);", ("fix2", ["ITEM8"])),
+    ("ITEM8-axis-gap-back", R, "bottom = height - lineH - 12 - lane;", "bottom = height - lineH - 8 - lane;", ("fix2", ["ITEM8"])),
 ]
 
 

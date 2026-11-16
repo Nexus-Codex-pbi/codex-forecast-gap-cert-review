@@ -146,19 +146,23 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
     let lane = columns ? lineH + 2 : 0;
     const topPad = Math.ceil(font * .5) + 2;
-    let top = topPad + lane, bottom = height - lineH - 8 - lane;
-    if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - 8; }
+    let top = topPad + lane, bottom = height - lineH - 12 - lane;
+    if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - 12; }
     // Too short for a period axis: drop it rather than clip it.
     const periodAxis = bottom - top >= lineH * 1.5;
     if (!periodAxis) bottom = height - 4;
     const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
     const axis = axisFor(p, ticks, step, width * .4);
     const tickText = ticks.map(t => axis.fits ? axis.tick(t) : "");
-    const chartLeft = Math.ceil(Math.max(0, ...tickText.map(t => measure(t, font)))) + 8;
-    const chartRight = width - (columns ? 2 : 6);
+    // Item 8: every period label is middle-anchored on its point, so the line plot is inset by half the
+    // first and last labels (capped) and they need not be dropped or shifted onto a neighbour.
+    const n = rows.length;
+    const half = (i: number) => periodAxis && !columns && n > 1 ? Math.ceil(Math.min(measure(rows[i].label, font), width / 3) / 2) + 1 : 0;
+    const chartLeft = Math.max(Math.ceil(Math.max(0, ...tickText.map(t => measure(t, font)))) + 8, half(0));
+    const chartRight = width - (columns ? 2 : Math.max(6, half(n - 1)));
     const d0 = ticks[0], d1 = ticks[ticks.length - 1];
     const y = linear(d0, d1, bottom, top);
-    const n = rows.length, cell = (chartRight - chartLeft) / Math.max(1, columns ? n : n - 1);
+    const cell = (chartRight - chartLeft) / Math.max(1, columns ? n : n - 1);
     const x = (i: number) => columns ? chartLeft + (i + .5) * cell : n < 2 ? (chartLeft + chartRight) / 2 : chartLeft + i * cell;
     const placer = new Placer();
     const tickOrder = ticks.map((t, i) => i).sort((a, b) => Number(ticks[b] === 0) - Number(ticks[a] === 0));
@@ -209,8 +213,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
     const periodY = height - 6, periods: SVGTextElement[] = [];
     for (let i = n - 1; periodAxis && i >= 0; i -= stride) {
-        const anchor = columns ? "middle" : n > 1 && i === n - 1 ? "end" : n > 1 && i === 0 ? "start" : "middle";
-        const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.muted, font, anchor, maxWidth: maxLabel, placer, bounds: [0, width] });
+        const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
         if (el) periods.unshift(el);
     }
     periods.forEach(el => svg.appendChild(el)); // placed last-first for priority, kept in reading order
