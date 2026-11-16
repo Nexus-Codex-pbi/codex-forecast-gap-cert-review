@@ -12,7 +12,10 @@ const commands=[
  ["build","node",["tests/build.cjs"]],
  ["load-before","uptime",[]],
  ["browser","python3",["-B","tests/browser.py"]],
- ["load-after","uptime",[]]
+ ["load-after","uptime",[]],
+ ["fix1","python3",["-B","tests/fix1.py"]],
+ ["fix1-mutations","python3",["-B","tests/mutate.py"]],
+ ["load-end","uptime",[]]
 ];
 const results=[];
 for(const [name,bin,args]of commands){

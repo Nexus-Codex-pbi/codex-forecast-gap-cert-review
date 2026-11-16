@@ -275,12 +275,16 @@ def f6(page):
 
 @check("F6-rows-compress-before-scroll")
 def f6c(page):
-    mount(page, cfg("rows", (440, 300)))
-    s = page.evaluate(SCROLLERS)
-    assert not s["scrolling"], s
-    mount(page, cfg("rows", (720, 400)))
-    s = page.evaluate(SCROLLERS)
-    assert not s["scrolling"], s
+    for size in ((440, 300), (720, 400)):
+        mount(page, cfg("rows", size))
+        s = page.evaluate(SCROLLERS)
+        assert not s["scrolling"], (size, s)
+        # Fitting rows must not be set up as a scroll container, and every row must be inside the body.
+        fit = page.evaluate("""()=>{const b=document.querySelector('.fg-rowbody'),r=b.getBoundingClientRect();
+          const rows=[...b.querySelectorAll('[role=button]')].map(g=>g.getBoundingClientRect());
+          return {overflowY:getComputedStyle(b).overflowY,n:rows.length,
+                  outside:rows.filter(x=>x.top<r.top-.5||x.bottom>r.bottom+.5).length}}""")
+        assert fit["overflowY"] not in ("auto", "scroll") and fit["n"] == 10 and fit["outside"] == 0, (size, fit)
 
 
 @check("F6-rows-narrow-miss-on-row-line")

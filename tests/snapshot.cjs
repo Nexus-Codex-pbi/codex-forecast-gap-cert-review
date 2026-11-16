@@ -2,13 +2,13 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const gates = JSON.parse(fs.readFileSync("tests/out/gates.json", "utf8"));
-if (gates.length !== 12 || gates.some(g => g.exit !== 0)) throw Error("Final gates incomplete or failed");
+if (gates.length !== 15 || gates.some(g => g.exit !== 0)) throw Error("Final gates incomplete or failed");
 const browser = JSON.parse(fs.readFileSync("tests/out/browser-results.json", "utf8"));
 if (browser.overlapFindings.length || browser.pageErrors.length) throw Error("Browser findings remain");
-const destination = "tests/receipts/phase1";
+const destination = process.argv[2] || "tests/receipts/fix1";
 fs.mkdirSync(destination, { recursive: true });
-for (const name of ["gates.json", "browser-results.json", "browser-first-results.json"]) {
-    fs.copyFileSync(`tests/out/${name}`, `${destination}/${name}`);
+for (const name of ["gates.json", "browser-results.json"]) {
+    if (fs.existsSync(`tests/out/${name}`)) fs.copyFileSync(`tests/out/${name}`, `${destination}/${name}`);
 }
 function files(directory) {
     return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {

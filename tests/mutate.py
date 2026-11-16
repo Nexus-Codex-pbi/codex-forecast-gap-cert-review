@@ -1,0 +1,101 @@
+"""Fix round 1 mutation runner.
+
+Each mutant: copy the repository (node_modules symlinked) to scratch, apply ONE exact source edit
+(the anchor must occur exactly once), rebuild the harness bundle and run only the named check(s)
+that must catch it. The control applies no edit and must pass. Run serially; never under `timeout`.
+
+    python3 -B tests/mutate.py [name-substring ...]
+"""
+import json, os, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+V, R, M, F, S = "src/visual.ts", "src/renderers.ts", "src/model.ts", "src/format.ts", "style/visual.less"
+
+# (name, file, anchor, replacement, gate) ; gate = "model" or a list of fix1.py check-name substrings.
+MUTANTS = [
+    ("control", M, "export function compute", "export function compute", ["F1", "F2", "F7", "MUT-"]),
+    # Reviewer's eleven, re-anchored to the fix-1 source.
+    ("polarity-bad-ignored", V, '!== (polarity === "bad")', "!== false", ["MUT-polarity-bad"]),
+    ("rowcap-always", V, "if (dv.metadata.segment || category.values.length > count)", "if (true)", ["F7-row-limit"]),
+    ("negbias-notice-gone", V, "if (model.negativeSum && s.comparison", "if (false && s.comparison", ["MUT-negative-bias-notice", "F3-notice"]),
+    ("bg-show-ignored", V, "const bgOn = s.background.show.value !== false;", "const bgOn = true;", ["F2-background-off"]),
+    ("padding-setting-ignored", V, "bound(v.value, 12, 0, 80) + 2", "12 + 2", ["MUT-padding"]),
+    ("bracket-clearance-gone", V, "bound(v.value, 12, 0, 80) + 2", "bound(v.value, 12, 0, 80)", ["MUT-padding"]),
+    ("showbias-ignored", V, "const showBias = s.comparison.showBias.value !== false;", "const showBias = true;", ["MUT-show-bias"]),
+    ("keep-report-colours-ignored", V, "const keep = s.codexTheme.keepReportColours.value !== false;", "const keep = false;", ["F2-keep-report-colours"]),
+    ("labellast-ignored", R, "if (p.labelLast) {", "if (true) {", ["MUT-label-last"]),
+    ("ratio-precision-49", M, "n.toString(2).length - 54", "n.toString(2).length - 49", "model"),
+    ("crossing-split-off", R, "if (da * db < 0) {", "if (false) {", ["MUT-crossing-split"]),
+    # Per-item mutants for this round.
+    ("F1-stylesheet-import-gone", V, 'import "./../style/visual.less";', "", ["F1"]),
+    ("F2-page-ink-ignored", V, 'contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastInk(pageBg, "#242433", "#f2f2f7")', '"#242433"', ["F2-background-off"]),
+    ("F2-sign-text-guard-off", V, "contrastRatio(c, surface) >= 4.5 ? c : ink", "true ? c : ink", ["F2"]),
+    ("F2-mark-guard-off", V, "contrastRatio(user, surface) >= 1.3 ? user", "true ? user", ["F2"]),
+    ("F3-bias-signed-denominator", M, "aSum < 0n ? -aSum : aSum", "aSum", "model"),
+    ("F4-numbers-ellipsised", R, "if (s.numeric) return null;", "", ["F4-no-ellipsis"]),
+    ("F4-auto-units-off", F, "maxAbs >= 1e9 ? 1e9 : maxAbs >= 1e6 ? 1e6 : maxAbs >= 1e4 ? 1e3 : 1", "1", ["F4-auto-display-units"]),
+    ("F6-rows-always-scroll", R, "const scroll = n * rowMin > bodyH + .5;", "const scroll = n > 1;", ["F6-rows-compress"]),
+    ("F6-rows-never-compress", R, "const rowH = scroll ? rowMin : Math.max(rowMin, Math.min(rowMax, Math.floor(bodyH / Math.max(1, n))));", "const rowH = rowMax;", ["F6-rows-compress"]),
+    ("F6-compact-off", V, "const compact = innerH < 190 || innerW < 240;", "const compact = false;", ["F6-small-sizes"]),
+    ("F6-plot-scrolls", S, ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden;", ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: auto;", ["F6-small-sizes"]),
+    ("F8-tiny-floor-gone", F, "if (a < floor) return floorText;", "", ["F8"]),
+    ("F9-date-format-ignored", V, "const asDate = dateFn(catFormat, F)", "const asDate = dateFn(null, F)", ["F9"]),
+    ("F10-toLocaleString-back", F, "    return n => nf.format(n);\n}", "    return n => n.toLocaleString(F.locale, { minimumFractionDigits: min, maximumFractionDigits: Math.max(min, max) });\n}", ["F10"]),
+    ("LOW-roving-off", V, 'node.setAttribute("tabindex", i === 0 ? "0" : "-1");', 'node.setAttribute("tabindex", "0");', ["LOW-roving"]),
+    ("DRAWN-nice-ticks-off", R, "for (const m of [1, 2, 2.5, 5, 10])", "for (const m of [1, 3, 7, 10])", ["DRAWN-nice-ticks"]),
+    ("DRAWN-last-dot-ink", R, "r: 4, fill: lastLabel[0]", "r: 4, fill: p.ink", ["DRAWN-A"]),
+    ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : .3', '"fill-opacity": p.hc ? 0 : .08', ["DRAWN-shading"]),
+]
+
+
+def run(cmd, cwd):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+
+
+def main():
+    wanted = sys.argv[1:]
+    scratch = Path(tempfile.mkdtemp(prefix="fg-mut-"))
+    results = []
+    try:
+        for name, rel, anchor, repl, gate in MUTANTS:
+            if wanted and not any(w in name for w in wanted):
+                continue
+            d = scratch / name
+            shutil.copytree(ROOT, d, ignore=shutil.ignore_patterns("node_modules", ".git", "out", ".tmp", "dist", "webpack.statistics*"))
+            os.symlink(ROOT / "node_modules", d / "node_modules")
+            p = d / rel
+            text = p.read_text()
+            count = text.count(anchor)
+            if count != 1:
+                r = dict(name=name, error=f"anchor count {count}")
+                print(json.dumps(r), flush=True); results.append(r); continue
+            p.write_text(text.replace(anchor, repl))
+            t0 = time.time()
+            if gate == "model":
+                g = run(["node", "tests/model-tests.cjs"], d)
+                build = 0
+            else:
+                b = run(["node", "tests/build.cjs"], d)
+                build = b.returncode
+                g = run(["python3", "-B", "tests/fix1.py", *gate], d) if build == 0 else b
+            lines = (g.stdout + g.stderr).strip().splitlines()
+            why = [l[:220] for l in lines if l.startswith("FAIL") or "!=" in l or "Error" in l][:3] or lines[-1:]
+            caught = g.returncode != 0
+            r = dict(name=name, gate=gate, build=build, caught=caught, why=why if caught else lines[-1:], secs=round(time.time() - t0))
+            print(json.dumps(r), flush=True); results.append(r)
+            shutil.rmtree(d)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    control = [r for r in results if r["name"] == "control"]
+    muts = [r for r in results if r["name"] != "control"]
+    errors = [r["name"] for r in results if "error" in r]
+    survived = [r["name"] for r in muts if "error" not in r and not r["caught"]]
+    ok_control = all("error" not in r and not r["caught"] for r in control)
+    print(f"MUTATIONS {len(muts) - len(survived) - len([e for e in errors if e != 'control'])}/{len(muts)} caught; survived {survived}; anchor errors {errors}; control {'passed' if ok_control else 'FAILED'}")
+    if survived or errors or not ok_control:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
