@@ -57,6 +57,8 @@ MUTANTS = [
     ("ITEM5-head-never-yields", R, "if (height - headH - footH < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix2", ["ITEM5"])),
+    ("ITEM6-full-height-grid", R, "        if (L.twoLine) {\n            let d", "        if (false) {\n            let d", ("fix2", ["ITEM6"])),
+    ("ITEM6-band-ignores-text", R, ", trackY - (base + font * .3) - .5));", "));", ("fix2", ["ITEM6"])),
 ]
 
 

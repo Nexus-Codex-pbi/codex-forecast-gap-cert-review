@@ -322,8 +322,17 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     }
     const sx = linear(ticks[0], ticks[ticks.length - 1], L.x0, L.x1);
     const placer = new Placer();
+    // Item 6: in the two-line layout the text shares the track's width, so the grid is drawn only inside
+    // each row's track band (one path per tick); the one-line layout keeps full-height lines.
+    const base = L.twoLine ? Math.ceil(font * .95) + 2 : rowH / 2 + font * .35;
+    const trackY = L.twoLine ? Math.min(rowH - 5, base + 8) : rowH / 2;
+    const band = Math.max(1, Math.min(6, rowH - trackY - .5, trackY - (base + font * .3) - .5));
     for (const t of ticks) {
-        node(svg, "line", { x1: sx(t), x2: sx(t), y1: 0, y2: n * rowH, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
+        if (L.twoLine) {
+            let d = "";
+            for (let i = 0; i < n; i++) d += `M${sx(t)},${i * rowH + trackY - band}V${i * rowH + trackY + band}`;
+            node(svg, "path", { d, fill: "none", stroke: p.grid, "stroke-dasharray": "2 2", class: "fg-grid" });
+        } else node(svg, "line", { x1: sx(t), x2: sx(t), y1: 0, y2: n * rowH, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
         if (foot) label(foot, axis.tick(t), sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] });
     }
     const headY = headH - 5;
@@ -334,8 +343,6 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     rows.forEach((r, i) => {
         const group = node(svg, "g", { transform: `translate(0,${i * rowH})` });
         node(group, "rect", { width: w, height: rowH, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
-        const base = L.twoLine ? Math.ceil(font * .95) + 2 : rowH / 2 + font * .35;
-        const trackY = L.twoLine ? Math.min(rowH - 5, base + 8) : rowH / 2;
         label(group, r.label, 0, base, { cls: "fg-label", color: p.ink, font, maxWidth: L.labelW });
         if (L.showGap) label(group, gapText[i], L.gapR, base, { cls: "fg-gap", color: r.gap === null ? p.muted : p.textColor(r), font, anchor: "end" });
         label(group, missText[i], L.missR, base, { cls: "fg-miss", color: p.ink, font, bold: true, anchor: "end" });
