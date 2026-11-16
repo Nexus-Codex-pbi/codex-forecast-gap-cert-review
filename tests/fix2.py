@@ -220,6 +220,35 @@ def item5(page):
     assert not bad, f"{len(bad)} cases: {bad[:6]}"
 
 
+# ---------------- Item 6: rows grid never crosses a row's text ----------------
+GRID_CROSS = """() => {
+ const segs=[];
+ for(const g of document.querySelectorAll('.fg-rowbody .fg-grid')){
+  const m=g.getScreenCTM(), P=(x,y)=>[m.a*x+m.c*y+m.e, m.b*x+m.d*y+m.f];
+  if(g.tagName==='line'){segs.push([...P(+g.getAttribute('x1'),+g.getAttribute('y1')),...P(+g.getAttribute('x2'),+g.getAttribute('y2'))]);continue;}
+  const d=g.getAttribute('d')||'', re=/M\\s*([-\\d.e]+)[ ,]([-\\d.e]+)\\s*V\\s*([-\\d.e]+)/g; let k;
+  while(k=re.exec(d)) segs.push([...P(+k[1],+k[2]),...P(+k[1],+k[3])]);
+ }
+ const out=[];
+ for(const t of document.querySelectorAll('.fg-rowbody text')){const b=t.getBoundingClientRect(); if(b.width<1)continue;
+  if(segs.some(([x1,y1,x2,y2])=>Math.max(x1,x2)>b.left+.5&&Math.min(x1,x2)<b.right-.5&&Math.max(y1,y2)>b.top+.5&&Math.min(y1,y2)<b.bottom-.5)) out.push(t.textContent);}
+ return {crossed:out, segments:segs.length};
+}"""
+
+
+@check("ITEM6-rows-grid-stays-in-track-band")
+def item6(page):
+    bad = []
+    for size in ((200, 150), (300, 200), (380, 400), (720, 400)):
+        for theme in ({}, {"highContrast": True, "page": "#000000"}):
+            hc = bool(theme)
+            mount(page, cfg("rows", size, rows=dated(PAIRS), **DATE_OPTS, **({"highContrast": True} if hc else {})))
+            r = page.evaluate(GRID_CROSS)
+            if r["crossed"] or not r["segments"]:
+                bad.append((size, "hc" if hc else "light", r["segments"], r["crossed"][:6]))
+    assert not bad, f"{len(bad)} cases: {bad[:6]}"
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
