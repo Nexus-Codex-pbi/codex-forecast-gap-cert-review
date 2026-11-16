@@ -342,6 +342,27 @@ def item9(page):
     assert not bad, f"{len(bad)} findings: {bad[:8]}"
 
 
+# ---------------- Item 10: columns legend swatches distinguishable without colour ----------------
+SWATCH = """()=>{const k=e=>['fill','stroke','stroke-dasharray'].map(a=>e.getAttribute(a)||'').join('|');
+ const keys=[...document.querySelectorAll('.fg-legend svg rect')].map(k);
+ const bars=[...document.querySelectorAll('[role=button] rect.fg-bar')].map(k);
+ return {keys,bars};}"""
+
+
+@check("ITEM10-columns-legend-swatches-distinct")
+def item10(page):
+    bad = []
+    # Business gaps: index 0 is -36 (below forecast), index 9 is +141 (above).
+    for name, extra, obj in (("hc", {"highContrast": True, "page": "#000000"}, None), ("neutral", {}, {"comparison": {"polarity": "neutral"}})):
+        mount(page, cfg("columns", (720, 400), objects=obj, **{k: v for k, v in extra.items() if k != "page"}))
+        r = page.evaluate(SWATCH)
+        if len(r["keys"]) != 2 or r["keys"][0] == r["keys"][1]:
+            bad.append((name, "legend swatches identical", r["keys"]))
+        elif r["bars"][9] != r["keys"][0] or r["bars"][0] != r["keys"][1]:
+            bad.append((name, "bars do not match their legend swatch", r["keys"], r["bars"][0], r["bars"][9]))
+    assert not bad, bad
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
