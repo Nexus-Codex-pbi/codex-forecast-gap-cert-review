@@ -363,6 +363,22 @@ def item10(page):
     assert not bad, bad
 
 
+# ---------------- Deviation (found writing MUT2): drawn text must not swallow clicks meant for a mark ----------------
+@check("DEV-labels-do-not-intercept-mark-clicks")
+def dev_pointer(page):
+    bad = []
+    for style in ("lines", "columns", "rows"):
+        mount(page, cfg(style))
+        hits = page.evaluate("""()=>[...document.querySelectorAll('.fg-plot svg text')].filter(t=>{
+            const r=t.getBoundingClientRect(); if(r.width<1)return false;
+            if(t.closest('[role=button]'))return false;
+            const all=document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return all[0]===t && all.some(e=>e.closest&&e.closest('[role=button]'));}).map(t=>t.textContent)""")
+        if hits:
+            bad.append((style, hits[:5]))
+    assert not bad, bad
+
+
 def main():
     wanted = sys.argv[1:]
     failed = []
