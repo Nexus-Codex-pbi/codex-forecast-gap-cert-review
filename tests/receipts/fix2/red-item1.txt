@@ -1,0 +1,2 @@
+FAIL ITEM1-keep-report-colours-default-false: AssertionError: ('default keepReportColours kept an invisible colour', '#202030')
+FIX2 0/1 checks passed

@@ -1,0 +1,108 @@
+"""Fix round 2 assertions (reviewer items 1-10 and the reviewer's surviving mutants).
+
+Each check is named; the runner prints PASS/FAIL per check and exits 1 if any check fails.
+ITEM checks were written before their fix and run red at 1281945 (tests/receipts/fix2/red-*.txt).
+MUT2 checks pin behaviour that already holds and must fail under the named reviewer mutant.
+Chromium runs with scrollbars SHOWN (Playwright's default --hide-scrollbars is removed).
+Usage: python3 -B tests/fix2.py [name-substring ...]
+"""
+import json
+import re
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "tests/out"
+sys.path.insert(0, str(ROOT / "tests"))
+from browser import GLYPHS, STRINGS, ROWS  # noqa: E402
+from fix1 import cfg, mount, texts, inner, VISIBLE, BIG  # noqa: E402
+
+MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def dated(pairs):
+    """Rows whose Period is a real date (dateTime category); pair with DATE_OPTS for "MMM yyyy" labels."""
+    return [dict(category=f"@@date:{2025 + i // 12}-{i % 12 + 1:02d}-01", actual=a, forecast=f) for i, (a, f) in enumerate(pairs)]
+
+
+DATE_OPTS = dict(categoryType="dateTime", categoryFormat="MMM yyyy")
+PAIRS = [(r["actual"], r["forecast"]) for r in ROWS]
+SALES = [(812000 + i * 3100, 805000 + i * 3000) for i in range(18)]
+FLAT = [(1234567890 + i * 1000, 1234000000 + i * 900) for i in range(12)]
+SIZES5 = [(200, 150), (300, 200), (440, 300), (720, 400), (1200, 700)]
+MINUS = "−"
+
+CHECKS = []
+
+
+def check(name):
+    def wrap(fn):
+        CHECKS.append((name, fn))
+        return fn
+    return wrap
+
+
+def launch(pw):
+    return pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])
+
+
+# ---------------- Item 1: Keep report colours defaults to false ----------------
+@check("ITEM1-keep-report-colours-default-false")
+def item1(page):
+    stroke = lambda: page.evaluate("document.querySelector('svg path.fg-actual-line').getAttribute('stroke')").lower()
+    ink = lambda: page.evaluate("getComputedStyle(document.querySelector('.forecast-gap')).getPropertyValue('--fg-ink').trim()").lower()
+    # Forced Dark, Keep report colours never touched: the guard must reject a near-invisible author colour
+    # and replace it with the default (the mode ink for Actual).
+    mount(page, cfg(mode="dark", page="#15151e", objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}}}))
+    assert stroke() != "#202030", ("default keepReportColours kept an invisible colour", stroke())
+    assert stroke() == ink(), ("guard-rejected colour not replaced by the default", stroke(), ink())
+    # The pane carries the suite description and its localisation key.
+    src = (ROOT / "src/settings.ts").read_text()
+    m = re.search(r"keepReportColours\s*=\s*new f\.ToggleSwitch\(\{(.*?)\}\)", src, re.S)
+    assert m, "keepReportColours is not a ToggleSwitch with its own options"
+    body = m.group(1)
+    assert re.search(r"value:\s*false", body), body
+    want = "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones"
+    assert want in body, "suite description missing"
+    key = re.search(r'descriptionKey:\s*"([^"]+)"', body)
+    assert key, "descriptionKey missing"
+    res = json.loads((ROOT / "stringResources/en-US/resources.resjson").read_text())
+    assert res.get(key.group(1)) == want, ("resjson description", key.group(1), res.get(key.group(1)))
+    caps = json.loads((ROOT / "capabilities.json").read_text())
+    prop = caps["objects"]["codexTheme"]["properties"]["keepReportColours"]
+    assert prop.get("description") == want, prop
+
+
+def main():
+    wanted = sys.argv[1:]
+    failed = []
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.set_content("<html><head></head><body style='margin:0'></body></html>")
+        page.add_script_tag(path=str(OUT / "bundle/visual.js"))
+        page.add_script_tag(path=str(ROOT / "tests/host.js"))
+        for name, fn in CHECKS:
+            if wanted and not any(w in name for w in wanted):
+                continue
+            try:
+                fn(page)
+                print(f"PASS {name}", flush=True)
+            except Exception as e:  # noqa: BLE001 - every failure is reported by name
+                failed.append(name)
+                print(f"FAIL {name}: {type(e).__name__}: {str(e)[:700]}", flush=True)
+        if errors:
+            failed.append("page-errors")
+            print("FAIL page-errors:", errors[:3])
+        browser.close()
+    total = len([c for c in CHECKS if not wanted or any(w in c[0] for w in wanted)])
+    print(f"FIX2 {total - len([f for f in failed if f != 'page-errors'])}/{total} checks passed")
+    if failed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
