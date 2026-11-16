@@ -1,4 +1,4 @@
 # run at 1281945 (git archive copy) with this commit's tests/fix2.py
-    ITEM2 20 cases, label shown in 20, struck 20
-FAIL ITEM2-last-label-not-struck-by-lines: AssertionError: 20 of 20 struck: [('sales', (200, 150), 'auto', {'label': '0.86M', 'hits': 134, 'dots': 5}), ('sales', (200, 150), 'none', {'label': '864,700', 'hits': 174, 'dots': 7}), ('sales', (300, 200), 'auto', {'label': '0.865M', 'hits': 160, 'dots': 3}), ('sales', (300, 200), 'none', {'label': '864,700', 'hits': 174, 'dots': 4})]
+    ITEM2 40 cases, label shown in 40, struck 30
+FAIL ITEM2-last-label-not-struck-by-lines: AssertionError: 30 of 40 struck: [('sales', (200, 150), 'auto', {'label': '0.86M', 'hits': 134, 'dots': 5}), ('sales', (200, 150), 'none', {'label': '864,700', 'hits': 174, 'dots': 7}), ('sales', (300, 200), 'auto', {'label': '0.865M', 'hits': 160, 'dots': 3}), ('sales', (300, 200), 'none', {'label': '864,700', 'hits': 174, 'dots': 4})]
 FIX2 0/1 checks passed

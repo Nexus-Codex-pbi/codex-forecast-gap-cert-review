@@ -30,6 +30,8 @@ DATE_OPTS = dict(categoryType="dateTime", categoryFormat="MMM yyyy")
 PAIRS = [(r["actual"], r["forecast"]) for r in ROWS]
 SALES = [(812000 + i * 3100, 805000 + i * 3000) for i in range(18)]
 FLAT = [(1234567890 + i * 1000, 1234000000 + i * 900) for i in range(12)]
+# The last actual falls 45% under a forecast that keeps rising: both lines run up-left through "above".
+DROP = [(812000 + i * 3100, 805000 + i * 3000) for i in range(9)] + [(470000, 845000)]
 SIZES5 = [(200, 150), (300, 200), (440, 300), (720, 400), (1200, 700)]
 MINUS = "−"
 
@@ -94,7 +96,9 @@ LAST_HITS = """() => {
 @check("ITEM2-last-label-not-struck-by-lines")
 def item2(page):
     bad, shown, n = [], 0, 0
-    for name, pairs in (("sales", SALES), ("flat", FLAT)):
+    # Brief fixtures (sloped sales, flat 1.23bn) plus a falling series whose lines run through the space
+    # above-left of the last point, so "above" alone cannot pass.
+    for name, pairs in (("sales", SALES), ("flat", FLAT), ("falling", SALES[::-1]), ("drop", DROP)):
         for size in SIZES5:
             for units in ("auto", "none"):
                 mount(page, cfg("lines", size, rows=dated(pairs), objects={"comparison": {"displayUnits": units}}, **DATE_OPTS))
