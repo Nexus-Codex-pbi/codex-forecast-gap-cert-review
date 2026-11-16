@@ -14,7 +14,11 @@ const commands=[
  ["browser","python3",["-B","tests/browser.py"]],
  ["load-after","uptime",[]],
  ["fix1","python3",["-B","tests/fix1.py"]],
- ["fix1-mutations","python3",["-B","tests/mutate.py"]],
+ ["fix2","python3",["-B","tests/fix2.py"]],
+ ["fix2-unit","node",["tests/fix2-unit.cjs"]],
+ ["sheets","python3",["-B","tests/sheets.py"]],
+ ["load-mutations","uptime",[]],
+ ["mutations","python3",["-B","tests/mutate.py"]],
  ["load-end","uptime",[]]
 ];
 const results=[];
