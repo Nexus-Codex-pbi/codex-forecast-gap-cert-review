@@ -138,3 +138,11 @@ These are recommendations, not owner approval.
 Independent review/fix rounds, customer guide, actual Power BI data mapping/fx/licensing/tooltips/context menus/cross-filtering/screen reader, development package workflow, sample PBIX, offer provisioning, pricing, release approval and Partner Center. The inherited suite icon and template metadata still need owner review.
 
 The browser matrix does not cover every font/title/padding combination; numeric mutation tests do not prove every rendering or interaction property. No paid-subscriber compatibility or certification claim is made for this new GUID.
+
+## Fix Round 1 Results (2026-11-17, gates at be15849 + tests at 9cbca75)
+
+- fix1.py 34/34 (red 4/34 at 3db38d2). Model 68/68, worst 2 ulps (tolerance 2); model mutations 11/11.
+- tests/mutate.py: control passed, 29/29 caught. Falsified on the first run: F6-rows-always-scroll survived (28 mutants then, 27 caught) because fitting rows never overflow, so a "scroll on" flag was invisible to the scroll probe; the check now also asserts overflowY and that all rows sit inside the body, and a second mutant (rows never compress) was added.
+- Package: content keys css/iconBase64/js, css length 2776. Capabilities diff vs 3db38d2: additions only (comparison.displayUnits).
+- Browser: 345 layout cases, 0 overlaps, 0 page errors, 60 captures + 3 contact sheets. Rows x1,000 median 145 ms in browser.py (fix1 F10 median 199.6 ms) at load average 24-27; was 799 ms at 3db38d2.
+- Receipts: tests/receipts/fix1/.
