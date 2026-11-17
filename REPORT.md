@@ -160,3 +160,18 @@ The browser matrix does not cover every font/title/padding combination; numeric 
   - Mutation and visual review found two defects outside the brief, now fixed: labels intercepting clicks, and 200x150 period labels ellipsised to stubs.
   - The full run found 2 stale fix-1 anchors (F3, F8) from the item 9 edits.
 - Not built: a Lines option to fit the axis to the data instead of zero (README design note). Remaining: review 3, the guide, the owner's Desktop check, release.
+
+## Fix Round 3 Results (2026-11-17, all gates at 6728189, `node tests/gates.cjs`, 16:26:43-16:52:02, load 21.7-49.8)
+
+- Red at e520f53 (tests/receipts/fix3/red-fix3.txt, red-fix3-unit.txt): FIX3 5/12 and FIX3-UNIT 0/3. The five MUT3 pins were green, as predicted. Green at head: FIX3 13/13 (including ROOM), FIX3-UNIT 3/3, FIX1 34/34, FIX2 16/16, FIX2-UNIT 12/12, model 71/71 with 11/11 model mutations.
+- Mutations: under the strict rule, control passed, 89/89 killed, 0 harness errors (tests/receipts/fix3/mutations-head.txt). The self-test classified 12/12 injected controls correctly. The legacy rule would have counted 7 harness errors as kills (tests/receipts/fix3/selftest.txt).
+- Tools: tsc, eslint, schema and preflight exit 0 ("All 22 clean against 5 known findings"); npm audit found 0 vulnerabilities; PACKAGE OK with css length 3331 and the licence call present. Browser and sheets: 0 overlap findings; 72 fix-2 renders and 60 fix-3 renders.
+- Item 8 design: the 0.3 fill stays. Lines adds a full-opacity gap connector per period while periods are at least 4 px apart; dense Lines raise a default fill to the lowest opacity that reaches 3:1. Author colours stay verbatim.
+- Axis room at 200x150: plot 172x83.6 = 47.9% of the tile. The data area was 48 px and is now 54 px, after tightening the plot-to-period gap from 12 to 6 px on plots under 120 px tall.
+- What running falsified:
+  - webpack does not reject every TypeScript syntax error.
+  - en-US was not clean either: -0.04 at "0.0" printed "-0.0".
+  - The model runner printed no summary on failure, so the strict rule first read a real kill as a harness error.
+  - A 0% format overflow first printed "2e+310%".
+  - The plan to raise the fill to 3:1 alone would have needed 0.64-0.82 opacity on light surfaces, which buries the lines.
+- Remaining: Desktop check by the owner (real locale hosts, high contrast, selection and context menu, gap connectors at report sizes), the guide, release. Two open items: the Codex note on timezone-shifted date periods, and literal text in custom formats, which is still dropped.

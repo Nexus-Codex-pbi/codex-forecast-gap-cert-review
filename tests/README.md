@@ -52,3 +52,14 @@ No actual Desktop host, report-page tooltips, screen reader, offer provisioning,
 ## Fix Round 1
 
 `python3 -B tests/fix1.py` runs 34 named checks (F1-F10, LOW, drawn look, reviewer mutants, format-pane states); its red run at 3db38d2 is `tests/receipts/fix1/red.log`. `python3 -B tests/mutate.py` copies the repository to scratch space per mutant, applies one source edit, rebuilds and runs the named check that must catch it; the control (no edit) must pass. The harness bundle now builds from `src/visual.ts` alone, so it renders only the stylesheet the entry point imports, exactly like the package.
+
+## Fix Round 3
+
+- `node tests/build.cjs` now fails on TypeScript syntax errors in `src/` (before this round, `const q = 1 2;` built with exit 0).
+- `node tests/fix3-unit.cjs` runs the production `format.ts` and `renderers.ts` in memory. U1 checks sign and value for 440 values across ar-EG, fa-IR, bn-BD and en-US, read back by an independent locale reader. U2 runs 70 `niceTicks` calls on subnormal and extreme domains with a 500 ms bound. U5 checks 32 extreme percent values.
+- `python3 -B tests/fix3.py` runs the browser checks: ITEM1, ITEM2, ITEM4-ITEM8, ROOM (data area at 200x150) and the five MUT3 pins for Codex's review-3 survivors. ITEM7 checks each glyph with `getExtentOfChar` against the bar rectangles, plus a repaint pixel diff. ITEM8 composites the rendered fill attribute over the computed backgrounds.
+- `python3 -B tests/sheets.py --fix3` renders 3 styles x (light, dark, hc, bare page light, bare page dark) x (200x150, 300x200, 640x360, 1280x720) into `tests/out/captures/fix3/`.
+- Every runner uses the same exit semantics: an assertion failure prints `FAIL` and exits 1; any other exception prints `ERROR` and exits 2; an empty selection exits 2. Each run ends with a summary line `... x/y checks passed; N harness errors`.
+- `tests/mutate.py` counts a mutant as killed only on exit 1 with a summary line and a `FAIL` line for a selected check. Build failure, ERROR, exit 2, a missing summary, zero selected checks or an unknown case are reported as HARNESS ERROR, and the run exits nonzero. Each JSON line keeps a `legacy` field with what the old rule would have said.
+  - `--anchors` checks that every mutant anchor occurs exactly once. Run it after every source edit.
+  - `--self-test` injects 12 controls (build failure, syntax error, a harness exception in each runner, an unknown case, a real kill, a survivor) and checks each is classified correctly.
