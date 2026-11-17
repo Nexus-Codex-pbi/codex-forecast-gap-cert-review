@@ -233,10 +233,20 @@ function axisFor(p: PaintOptions, ticks: number[], step: number, room: number): 
     return { ...axis, labels, fits: Math.max(...labels.map(t => measure(t, p.font))) <= room };
 }
 
+/** Fix round 5, item 5: the plot heights below which a style loses its axis labels (`axis`) and below which it
+ *  cannot draw at all (`any`). The visual sheds the title before `axis` is crossed and swaps the plot for its compact
+ *  summary below `any`, so paint never draws a plot that does not fit. Mirrors the cut-offs in paint/paintRows. */
+export function plotNeeds(style: string, font: number): { axis: number; any: number } {
+    const lineH = Math.ceil(font * 1.3), topPad = Math.ceil(font * .5) + 2;
+    if (style === "rows") { const rowMin = lineH + 10; return { axis: rowMin + (lineH + 4) + (lineH + 6), any: rowMin }; }
+    return { axis: Math.ceil(topPad + lineH * 2.5 + 6), any: topPad + font + 4 };
+}
+
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
     if (p.style === "rows") { paintRows(parent, rows, p); return; }
-    // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped).
-    const width = Math.max(60, Math.floor(p.width)), height = Math.max(24, Math.floor(p.height));
+    // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
+    // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
+    const width = Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3);
     const svg = node(parent, "svg", { width, height, role: "group", "aria-label": p.text("accessible") });
     const vals: number[] = [];

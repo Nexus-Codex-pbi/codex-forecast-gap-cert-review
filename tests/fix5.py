@@ -296,6 +296,84 @@ def item4(page):
     assert not bad, f"{len(bad)} decreasing: {bad[:6]}"
 
 
+# ---------------- Item 5: short cards never half-draw ----------------
+LONG_TITLE = "A long forecast title with many words"
+SHORT = """() => {
+  const pr = document.querySelector('.fg-plot')?.getBoundingClientRect();
+  const root = document.querySelector('.forecast-gap').getBoundingClientRect();
+  const out = {plot: pr ? [pr.top, pr.bottom, pr.left, pr.right] : null, svgs: [], outside: [], title: !!document.querySelector('.fg-title'),
+    periods: document.querySelectorAll('.fg-period').length, ticks: [...document.querySelectorAll('.fg-tick')].filter(t=>t.textContent).length,
+    heads: document.querySelectorAll('.fg-colhead').length, compact: !!document.querySelector('.fg-noplot'), marks: document.querySelectorAll('[role=button][data-i]').length};
+  if (!pr) return out;
+  // A scrolling row list's svg is taller than its body by design (the body clips and scrolls); its body must fit instead.
+  for (const s of document.querySelectorAll('.fg-plot svg')) {
+    const body = s.closest('.fg-rowbody'), box = (body && body.style.overflowY === 'auto' ? body : s).getBoundingClientRect();
+    out.svgs.push([box.top, box.bottom]);
+  }
+  // every drawn glyph and mark must lie inside the plot's clip rectangle (and inside any scrolling row body it sits in)
+  const within = (r, c) => r.width === 0 && r.height === 0 || (r.top >= c.top - .5 && r.bottom <= c.bottom + .5 && r.left >= c.left - .5 && r.right <= c.right + .5);
+  for (const e of document.querySelectorAll('.fg-plot svg text, .fg-plot svg rect.fg-bar, .fg-plot svg polygon, .fg-plot svg path, .fg-plot svg circle, .fg-plot svg line')) {
+    if (!e.textContent && e.tagName === 'text') continue;
+    const body = e.closest('.fg-rowbody');
+    if (body && body.style.overflowY === 'auto') continue; // a scrolling list clips by design; checked by the row suite
+    const r = e.getBoundingClientRect();
+    if (!within(r, pr)) out.outside.push([e.tagName, e.getAttribute('class'), e.textContent || '', Math.round(r.top * 10) / 10, Math.round(r.bottom * 10) / 10]);
+  }
+  return out;
+}"""
+
+
+@check("ITEM5-short-cards-shed-in-order-never-half-draw")
+def item5(page):
+    bad, n, seen = [], 0, {"title": 0, "notitle-axis": 0, "noaxis": 0, "noplot": 0}
+    for style in STYLES:
+        for title in (LONG_TITLE, None):
+            for w in (200, 260):
+                for h in range(90, 270, 10):
+                    obj = {"titleSettings": {"showTitle": True, "titleText": title}} if title else {}
+                    mount(page, cfg(style, (w, h), rows=FIVE, objects=obj))
+                    r = page.evaluate(SHORT)
+                    n += 1
+                    key = (style, bool(title), (w, h))
+                    if r["plot"] is None and not r["compact"]:
+                        bad.append(key + ("no plot and no compact summary",))
+                        continue
+                    for top, bottom in r["svgs"]:
+                        if bottom > r["plot"][1] + .5 or top < r["plot"][0] - .5:
+                            bad.append(key + ("svg outside plot", round(top, 1), round(bottom, 1), r["plot"][:2]))
+                    if r["outside"]:
+                        bad.append(key + ("half-drawn", r["outside"][:3]))
+                    axis = (r["periods"] > 0 or r["ticks"] > 0 or r["heads"] > 0)
+                    # Order: the title goes first, then the axis labels, then the plot (a compact summary instead).
+                    if title and r["title"] and not axis:
+                        bad.append(key + ("axis labels shed while the title stayed",))
+                    if r["compact"] and (r["title"] or r["marks"]):
+                        bad.append(key + ("compact summary kept the title or marks", r["title"], r["marks"]))
+                    if title and not r["title"]:
+                        # Shed text stays reachable: in the accessible name of the marks (or the compact summary) and the tooltip.
+                        names = page.evaluate("[...document.querySelectorAll('[role=button][data-i], .fg-noplot')].map(e=>e.getAttribute('aria-label')||'')")
+                        if not names or not all(title in a for a in names):
+                            bad.append(key + ("shed title missing from accessible names", names[:1]))
+                        if r["marks"]:
+                            items = tooltip_of(page, 0)["items"]
+                        else:
+                            page.evaluate("document.querySelector('.fg-noplot').dispatchEvent(new FocusEvent('focusin',{bubbles:true}))")
+                            shows = receipts(page)["tooltipShows"]
+                            items = shows[-1]["items"] if shows else []
+                        if not any(title in str(v) for pair in items for v in pair):
+                            bad.append(key + ("shed title missing from the tooltip", items[:2]))
+                    if r["compact"]:
+                        seen["noplot"] += 1
+                    elif not axis:
+                        seen["noaxis"] += 1
+                    elif title and not r["title"]:
+                        seen["notitle-axis"] += 1
+                    elif r["title"]:
+                        seen["title"] += 1
+    print(f"    ITEM5 {n} short renders; states seen {seen}; failing {len(bad)}")
+    assert not bad, f"{len(bad)} failing: {bad[:6]}"
+
+
 # ---------------- Item 6: Rows hides the density control; small Columns cards label their largest gaps ----------------
 DENSITY_SLICE = """()=>{ const out=[]; const seen=new Set();
   const walk=v=>{ if(!v||typeof v!=='object'||seen.has(v))return; seen.add(v);

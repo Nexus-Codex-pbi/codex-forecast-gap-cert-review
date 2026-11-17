@@ -3,7 +3,7 @@ import "./../style/visual.less";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
-import { paint, PaintedRow } from "./renderers";
+import { paint, plotNeeds, PaintedRow } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter } from "./shared/codexThemeSettings";
@@ -216,8 +216,9 @@ export class Visual implements IVisual {
             const keep = s.codexTheme.keepReportColours.value === true;
             const forced = theme.mode !== "auto";
             const title = s.titleSettings;
+            let titleEl: HTMLElement | null = null;
             if (title.showTitle.value && title.titleText.value) {
-                const el = document.createElement("div"); el.className = "fg-title"; el.textContent = title.titleText.value;
+                const el = titleEl = document.createElement("div"); el.className = "fg-title"; el.textContent = title.titleText.value;
                 const user = title.titleColor.value.value, explicit = !!dv?.metadata.objects?.titleSettings?.titleColor;
                 Object.assign(el.style, { fontFamily: title.titleFontFamily.value, fontSize: `${bound(title.titleFontSize.value, 14, 9, 36)}px`,
                     fontWeight: title.titleBold.value ? "700" : "400", fontStyle: title.titleItalic.value ? "italic" : "normal",
@@ -390,9 +391,17 @@ export class Visual implements IVisual {
             }
             const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
             const font = bound(s.comparison.fontSize.value, 12, 9, 24);
+            // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first (when the plot is
+            // too short for its axis labels), then the axis labels (paint drops them), then the plot itself (a compact
+            // summary instead). Whatever is shed stays in the tooltip and the accessible names.
+            const needs = plotNeeds(style, font);
+            let shedTitle = "";
+            if (titleEl && plot.clientHeight < needs.axis) { shedTitle = titleEl.textContent || ""; titleEl.remove(); }
+            const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;
             const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
             const gapText = (n: number | null) => n === null ? unavailable : actualText(n);
             this.tooltipFor = row => [
+                ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
                 { displayName: category.source.displayName, value: row.label },
                 { displayName: actual.source.displayName, value: actualText(row.actual) },
                 { displayName: forecast.source.displayName, value: forecastText(row.forecast) },
@@ -408,9 +417,34 @@ export class Visual implements IVisual {
                 node.setAttribute("role", "button");
                 node.setAttribute("data-i", String(i));
                 node.setAttribute("tabindex", i === 0 ? "0" : "-1");
-                node.setAttribute("aria-label", `${row.label}: ${actual.source.displayName} ${actualText(row.actual)}; ${forecast.source.displayName} ${forecastText(row.forecast)}; ${this.t("gap")} ${gapText(row.gap)}; ${this.t("ape")} ${pct2(row.ape)}`);
+                node.setAttribute("aria-label", titled(`${row.label}: ${actual.source.displayName} ${actualText(row.actual)}; ${forecast.source.displayName} ${forecastText(row.forecast)}; ${this.t("gap")} ${gapText(row.gap)}; ${this.t("ape")} ${pct2(row.ape)}`));
                 if (!allow) node.setAttribute("aria-disabled", "true");
             };
+            if (plot.clientHeight < needs.any) {
+                // Too short for any plot: the summary line stands alone, and a compact element in the plot's place
+                // carries the shed title and the series in its accessible name and its tooltip.
+                plot.className = "fg-noplot";
+                plot.setAttribute("role", "img"); plot.setAttribute("tabindex", "0");
+                const items = [
+                    ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
+                    { displayName: this.t("mape"), value: pct1(model.mape) },
+                    ...(showBias ? [{ displayName: this.t("bias"), value: biasPct(model.bias) }] : []),
+                    { displayName: this.t("above"), value: this.t("aboveOf", count0(model.above), count0(model.paired)) },
+                    { displayName: this.t("periods"), value: count0(rows.length) }
+                ];
+                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${this.t("mape")} ${pct1(model.mape)}`)));
+                const show = (point?: [number, number]) => {
+                    const box = plot.getBoundingClientRect();
+                    this.host.tooltipService.show({ coordinates: point ?? [box.left + box.width / 2, box.top + box.height / 2], isTouchEvent: false, dataItems: items, identities: [] });
+                    this.tooltipOpen = true;
+                };
+                const on = <K extends keyof HTMLElementEventMap>(name: K, fn: (e: HTMLElementEventMap[K]) => void) => {
+                    plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
+                };
+                on("mouseenter", e => show([e.clientX, e.clientY])); on("focusin", () => show());
+                on("mouseleave", () => this.hideTooltip()); on("focusout", () => this.hideTooltip());
+                return;
+            }
             paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)), hollowBelow: twin,
