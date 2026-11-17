@@ -160,8 +160,13 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
     let lane = columns ? lineH + 2 : 0;
     const topPad = Math.ceil(font * .5) + 2;
+    // Fix round 3 (axis room): a short plot (under 120 px, e.g. a 200x150 tile) keeps 6 px, not 12, between the
+    // plot and the period labels and sets their baseline 4 px from the edge; at 200x150 the data area grows
+    // from 48 to 54 px of an 84 px plot (measured).
+    const tight = height < 120, gap = tight ? 6 : 12;
     let top = topPad + lane, bottom = height - lineH - 12 - lane;
-    if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - 12; }
+    if (tight) bottom = height - lineH - gap - lane;
+    if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - gap; }
     // Too short for a period axis: drop it rather than clip it.
     const periodAxis = bottom - top >= lineH * 1.5;
     if (!periodAxis) bottom = height - 4;
@@ -251,7 +256,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     // visual, whichever is wider; fewer labels are drawn instead (item 8 follow-up).
     const maxLabel = Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), Math.max(...rows.map(r => measure(r.label, font)))));
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
-    const periodY = height - 6, periods: SVGTextElement[] = [];
+    const periodY = height - (tight ? 4 : 6), periods: SVGTextElement[] = [];
     for (let i = n - 1; periodAxis && i >= 0; i -= stride) {
         const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
         if (el) periods.unshift(el);

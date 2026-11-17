@@ -390,6 +390,20 @@ def item8(page):
         assert {t[0] for t in s["ticks"]} <= {"#88ccee", "#eeaa88"}, (name, s["ticks"][:3])
 
 
+# ---------------- Axis room at 200x150: the plot keeps its data area (measured, fix round 3) ----------------
+@check("ROOM-200x150-data-area")
+def room(page):
+    got = []
+    for st in ("lines", "columns"):
+        mount(page, themed(st, (200, 150), "light", rows=FIVE))
+        m = page.evaluate("""()=>{const ls=[...document.querySelectorAll('.fg-plot svg line.fg-grid, .fg-plot svg line.fg-zero, .fg-plot svg path.fg-grid')];
+          const ys=ls.flatMap(e=>{const q=e.getBoundingClientRect();return [q.top,q.bottom];}); const last=[...document.querySelectorAll('.fg-period')].map(t=>t.getBoundingClientRect().bottom);
+          return {span:Math.max(...ys)-Math.min(...ys), periodBottom:Math.max(...last), h:document.querySelector('.forecast-gap').getBoundingClientRect().bottom};}""")
+        got.append((st, round(m["span"], 1), round(m["h"] - m["periodBottom"], 1)))
+    print(f"    ROOM gridline span / period-label clearance at 200x150: {got}")
+    assert all(span >= 53 and clear >= 0 for _, span, clear in got), got
+
+
 # ---------------- Codex review 3 surviving mutants: each pinned by an exact witness ----------------
 def row_centre(page, i):
     return centre(page, f'[role=button][data-i="{i}"] .fg-hit')

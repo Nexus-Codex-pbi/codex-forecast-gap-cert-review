@@ -124,6 +124,7 @@ MUTANTS = [
     ("I8-dense-alpha-ignored", R, "connect ? .3 : p.shadeAlpha(row)", "connect ? .3 : .3", ("fix3", ["ITEM8"])),
     ("I8-authored-alpha-adapts", V, "shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)]", "shadeAlpha: r => shade[sign(r)]", ("fix3", ["ITEM8"])),
     ("I8-alpha-target-2", V, "contrastRatio(mix(surface, c, a), surface) >= 3.05", "contrastRatio(mix(surface, c, a), surface) >= 2", ("fix3", ["ITEM8"])),
+    ("ROOM-tight-gap-off", R, "const tight = height < 120, gap = tight ? 6 : 12;", "const tight = false, gap = tight ? 6 : 12;", ("fix3", ["ROOM"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),
