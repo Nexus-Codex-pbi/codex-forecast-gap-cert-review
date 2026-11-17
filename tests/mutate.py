@@ -107,6 +107,8 @@ MUTANTS = [
     # Item 2: bounded, finite ticks.
     ("I2-all-guards-gone", R, '    if (!(mag > 0) || !Number.isFinite(mag)) return fallback;\n    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n    if (!(step > 0) || !Number.isFinite(step) || !Number.isFinite(i0) || !Number.isFinite(i1) || i1 - i0 > count + 2) return fallback;\n', '    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n', ("unit3", ["U2"])),
     ("I2-final-check-gone", R, "return ok ? { ticks, step } : fallback;", "return { ticks, step };", ("unit3", ["U2"])),
+    # Item 4: the last dot is part of its row's mark.
+    ("I4-last-dot-outside-group", R, 'if (lastLabel && i === n - 1) node(group, "circle"', 'if (lastLabel && i === n - 1) node(svg, "circle"', ("fix3", ["ITEM4"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),

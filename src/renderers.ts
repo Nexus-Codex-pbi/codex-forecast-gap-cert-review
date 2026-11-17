@@ -276,9 +276,11 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                 { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
         }
         if (!columns && r.actual !== null && n <= (chartRight - chartLeft) / 3) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
+        // Item 4 (fix round 3): the highlighted last Actual dot lives inside its own row's bound group, so a
+        // click, hover or context menu on it carries that row's identity. The last group is painted last.
+        if (lastLabel && i === n - 1) node(group, "circle", { cx: lastLabel[1], cy: lastLabel[2], r: 4, fill: lastLabel[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
         p.bind(group, r);
     });
-    if (lastLabel) node(svg, "circle", { cx: lastLabel[1], cy: lastLabel[2], r: 4, fill: lastLabel[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
 }
 
 function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
