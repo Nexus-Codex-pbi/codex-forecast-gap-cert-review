@@ -201,6 +201,7 @@ export class NumberFormat {
         if (s.exp || o.forceExp || !(lg < 15)) return lead + this.wrap(s, this.expBody(s, a, shift, min, max, o), o);
         const v = a * Math.pow(10, shift);
         if (this.F.roundsToZero(v, max)) {
+            if (mode === "less") return lead + this.wrap(s, "<" + this.fixed(s, Math.pow(10, -max), max, max), o);
             if (mode === "tick") return lead + this.wrap(s, this.expBody(s, a, shift, min, max, { ...o, expDigits: o.expDigits ?? 1 }), o);
             if (mode === "exact") {
                 const need = Math.ceil(-lg) + 2;
