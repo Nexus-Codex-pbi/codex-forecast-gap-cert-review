@@ -7,6 +7,8 @@ export interface PaintOptions {
     ink: string; muted: string; surface: string; grid: string;
     forecast: string; actual: string; forecastText: string;
     labelLast: boolean;
+    /** Item 6 (fix round 4): Label density, 0..100. 0 draws no gap labels; higher never draws fewer. */
+    density: number;
     /** Item 10: above and below share one colour (high contrast, Neutral polarity): below-forecast bars are
      *  drawn hollow (surface fill, coloured outline) so the legend and bars stay distinguishable. */
     hollowBelow: boolean;
@@ -97,6 +99,28 @@ function label(parent: Element, value: string, x: number, y: number, s: LabelSpe
     el.textContent = shown;
     if (shown !== value) node(el, "title").textContent = value;
     return el;
+}
+
+/** Item 6 (fix round 4): how many gap labels a density allows: that share of the labels that could stand side by
+ *  side across the plot (widest label plus 8 px), never more than there are candidates. Monotone in density;
+ *  `density` arrives clamped to an integer 0..100 by the visual (0 gives 0). */
+export function labelQuota(density: number, room: number, widest: number, candidates: number): number {
+    const capacity = Math.max(1, Math.floor(room / Math.max(1, widest + 8)));
+    return Math.min(candidates, Math.ceil(capacity * density / 100));
+}
+interface GapCandidate { i: number; gap: number; text: string; spots: [number, number, "start" | "middle" | "end"][] }
+/** Item 6 (fix round 4): the largest gaps first (ties: the later period first); each takes its first free spot;
+ *  placing stops at the quota, so a higher density places a superset of a lower one's labels. */
+function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec): void {
+    const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
+    let placed = 0;
+    for (const c of order) {
+        if (placed >= quota) break;
+        for (const [sx, sy, anchor] of c.spots) {
+            const el = label(svg, c.text, sx, sy, { ...spec(c), anchor });
+            if (el) { el.setAttribute("data-row", String(c.i)); placed++; break; }
+        }
+    }
 }
 
 /** True when segment (x1,y1)-(x2,y2) enters box b (Liang-Barsky clip). */
@@ -207,6 +231,8 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         const spots: [number, number, "start" | "end"][] = [[chartLeft + 2, zy - 4, "start"], [chartRight - 2, zy - 4, "end"]];
         if (below + cf * .3 <= bottom + lane) spots.push([chartLeft + 2, below, "start"], [chartRight - 2, below, "end"]);
         for (const [cx, cy, anchor] of spots) {
+            // Item 6 (fix round 4): never half-drawn above the plot (all-negative gaps put the zero line at the top).
+            if (cy - cf * .95 < 0) continue;
             if (label(svg, p.text("forecast"), cx, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, anchor, placer, bounds: [chartLeft, chartRight], avoid })) break;
         }
     }
@@ -220,32 +246,35 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const isolated = (i: number, key: "actual" | "forecast") => rows[i][key] !== null && (i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null);
     const last = rows[n - 1];
     let lastLabel: [string, number, number] | null = null;
+    // Item 2: a label box is rejected when either polyline, a gap connector or a dot passes through it (padded
+    // for stroke width). Item 6 (fix round 4): gap labels use the same test.
+    const segs: number[][] = [], dots: number[][] = [];
+    if (!columns) {
+        const showDots = n <= (chartRight - chartLeft) / 3;
+        for (const key of ["actual", "forecast"] as const) {
+            for (let i = 1; i < n; i++) {
+                const a = rows[i - 1][key], b = rows[i][key];
+                if (a !== null && b !== null) segs.push([x(i - 1), y(a), x(i), y(b)]);
+            }
+        }
+        if (connect) rows.forEach((r, i) => { if (r.actual !== null && r.forecast !== null && r.actual !== r.forecast) segs.push([x(i), y(r.actual), x(i), y(r.forecast)]); });
+        rows.forEach((r, i) => {
+            if (r.actual !== null && (showDots || i === n - 1 || isolated(i, "actual"))) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]);
+            if (r.forecast !== null && isolated(i, "forecast")) dots.push([x(i), y(r.forecast), 4]);
+        });
+    }
+    const pad = 1.5;
+    const avoid = (b: Box) => {
+        const q = { l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad };
+        return segs.some(sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||
+            dots.some(([cx, cy, r]) => cx + r > q.l && cx - r < q.r && cy + r > q.t && cy - r < q.b);
+    };
     if (!columns && last && last.actual !== null) {
         const lx = x(n - 1), ly = y(last.actual);
         if (p.labelLast) {
             const value = axis.value(last.actual);
-            // Item 2: a candidate box is rejected when either polyline or a dot passes through it (padded for
-            // stroke width); above and below the point are preferred, left of it last; no free spot = no label
-            // (the value stays in the tooltip and the mark's aria-label).
-            const segs: number[][] = [], dots: number[][] = [];
-            const showDots = n <= (chartRight - chartLeft) / 3;
-            for (const key of ["actual", "forecast"] as const) {
-                for (let i = 1; i < n; i++) {
-                    const a = rows[i - 1][key], b = rows[i][key];
-                    if (a !== null && b !== null) segs.push([x(i - 1), y(a), x(i), y(b)]);
-                }
-            }
-            if (connect) rows.forEach((r, i) => { if (r.actual !== null && r.forecast !== null && r.actual !== r.forecast) segs.push([x(i), y(r.actual), x(i), y(r.forecast)]); });
-            rows.forEach((r, i) => {
-                if (r.actual !== null && (showDots || i === n - 1 || isolated(i, "actual"))) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]);
-                if (r.forecast !== null && isolated(i, "forecast")) dots.push([x(i), y(r.forecast), 4]);
-            });
-            const pad = 1.5;
-            const avoid = (b: Box) => {
-                const q = { l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad };
-                return segs.some(sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||
-                    dots.some(([cx, cy, r]) => cx + r > q.l && cx - r < q.r && cy + r > q.t && cy - r < q.b);
-            };
+            // Above and below the point are preferred, left of it last; no free spot = no label (the value stays
+            // in the tooltip and the mark's aria-label).
             for (const [ax, ay] of [[lx - 6, ly - 11], [lx - 6, ly + font + 7], [lx - 9, ly + font * .35]]) {
                 if (ay - font < 0 || ay > bottom + lineH * .2) continue;
                 if (label(svg, value, ax, ay, { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid })) break;
@@ -258,12 +287,17 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     // visual, whichever is wider; fewer labels are drawn instead (item 8 follow-up).
     const maxLabel = Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), Math.max(...rows.map(r => measure(r.label, font)))));
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
-    const periodY = height - (tight ? 4 : 6), periods: SVGTextElement[] = [];
-    for (let i = n - 1; periodAxis && i >= 0; i -= stride) {
+    const periodY = height - (tight ? 4 : 6), periods: [number, SVGTextElement][] = [];
+    // Item 6 (fix round 4): the last period, then the first where it fits (native axes keep both ends), then
+    // every stride-th back from the last; a label that would touch a placed one (1 px) is dropped.
+    const order: number[] = [];
+    for (let i = n - 1; periodAxis && i >= 0; i -= stride) order.push(i);
+    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);
+    for (const i of order) {
         const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
-        if (el) periods.unshift(el);
+        if (el) periods.push([i, el]);
     }
-    periods.forEach(el => svg.appendChild(el)); // placed last-first for priority, kept in reading order
+    periods.sort((a, b) => a[0] - b[0]).forEach(([, el]) => svg.appendChild(el)); // placed by priority, kept in reading order
     if (!columns) {
         // Split the shaded polygon at a sign crossing; neither half inherits the wrong polarity.
         for (let i = 1; i < n; i++) {
@@ -298,6 +332,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         }
     }
     const valueFits = columns && lane > 0;
+    const gapCandidates: GapCandidate[] = [];
     rows.forEach((r, i) => {
         const group = node(svg, "g");
         const left = columns ? x(i) - cell / 2 : x(i) - cell / 2;
@@ -309,8 +344,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             node(group, "rect", { x: x(i) - barWidth / 2, y: Math.min(yy, zy), width: barWidth, height: Math.max(1, Math.abs(zy - yy)),
                 rx: barWidth > 6 ? 1.5 : 0, fill: hollow ? p.surface : p.color(r), "fill-opacity": p.hc || hollow ? 1 : .9,
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
-            if (valueFits) label(svg, axis.gap(r.gap), x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2,
-                { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] })?.setAttribute("data-row", String(i));
+            if (valueFits) gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [[x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2, "middle"]] });
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
         if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
@@ -319,6 +353,21 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         if (lastLabel && i === n - 1) node(group, "circle", { cx: lastLabel[1], cy: lastLabel[2], r: 4, fill: lastLabel[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
         p.bind(group, r);
     });
+    // Item 6 (fix round 4): gap labels by Label density, the largest gaps first. Columns label each bar's end;
+    // Lines label each period's gap beside its connector (right, left, above, below), clear of both lines, the
+    // connectors, every marker and every label already placed (axis ticks, periods, the last-actual label).
+    if (!columns && periodAxis) rows.forEach((r, i) => {
+        if (r.gap === null || r.actual === null || r.forecast === null) return;
+        const ya = y(r.actual), yf = y(r.forecast), mid = (ya + yf) / 2 + font * .35;
+        gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [[x(i) + 6, mid, "start"], [x(i) - 6, mid, "end"],
+            [x(i), Math.min(ya, yf) - 7, "middle"], [x(i), Math.max(ya, yf) + font * .95 + 5, "middle"]] });
+    });
+    const widestGap = Math.max(0, ...gapCandidates.map(c => measure(c.text, font, true)));
+    const quota = labelQuota(p.density, chartRight - chartLeft, widestGap, gapCandidates.length);
+    const lineGap = (c: GapCandidate): LabelSpec => ({ cls: "fg-gaplabel", color: p.textColor(rows[c.i]), font, bold: true, numeric: true,
+        placer, bounds: [chartLeft, chartRight], avoid: (b: Box) => b.t < 0 || avoid(b) });
+    const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
+    placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap);
 }
 
 function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {

@@ -28,6 +28,14 @@ class Comparison extends f.SimpleCard {
     showLegend = toggle("showLegend", "Show legend", true);
     labelLast = toggle("labelLast", "Label last actual", true);
     fontSize = numeric("fontSize", "Label font size", 12, 9, 24);
+    // Item 6 (fix round 4): how many gap labels to show. Axis labels thin automatically, as native axes do.
+    labelDensity = new f.Slider({ name: "labelDensity", displayName: "Label density",
+        description: "How many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the lines or the axes.",
+        descriptionKey: "comparison_labelDensity_Desc", value: 50, options: {
+            minValue: { type: powerbi.visuals.ValidatorType.Min, value: 0 },
+            maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 100 },
+            unitSymbol: "%"
+        } });
     displayUnits = new f.ItemDropdown({ name: "displayUnits", displayName: "Display units", items: [
         { value: "auto", displayName: "Auto" }, { value: "none", displayName: "None" },
         { value: "thousands", displayName: "Thousands" }, { value: "millions", displayName: "Millions" },
@@ -38,7 +46,7 @@ class Comparison extends f.SimpleCard {
     positiveColor = color("positiveColor", "Positive", "#217a40");
     negativeColor = color("negativeColor", "Negative", "#b52a65");
     neutralColor = color("neutralColor", "Neutral", "#a36309");
-    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.displayUnits,
+    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.displayUnits,
         this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
 }
 class Theme extends CodexThemeSettings {

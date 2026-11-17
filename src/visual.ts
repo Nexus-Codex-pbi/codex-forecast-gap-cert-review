@@ -406,7 +406,7 @@ export class Visual implements IVisual {
             };
             paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
-                labelLast: s.comparison.labelLast.value !== false, hollowBelow: twin,
+                labelLast: s.comparison.labelLast.value !== false, density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)), hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
                 axis, percent: n => pct1(n), text: key => this.t(key), bind });
             this.wire(plot);

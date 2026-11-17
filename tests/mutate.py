@@ -127,6 +127,19 @@ MUTANTS = [
     ("ROOM-tight-gap-off", R, "const tight = height < 120, gap = tight ? 6 : 12;", "const tight = false, gap = tight ? 6 : 12;", ("fix3", ["ROOM"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
+    # Fix round 4, item 6: one mutant per new density / placement / axis guard.
+    ("I6D-quota-ignored", R, "        if (placed >= quota) break;\n", "", ("fix4", ["ITEM6-density-monotone"])),
+    ("I6D-largest-first-off", R, "const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = candidates.slice();", ("fix4", ["ITEM6-density-monotone"])),
+    ("I6D-setting-unbounded", V, "density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)),", "density: Number(s.comparison.labelDensity.value),", ("fix4", ["ITEM6-density-setting"])),
+    ("I6D-line-avoid-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => b.t < 0 });", ("fix4", ["ITEM6-glyph"])),
+    ("I6D-gap-placer-off", R, "font, bold: true, numeric: true,\n        placer, bounds: [chartLeft, chartRight],", "font, bold: true, numeric: true,\n        bounds: [chartLeft, chartRight],", ("fix4", ["ITEM6-glyph"])),
+    # Retired as equivalent before commit (fix round 4): labelQuota's own density > 0 and <= 100 guards repeated the
+    # visual's clamp (I6D-setting-unbounded kills that clamp) and were removed; so was a "below the plot" guard
+    # that could not fire (a below spot always ends above the period labels the placer already holds).
+    ("I6D-top-edge-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => avoid(b) });", ("fix4", ["ITEM6-glyph"])),
+    ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < 0) continue;\n", "", ("fix4", ["ITEM6-glyph"])),
+    ("I6D-first-period-off", R, "    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);\n", "", ("fix4", ["ITEM6-period"])),
+    ("I6D-gaplabel-takes-clicks", S, ".fg-value, .fg-gaplabel, .fg-last,", ".fg-value, .fg-last,", ("fix2", ["DEV-labels"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),
 ]
 
@@ -137,7 +150,8 @@ def run(cmd, cwd):
 
 
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
-           "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) "}
+           "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
+           "fix4": r"^FIX4 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -151,7 +165,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3"):
+    if kind in ("fix2", "fix3", "fix4"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 

@@ -452,6 +452,154 @@ def mut4_escape(page):
     assert r["prevented"] == [True, True, False] and r["reachedDocument"] == 1, r
 
 
+# ---------------- Item 6: Label density, placement and axis thinning ----------------
+SALES18 = [dict(category=f"P{i + 1:02d}", actual=812000 + i * 3100 + (i % 5) * 9000, forecast=805000 + i * 3000) for i in range(18)]
+DENSE48 = [dict(category=f"W{i + 1:02d}", actual=500 + (i * 37) % 97 - (i % 7) * 11, forecast=480 + (i * 13) % 41) for i in range(48)]
+SAMPLES = {"sample": ROWS, "sales18": SALES18, "dense48": DENSE48}
+# Forecast on the top tick (a dash line with no dots), Actual just below: the lines block both side spots, so
+# "above" is the first free candidate and must be refused (it would draw above the plot). With Actual on top its
+# dots blocked "above" and the guard never decided anything (a survivor found by running the mutant).
+PLATEAU = [dict(category=f"Q{i + 1}", actual=97 + i % 3, forecast=100) for i in range(8)]
+DSIZES = ((200, 150), (300, 200), (440, 300), (720, 400), (1280, 720))
+GAPLAB = ".fg-gaplabel, .fg-value"
+
+def density_labels(page):
+    return page.evaluate(f"""()=>[...document.querySelectorAll('{GAPLAB}')].map(e=>[+e.getAttribute('data-row'), e.textContent])""")
+
+
+def dens(style, size, rows, d, mode="light", page_bg="#ffffff"):
+    return cfg(style, size, rows=rows, mode=mode, page=page_bg, objects={"comparison": {"labelDensity": d}})
+
+
+@check("ITEM6-density-setting-declared-clamped-and-defaulted")
+def item6_setting(page):
+    caps = json.loads((ROOT / "capabilities.json").read_text())
+    prop = caps["objects"]["comparison"]["properties"].get("labelDensity")
+    assert prop and prop.get("type") == {"numeric": True} and prop.get("description"), prop
+    mount(page, cfg("columns"))
+    found = page.evaluate("""()=>{ const out=[]; const seen=new Set();
+      const walk=v=>{ if(!v||typeof v!=='object'||seen.has(v))return; seen.add(v);
+        if(v.displayName&&v.control&&v.control.properties&&v.control.properties.descriptor&&v.control.properties.descriptor.propertyName==='labelDensity')out.push({name:v.displayName,desc:v.description,value:v.control.properties.value});
+        Object.values(v).forEach(walk); };
+      walk(TBH.instances.host.visual.getFormattingModel()); return out; }""")
+    assert found and found[0]["name"] == "Label density" and "0 (none) to 100" in (found[0]["desc"] or "") and found[0]["value"] == 50, found
+    bad = []
+    for style, size, rows in (("columns", (720, 400), SALES18), ("lines", (1280, 720), SALES18)):
+        def count(d):
+            mount(page, dens(style, size, rows, d))
+            return len(density_labels(page))
+        mount(page, cfg(style, size, rows=rows))
+        default = len(density_labels(page))
+        want = {-5: count(0), 250: count(100), "abc": default, None: default, 42.6: count(43)}
+        for raw, expect in want.items():
+            got = count(raw)
+            if got != expect:
+                bad.append((style, raw, got, expect))
+        if count(50) != default:
+            bad.append((style, "default is not 50", default, count(50)))
+    assert not bad, bad
+
+
+@check("ITEM6-density-monotone-zero-none-largest-first")
+def item6_monotone(page):
+    bad, report = [], {}
+    for style in ("lines", "columns"):
+        for name, rows in SAMPLES.items():
+            gaps = {i: r["actual"] - r["forecast"] for i, r in enumerate(rows)}
+            for size in DSIZES:
+                sets = {}
+                for d in range(0, 101, 10):
+                    mount(page, dens(style, size, rows, d))
+                    sets[d] = [i for i, _ in density_labels(page)]
+                full = sorted(sets[100], key=lambda i: (-abs(gaps[i]), -i))
+                if sets[0]:
+                    bad.append((style, name, size, "density 0 drew", sets[0]))
+                for d in range(10, 101, 10):
+                    if len(sets[d]) < len(sets[d - 10]):
+                        bad.append((style, name, size, "fewer at", d, len(sets[d]), len(sets[d - 10])))
+                    if sorted(sets[d], key=lambda i: (-abs(gaps[i]), -i)) != full[:len(sets[d])]:
+                        bad.append((style, name, size, "not the largest gaps first at", d, sets[d][:8], full[:8]))
+                report[(style, name, size)] = (len(sets[0]), len(sets[50]), len(sets[100]), len(rows))
+    for k, v in report.items():
+        print(f"    ITEM6 counts {k[0]:7s} {k[1]:8s} {k[2][0]}x{k[2][1]}: density 0/50/100 -> {v[0]}/{v[1]}/{v[2]} of {v[3]}")
+    assert not bad, bad[:6]
+
+
+GLYPHS = r"""() => {
+  const out = {overlap: [], hit: [], half: [], texts: 0};
+  for (const svg of document.querySelectorAll('.forecast-gap svg')) {
+    const W = svg.width.baseVal.value, H = svg.height.baseVal.value;
+    if (!W || !H) continue;
+    const els = [...svg.querySelectorAll('text')].filter(t => t.textContent && getComputedStyle(t).display !== 'none');
+    const glyphs = els.map(t => { const g = []; for (let k = 0; k < t.getNumberOfChars(); k++) { if (!t.textContent[k].trim()) continue; const e = t.getExtentOfChar(k); g.push([e.x, e.y, e.x + e.width, e.y + e.height]); } return g; });
+    out.texts += els.length;
+    const tag = t => (t.getAttribute('class') || 'text') + ':' + t.textContent;
+    // glyphs of two different text elements never touch or overlap
+    for (let a = 0; a < els.length; a++) for (let b = a + 1; b < els.length; b++) {
+      if (els[a].closest('svg') !== els[b].closest('svg')) continue;
+      const ta = els[a].getCTM(), tb = els[b].getCTM();
+      const ga = glyphs[a].map(r => [r[0] + ta.e, r[1] + ta.f, r[2] + ta.e, r[3] + ta.f]), gb = glyphs[b].map(r => [r[0] + tb.e, r[1] + tb.f, r[2] + tb.e, r[3] + tb.f]);
+      if (ga.some(p => gb.some(q => Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 0 && Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 0))) out.overlap.push([tag(els[a]), tag(els[b])]);
+    }
+    // half-drawn: every glyph inside its svg
+    els.forEach((t, k) => { const m = t.getCTM(); if (glyphs[k].some(r => r[0] + m.e < -.5 || r[2] + m.e > W + .5 || r[1] + m.f < -.5 || r[3] + m.f > H + .5)) out.half.push(tag(t)); });
+    // data labels (gap, value, last) never touch a line, connector, marker or bar
+    const segs = [], dots = [], rects = [];
+    for (const path of svg.querySelectorAll('.fg-actual-line, .fg-forecast-line')) {
+      const pts = [...path.getAttribute('d').matchAll(/([ML])([-\d.e]+),([-\d.e]+)/g)];
+      for (let k = 1; k < pts.length; k++) if (pts[k][1] === 'L') segs.push([+pts[k-1][2], +pts[k-1][3], +pts[k][2], +pts[k][3]]);
+    }
+    for (const l of svg.querySelectorAll('line.fg-gap-tick')) segs.push(['x1','y1','x2','y2'].map(a => +l.getAttribute(a)));
+    for (const c of svg.querySelectorAll('circle')) dots.push([+c.getAttribute('cx'), +c.getAttribute('cy'), +c.getAttribute('r')]);
+    for (const r of svg.querySelectorAll('rect.fg-bar')) { const x = +r.getAttribute('x'), y = +r.getAttribute('y'); rects.push([x, y, x + +r.getAttribute('width'), y + +r.getAttribute('height')]); }
+    const segHit = (s, r) => { let t0 = 0, t1 = 1; const dx = s[2]-s[0], dy = s[3]-s[1];
+      for (const [p, q] of [[-dx, s[0]-r[0]], [dx, r[2]-s[0]], [-dy, s[1]-r[1]], [dy, r[3]-s[1]]]) { if (p === 0) { if (q < 0) return false; continue; } const v = q / p; if (p < 0) { if (v > t1) return false; if (v > t0) t0 = v; } else { if (v < t0) return false; if (v < t1) t1 = v; } } return t0 <= t1; };
+    els.forEach((t, k) => {
+      if (!/fg-gaplabel|fg-value|fg-last/.test(t.getAttribute('class') || '')) return;
+      for (const r of glyphs[k]) {
+        if (segs.some(s => segHit(s, r)) || dots.some(([cx, cy, rr]) => cx + rr > r[0] && cx - rr < r[2] && cy + rr > r[1] && cy - rr < r[3]) ||
+            rects.some(b => Math.min(b[2], r[2]) - Math.max(b[0], r[0]) > 0 && Math.min(b[3], r[3]) - Math.max(b[1], r[1]) > 0)) { out.hit.push(tag(t)); break; }
+      }
+    });
+  }
+  return out;
+}"""
+
+
+@check("ITEM6-glyph-no-overlap-every-size")
+def item6_glyphs(page):
+    bad, n, texts_seen = [], 0, 0
+    for style in STYLES:
+        for name, rows in {**SAMPLES, "plateau": PLATEAU}.items():
+            for size in DSIZES:
+                for d in (0, 50, 100):
+                    for mode, page_bg in (("light", "#ffffff"), ("dark", "#15151e")):
+                        if style == "rows" and d != 50:
+                            continue
+                        mount(page, dens(style, size, rows, d, mode, page_bg))
+                        r = page.evaluate(GLYPHS)
+                        n += 1
+                        texts_seen += r["texts"]
+                        for kind in ("overlap", "hit", "half"):
+                            if r[kind]:
+                                bad.append((style, name, size, d, mode, kind, r[kind][:3]))
+    print(f"    ITEM6 glyph check: {n} renders, {texts_seen} text elements, {len(bad)} failing")
+    assert not bad, bad[:6]
+
+
+@check("ITEM6-period-axis-keeps-first-and-last")
+def item6_ends(page):
+    bad = []
+    for style in ("lines", "columns"):
+        for name, rows in SAMPLES.items():
+            for size in ((720, 400), (1280, 720)):
+                mount(page, dens(style, size, rows, 50))
+                shown = texts(page, ".fg-period")
+                if not shown or shown[0] != rows[0]["category"] or shown[-1] != rows[-1]["category"]:
+                    bad.append((style, name, size, shown[:2], shown[-2:]))
+    assert not bad, bad
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]

@@ -53,7 +53,7 @@
     svg { display: block; overflow: hidden; }
     // Numeric labels drawn over marks are never click targets: a click on one reaches the mark beneath.
     // (Text that may be ellipsised keeps pointer events so its full-text title still shows on hover.)
-    .fg-value, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }
+    .fg-value, .fg-gaplabel, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }
     [role="button"] { cursor: pointer; outline: none; }
     [role="button"]:focus-visible .fg-hit { stroke: var(--fg-ink); stroke-width: 2px; stroke-opacity: 1; }
 }
