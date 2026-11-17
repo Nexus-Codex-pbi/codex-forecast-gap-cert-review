@@ -188,6 +188,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         label(svg, p.text("forecast"), chartLeft + 2, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, placer }) ||
             label(svg, p.text("forecast"), chartRight - 2, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, anchor: "end", placer });
     }
+    // Item 6 (fix round 3): a value with no drawn neighbour (a single period, or one between blanks) has no
+    // line segment, so Lines gives it a point mark: a Forecast ring, an Actual dot (the Actual dot otherwise
+    // only shows while points are sparse).
+    const isolated = (i: number, key: "actual" | "forecast") => rows[i][key] !== null && (i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null);
     const last = rows[n - 1];
     let lastLabel: [string, number, number] | null = null;
     if (!columns && last && last.actual !== null) {
@@ -205,7 +209,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                     if (a !== null && b !== null) segs.push([x(i - 1), y(a), x(i), y(b)]);
                 }
             }
-            rows.forEach((r, i) => { if (r.actual !== null && (showDots || i === n - 1)) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]); });
+            rows.forEach((r, i) => {
+                if (r.actual !== null && (showDots || i === n - 1 || isolated(i, "actual"))) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]);
+                if (r.forecast !== null && isolated(i, "forecast")) dots.push([x(i), y(r.forecast), 4]);
+            });
             const pad = 1.5;
             const avoid = (b: Box) => {
                 const q = { l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad };
@@ -275,7 +282,8 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             if (valueFits) label(svg, axis.gap(r.gap), x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2,
                 { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
         }
-        if (!columns && r.actual !== null && n <= (chartRight - chartLeft) / 3) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
+        if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
+        if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
         // Item 4 (fix round 3): the highlighted last Actual dot lives inside its own row's bound group, so a
         // click, hover or context menu on it carries that row's identity. The last group is painted last.
         if (lastLabel && i === n - 1) node(group, "circle", { cx: lastLabel[1], cy: lastLabel[2], r: 4, fill: lastLabel[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });

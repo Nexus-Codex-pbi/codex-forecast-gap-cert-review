@@ -113,6 +113,9 @@ MUTANTS = [
     ("I5-scaled-percent-overflows", F, "percent ? percentExponent(n, 1) :", "percent ? uminus(Math.abs(v).toExponential(1)) :", ("unit3", ["U5"])),
     ("I5-single-percent-overflows", F, "if (!Number.isFinite(v) || Math.abs(v) >= 1e15) return `${n < 0 ? \"-\" : \"\"}${percentExponent(n, Math.max(1, d))}%`;", "", ("unit3", ["U5"])),
     ("I5-scaled-percent-overflows-browser", F, "percent ? percentExponent(n, 1) :", "percent ? uminus(Math.abs(v).toExponential(1)) :", ("fix3", ["ITEM5"])),
+    # Item 6: an isolated Forecast value has a point mark in Lines.
+    ("I6-forecast-ring-gone", R, 'if (!columns && r.forecast !== null && isolated(i, "forecast"))', "if (false)", ("fix3", ["ITEM6"])),
+    ("I6-isolated-means-first-only", R, '(i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null)', "n === 1", ("fix3", ["ITEM6"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),
