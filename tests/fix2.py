@@ -114,7 +114,9 @@ def item2(page):
     print(f"    ITEM2 {n} cases, label shown in {shown}, struck {len(bad)}")
     assert not bad, f"{len(bad)} of {n} struck: {bad[:4]}"
     # The value stays reachable when the label is dropped: the last mark's aria-label carries it.
-    mount(page, cfg("lines", (200, 150), rows=dated(SALES), **DATE_OPTS))
+    # Fix round 4: thousands separators come from the measure's format (Learn: only a comma between digit
+    # placeholders groups), so this fixture states a grouped format; the host default "0" prints 864700.
+    mount(page, cfg("lines", (200, 150), rows=dated(SALES), formats={"actual": "#,0", "forecast": "#,0"}, **DATE_OPTS))
     aria = page.evaluate("[...document.querySelectorAll('[role=button]')].at(-1).getAttribute('aria-label')")
     assert "864,700" in aria, aria
 

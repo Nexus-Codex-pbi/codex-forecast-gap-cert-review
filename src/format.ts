@@ -1,7 +1,6 @@
 // Number, percent and date formatting for one render. Every Intl formatter is built once per
 // distinct option set and reused for all rows (fix round 1, F10): Number.toLocaleString builds a
 // fresh formatter on each call, which cost several hundred milliseconds at 1,000 rows.
-import { fractionDigitsFor, numericSections } from "./shared/numberFormat";
 
 export type NumberFn = (n: number) => string;
 
@@ -39,6 +38,21 @@ export class Formatters {
         if (!format) { format = new Intl.NumberFormat("en-US", { maximumFractionDigits: d, useGrouping: false }); this.rounding.set(d, format); }
         return Number(format.format(Math.abs(x))) === 0;
     }
+    /** Fix round 4: fixed-point digits with zero padding (minimumIntegerDigits), cached like nf. */
+    public fixed(minInt: number, min: number, max: number, grouping: boolean, locale = this.locale): Intl.NumberFormat {
+        const key = `fixed|${minInt}|${min}|${max}|${grouping}|${locale}`;
+        let format = this.cache.get(key);
+        if (!format) {
+            format = new Intl.NumberFormat(locale, { minimumIntegerDigits: Math.max(1, Math.min(21, minInt)), minimumFractionDigits: min,
+                maximumFractionDigits: Math.max(min, max), useGrouping: grouping });
+            this.cache.set(key, format);
+        }
+        return format;
+    }
+    /** The locale's decimal separator. */
+    public get decimal(): string {
+        return this.fixed(1, 1, 1, false).formatToParts(1.5).find(p => p.type === "decimal")?.value ?? ".";
+    }
     public df(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
         const key = JSON.stringify(options);
         let format = this.dates.get(key);
@@ -47,69 +61,213 @@ export class Formatters {
     }
 }
 
-const CURRENCY = /^([^#0]*)([#0][,#0]*(?:\.[0#]+)?)/;
-function currencySymbol(format: string): string {
-    const m = format.match(CURRENCY);
-    return m && m[1] && /[$£€¥]/.test(m[1]) ? m[1].trim() : "";
+// ---- custom numeric format strings (fix round 4, item 1) ----
+// A token-aware reading of the .NET-style custom format a Power BI measure carries
+// (https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-custom-format-strings): quoted and
+// backslash-escaped text is literal and never scales; `%` multiplies by 100 and `‰` by 1,000 only when
+// unquoted; a comma between digit placeholders groups, commas straight after the last integer placeholder
+// divide by 1,000 each; `[$€-407]` prints its symbol; up to three sections (positive; negative; zero), a
+// negative or zero section printing its own text with no minus sign. A form this reader does not support
+// (conditions such as `[>100]`, fractions `?/?`, text `@`, literals inside the fraction) falls back to the
+// general number form `#,0.###`: never a wrong magnitude.
+interface ExpSpec { plus: boolean; zeros: number; ch: string }
+interface Tok { k: "0" | "#" | "." | "," | ";" | "lit" | "exp"; v: string; shift?: number; exp?: ExpSpec }
+interface Slot { d?: "0" | "#"; lit?: string }
+export interface Section {
+    pre: string; post: string; digits: boolean; empty: boolean;
+    intZeros: number; group: boolean; shift: number;
+    fracMin: number; fracMax: number; exp: ExpSpec | null; mask: Slot[] | null;
+}
+export interface TextOptions {
+    /** Fraction digits [min, max] instead of the section's own. */
+    digits?: [number, number];
+    divisor?: number; unit?: string; signed?: boolean;
+    /** plain: a nonzero value that rounds to zero prints the zero form. exact: more precision instead (tooltips,
+     *  accessible names). less: a "<" form at the format's precision (labels). tick: exponent instead. */
+    mode?: "plain" | "exact" | "less" | "tick";
+    expDigits?: number; forceExp?: boolean;
+}
+const GENERAL = "#,0.###";
+const NAMED: Record<string, string> = { "general": GENERAL, "general number": GENERAL, "standard": "#,0.00", "fixed": "0.00",
+    "percent": "0.00%", "scientific": "0.00E+00", "currency": GENERAL };
+const COLOUR_TAG = /^(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$/i;
+class Unsupported extends Error {}
+
+function tokenize(format: string): Tok[] {
+    const out: Tok[] = [];
+    for (let i = 0; i < format.length; i++) {
+        const c = format[i];
+        if (c === '"' || c === "'") {
+            const end = format.indexOf(c, i + 1), stop = end < 0 ? format.length : end;
+            out.push({ k: "lit", v: format.slice(i + 1, stop) }); i = stop;
+        } else if (c === "\\") {
+            if (i + 1 < format.length) out.push({ k: "lit", v: format[++i] });
+        } else if (c === "[") {
+            const end = format.indexOf("]", i + 1);
+            if (end < 0) throw new Unsupported("unclosed [");
+            const tag = format.slice(i + 1, end); i = end;
+            if (tag.startsWith("$")) { const symbol = tag.slice(1).split("-")[0]; if (symbol) out.push({ k: "lit", v: symbol }); }
+            else if (!COLOUR_TAG.test(tag.trim())) throw new Unsupported(`[${tag}]`);
+        } else if (c === "0" || c === "#" || c === "." || c === "," || c === ";") out.push({ k: c, v: c });
+        else if (c === "%") out.push({ k: "lit", v: c, shift: 2 });
+        else if (c === "‰") out.push({ k: "lit", v: c, shift: 3 });
+        else if ((c === "E" || c === "e") && (format[i + 1] === "+" || format[i + 1] === "-") && format[i + 2] === "0") {
+            let j = i + 2;
+            while (format[j] === "0") j++;
+            out.push({ k: "exp", v: format.slice(i, j), exp: { plus: format[i + 1] === "+", zeros: j - i - 2, ch: c } }); i = j - 1;
+        } else if (c === "_") { i++; out.push({ k: "lit", v: " " }); }
+        else if (c === "*") i++;
+        else if (c === "?" || c === "/" || c === "@") throw new Unsupported(c);
+        else out.push({ k: "lit", v: c });
+    }
+    return out;
 }
 
-/** formatModelNumber (shared/numberFormat.ts) with its formatters built once. Same branches:
- *  sections, accounting negatives, backslash literals, percent, currency, decimal. */
-export function modelNumber(format: string | null | undefined, F: Formatters): NumberFn {
-    if (!format) { const nf = F.nf(0, 3); return n => nf.format(n); }
-    const sections = numericSections(format);
-    if (sections.length > 1) {
-        const negative = sections[1]?.trim();
-        const paren = negative?.startsWith("(") && negative.endsWith(")") ? modelNumber(negative.slice(1, -1), F) : null;
-        const zero = sections.length >= 3 && sections[2].trim() ? modelNumber(sections[2], F) : null;
-        const positive = modelNumber(sections[0], F);
-        const whole = single(format, F);
-        return n => {
-            if (n < 0) {
-                if (paren) return zeroAt(negative.slice(1, -1), F, n) ? positive(0) : `(${paren(Math.abs(n))})`;
-                return whole(n);
+function section(toks: Tok[]): Section {
+    const isDigit = (t: Tok) => t.k === "0" || t.k === "#";
+    const all = toks.map((_, i) => i);
+    const dot = toks.findIndex(t => t.k === "."), expI = toks.findIndex(t => t.k === "exp");
+    const intEnd = dot >= 0 ? dot : expI >= 0 ? expI : toks.length, fracEnd = expI >= 0 ? expI : toks.length;
+    const ints = all.filter(i => i < intEnd && isDigit(toks[i]));
+    const fracs = dot >= 0 ? all.filter(i => i > dot && i < fracEnd && isDigit(toks[i])) : [];
+    const base = { empty: toks.length === 0, intZeros: 0, group: false, shift: 0, fracMin: 0, fracMax: 0, exp: null, mask: null };
+    if (!ints.length && !fracs.length) return { ...base, pre: toks.map(t => t.v).join(""), post: "", digits: false };
+    const start = Math.min(ints.length ? ints[0] : Infinity, dot >= 0 ? dot : Infinity);
+    const end = Math.max(ints.length ? ints[ints.length - 1] : -1, dot, fracs.length ? fracs[fracs.length - 1] : -1, expI);
+    const lastInt = ints.length ? ints[ints.length - 1] : -1;
+    let scaling = 0;
+    for (let i = lastInt + 1; lastInt >= 0 && toks[i]?.k === ","; i++) scaling++;
+    const lits = (from: number, to: number) => toks.slice(from, to).filter(t => t.k === "lit").map(t => t.v).join("");
+    let mask: Slot[] | null = null;
+    for (let i = start + 1; i < end; i++) {
+        if (toks[i].k !== "lit") continue;
+        if (ints.length && i > ints[0] && i < lastInt) {
+            mask = toks.slice(ints[0], lastInt + 1).filter(t => t.k !== ",").map(t => isDigit(t) ? { d: t.k as "0" | "#" } : { lit: t.v });
+        } else throw new Unsupported("literal inside the number");
+    }
+    const firstZero = ints.findIndex(i => toks[i].k === "0");
+    let fracMin = 0;
+    fracs.forEach((i, k) => { if (toks[i].k === "0") fracMin = k + 1; });
+    return {
+        ...base, pre: lits(0, start), post: lits(end + 1, toks.length), digits: true,
+        intZeros: firstZero < 0 ? 0 : ints.length - firstZero,
+        group: toks.some((t, i) => t.k === "," && ints.length > 1 && i > ints[0] && i < lastInt),
+        shift: toks.reduce((s, t) => s + (t.shift || 0), 0) - 3 * scaling,
+        fracMin, fracMax: fracs.length, exp: expI >= 0 ? toks[expI].exp || null : null, mask
+    };
+}
+
+function parse(format: string): Section[] | null {
+    try {
+        const toks = tokenize(format), sections: Tok[][] = [[]];
+        for (const t of toks) { if (t.k === ";") sections.push([]); else sections[sections.length - 1].push(t); }
+        return sections.slice(0, 3).map(section);
+    } catch (e) {
+        if (e instanceof Unsupported) return null;
+        throw e;
+    }
+}
+
+/** One measure's format string, parsed once per render. */
+export class NumberFormat {
+    public readonly sections: Section[];
+    /** False when the string uses a form this reader does not support; the general form is used instead. */
+    public readonly supported: boolean;
+    constructor(format: string | null | undefined, private F: Formatters) {
+        const named = NAMED[(format || "").trim().toLowerCase()];
+        const parsed = parse(named ?? (format || GENERAL));
+        this.supported = !!parsed;
+        this.sections = parsed || (parse(GENERAL) as Section[]);
+    }
+    public get positive(): Section { return this.sections[0]; }
+    /** Display units apply only to a plain number: no percent, per-mille, scaling commas, exponent or text-only section. */
+    public get unitsAllowed(): boolean { const s = this.positive; return s.digits && s.shift === 0 && !s.exp; }
+    /** The power of ten the positive section multiplies by (2 for %, 3 for ‰, -3 per scaling comma). */
+    public get shift(): number { return this.positive.shift; }
+
+    public text(n: number, o: TextOptions = {}): string {
+        const mode = o.mode ?? "plain";
+        const [pos, negative, zeroSection] = this.sections;
+        const useNeg = n < 0 && !!negative && !negative.empty;
+        const s = useNeg ? negative : pos;
+        const zero = zeroSection && !zeroSection.empty ? zeroSection : null;
+        if (n === 0 || Number.isNaN(n)) return this.zeroText(zero || pos, o);
+        const lead = n < 0 && !useNeg ? MINUS : o.signed && n > 0 ? "+" : "";
+        if (!s.digits) return lead + s.pre;
+        const a = Math.abs(n);
+        const shift = s.shift - Math.round(Math.log10(o.divisor || 1));
+        const [min, max] = this.range(s, o);
+        const lg = Math.log10(a) + shift;
+        if (s.exp || o.forceExp || !(lg < 15)) return lead + this.wrap(s, this.expBody(s, a, shift, min, max, o), o);
+        const v = a * Math.pow(10, shift);
+        if (this.F.roundsToZero(v, max)) {
+            if (mode === "tick") return lead + this.wrap(s, this.expBody(s, a, shift, min, max, { ...o, expDigits: o.expDigits ?? 1 }), o);
+            if (mode === "exact") {
+                const need = Math.ceil(-lg) + 2;
+                return lead + this.wrap(s, need <= 20 ? this.fixed(s, v, min, need) : this.expBody(s, a, shift, min, max, o), o);
             }
-            if (n === 0 && zero) return zero(0);
-            return positive(n);
-        };
+            return this.zeroText(zero || pos, o);
+        }
+        return lead + this.wrap(s, this.fixed(s, v, min, max), o);
     }
-    return single(format, F);
-}
-/** Item 5 (fix round 3): |n| x 100 in exponent form, built from n's own decimal exponent (+2), so a finite
- *  value near Number.MAX_VALUE never overflows to "Infinity%". */
-function percentExponent(n: number, digits: number): string {
-    const [mantissa, e] = Math.abs(n).toExponential(Math.max(0, Math.min(20, digits))).split("e");
-    const exponent = Number(e) + 2;
-    return uminus(`${mantissa}e${exponent >= 0 ? "+" : ""}${exponent}`);
-}
-/** True when `n` prints as zero under `format`'s fraction digits (percent scaled by 100 first). */
-function zeroAt(format: string, F: Formatters, n: number): boolean {
-    const f = format.replace(/\\(.)/g, "$1"), { min, max } = fractionDigitsFor(f);
-    return F.roundsToZero(f.indexOf("%") >= 0 ? n * 100 : n, Math.max(min, max));
-}
-function single(format: string, F: Formatters): NumberFn {
-    if (format.indexOf("\\") >= 0) format = format.replace(/\\(.)/g, "$1");
-    const { min, max } = fractionDigitsFor(format);
-    if (format.indexOf("%") >= 0) {
-        const nf = F.nf(min, max, false), d = Math.max(min, max);
-        return n => {
-            const v = n * 100;
-            if (!Number.isFinite(v) || Math.abs(v) >= 1e15) return `${n < 0 ? "-" : ""}${percentExponent(n, Math.max(1, d))}%`;
-            return `${nf.format(F.roundsToZero(v, d) ? 0 : v)}%`;
-        };
+    private range(s: Section, o: TextOptions): [number, number] {
+        const [min, max] = o.digits ?? [s.fracMin, s.fracMax];
+        const lo = Math.max(0, Math.min(20, Math.floor(min)));
+        return [lo, Math.max(lo, Math.min(20, Math.floor(max)))];
     }
-    const symbol = currencySymbol(format);
-    const nf = F.nf(min, max), digits = Math.max(min, max);
-    if (symbol) return n => `${n < 0 && !F.roundsToZero(n, digits) ? "-" : ""}${symbol}${nf.format(Math.abs(n))}`;
-    // A negative that rounds to zero prints as zero, never "-0.0".
-    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);
+    private zeroText(s: Section, o: TextOptions): string {
+        if (!s.digits) return s.pre;
+        const [min, max] = this.range(s, o);
+        return this.wrap(s, s.exp ? this.expBody(s, 0, 0, min, max, o) : this.fixed(s, 0, min, max), o);
+    }
+    private wrap(s: Section, body: string, o: TextOptions): string { return `${s.pre}${body}${o.unit || ""}${s.post}`; }
+    /** Fixed-point digits (v >= 0, already scaled), honouring zero padding, grouping and an integer mask. */
+    private fixed(s: Section, v: number, min: number, max: number): string {
+        if (!s.mask) return this.F.fixed(Math.max(1, s.intZeros), min, max, s.group).format(v);
+        const [int, frac = ""] = this.F.fixed(1, min, max, false, "en-US").format(v).split(".");
+        const digits = int === "0" ? [] : Array.from(int);
+        let out = "";
+        for (let i = s.mask.length - 1; i >= 0; i--) {
+            const slot = s.mask[i];
+            if (slot.lit !== undefined) { out = slot.lit + out; continue; }
+            const next = digits.pop();
+            out = (next ?? (slot.d === "0" ? "0" : "")) + out;
+            if (i === s.mask.findIndex(m => m.d) && digits.length) out = digits.splice(0).join("") + out;
+        }
+        return frac ? `${out}${this.F.decimal}${frac}` : out;
+    }
+    /** Mantissa and exponent from a's own decimal exponent plus `shift`, so a finite value never overflows. */
+    private expBody(s: Section, a: number, shift: number, min: number, max: number, o: TextOptions): string {
+        const spec = s.exp;
+        const p = spec ? max : Math.max(0, Math.min(20, o.expDigits ?? 3));
+        const [m, e] = a === 0 ? ["0", "0"] : a.toExponential(p).split("e");
+        const exponent = Number(e) + (a === 0 ? 0 : shift);
+        const mantissa = this.F.fixed(1, spec ? min : p, p, false).format(Number(m));
+        if (!spec) return `${mantissa}e${exponent < 0 ? MINUS : "+"}${Math.abs(exponent)}`;
+        return `${mantissa}${spec.ch}${exponent < 0 ? MINUS : spec.plus ? "+" : ""}${String(Math.abs(exponent)).padStart(spec.zeros, "0")}`;
+    }
 }
 
-/** Decimal places needed to print a tick step exactly (0..6). */
+/** Item 2 (fix round 4): labels for a whole tick set. Fixed point at the step's own decimals (never fewer than the
+ *  format's), so every label states its tick exactly; when that needs more than 20 decimals, or a tick is too large
+ *  for fixed point, an exponent with the fewest mantissa digits that still states every tick exactly. Distinct
+ *  ticks never share a label: any label still shared (a text-only format) is dropped. */
+export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Units, minDigits: number): string[] {
+    const d = Math.max(Math.min(6, decimalsFor(step * Math.pow(10, nf.shift) / u.divisor)), minDigits);
+    return ticks.map(t => nf.text(t, { digits: [d, d], divisor: u.divisor, unit: u.suffix, mode: "tick", expDigits: 1 }));
+}
+
+/** formatModelNumber's role, through the token-aware reader above. */
+export function modelNumber(format: string | null | undefined, F: Formatters): NumberFn {
+    const nf = new NumberFormat(format, F);
+    return n => nf.text(n);
+}
+
+/** Decimal places needed to print a tick step exactly (0..20; 21 = more than 20). */
 export function decimalsFor(step: number): number {
     if (!(step > 0) || !Number.isFinite(step)) return 0;
-    for (let d = 0; d <= 6; d++) if (Math.abs(step * Math.pow(10, d) - Math.round(step * Math.pow(10, d))) < 1e-9 * Math.max(1, step * Math.pow(10, d))) return d;
-    return 6;
+    for (let d = 0; d <= 20; d++) if (Math.abs(step * Math.pow(10, d) - Math.round(step * Math.pow(10, d))) < 1e-9 * Math.max(1, step * Math.pow(10, d))) return d;
+    return 21;
 }
 
 export interface Units { divisor: number; suffix: string }
@@ -121,23 +279,12 @@ export function chooseUnits(setting: string, maxAbs: number, percent: boolean, t
     return { divisor: pick, suffix: pick === 1e3 ? text("unitK") : pick === 1e6 ? text("unitM") : pick === 1e9 ? text("unitBn") : "" };
 }
 
-/** A number in display units with a fixed digit range, keeping the source format's currency symbol
- *  and percent scaling. Never truncated: callers drop a label that does not fit. */
+/** A number in display units with a fixed digit range, in the measure's own format (sections, literals, scaling).
+ *  Never truncated: callers drop a label that does not fit. `tiny` (axis ticks): a nonzero value that would print
+ *  as zero uses an exponent instead. */
 export function scaledNumber(format: string | null | undefined, F: Formatters, units: Units, min: number, max: number, signed = false, tiny = false): NumberFn {
-    const fmt = (format || "").replace(/\\(.)/g, "$1");
-    const percent = fmt.indexOf("%") >= 0;
-    const symbol = currencySymbol(numericSections(fmt || "0")[0] || "");
-    const nf = F.nf(min, max), digits = Math.max(min, max);
-    return n => {
-        const v = percent ? n * 100 : n / units.divisor;
-        const zero = F.roundsToZero(v, digits);
-        // Item 2: with `tiny` (axis ticks), a nonzero tick that would print as zero uses an exponent instead.
-        const exp = !Number.isFinite(v) || Math.abs(v) >= 1e15 || (tiny && v !== 0 && zero);
-        const sign = v === 0 || (zero && !exp) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
-        // Item 5: a percent exponent is derived from n itself; n * 100 can overflow for finite n.
-        const body = !exp ? nf.format(Math.abs(v)) : percent ? percentExponent(n, 1) : uminus(Math.abs(v).toExponential(1));
-        return `${sign}${symbol}${body}${percent ? "%" : units.suffix}`;
-    };
+    const nf = new NumberFormat(format, F);
+    return n => nf.text(n, { digits: [min, max], divisor: units.divisor, unit: units.suffix, signed, mode: tiny ? "tick" : "plain", expDigits: 1 });
 }
 
 /** Percent of a ratio already in percent units (MAPE, bias, APE). Never "-0%"; tiny non-zero values

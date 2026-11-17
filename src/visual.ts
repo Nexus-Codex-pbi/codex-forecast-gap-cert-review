@@ -4,7 +4,7 @@ import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
 import { paint, PaintedRow } from "./renderers";
-import { Formatters, modelNumber, scaledNumber, chooseUnits, decimalsFor, percentFn, dateFn, uminus } from "./format";
+import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter } from "./shared/codexThemeSettings";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
@@ -249,25 +249,23 @@ export class Visual implements IVisual {
             // ---- formatting: one set of formatters per render (F10) ----
             const unavailable = this.t("unavailable");
             const pct1 = percentFn(F, 1, unavailable), pct2 = percentFn(F, 2, unavailable), biasPct = percentFn(F, 1, unavailable, true);
-            const exact = (fmt: string | undefined) => {
-                const base = modelNumber(fmt, F);
-                return (n: number | null) => n === null ? unavailable :
-                    uminus(Math.abs(n) >= 1e12 || (n !== 0 && Math.abs(n) < 1e-4) ? n.toExponential(3) + (fmt?.includes("%") ? ` ${this.t("fractionUnit")}` : "") : base(n));
-            };
-            const actualText = exact(actual.source.format), forecastText = exact(forecast.source.format);
+            // Fix round 4, item 1: one token-aware reading of each measure's format serves every surface (axis, gap
+            // labels, tooltips, accessible names); "exact" raises precision rather than printing a nonzero value as zero.
+            const actualFormat = new NumberFormat(actual.source.format, F), forecastFormat = new NumberFormat(forecast.source.format, F);
+            const exact = (nf: NumberFormat) => (n: number | null) => n === null ? unavailable : nf.text(n, { mode: "exact" });
+            const actualText = exact(actualFormat), forecastText = exact(forecastFormat);
             const units = String(s.comparison.displayUnits.value?.value ?? "auto");
-            const fmt = actual.source.format;
-            const percentMeasure = !!fmt && fmt.replace(/\\./g, "").includes("%");
-            const fmtDigits = (() => { const m = (fmt || "").match(/\.([0#]+)/); return m ? (m[1].match(/0/g) || []).length : 0; })();
+            const fmtDigits = actualFormat.positive.fracMin;
             const axis = (maxAbs: number, step: number) => {
-                const u = chooseUnits(units, maxAbs, percentMeasure, k => this.t(k));
-                const stepDigits = decimalsFor((percentMeasure ? step * 100 : step) / u.divisor);
-                const digits = Math.max(stepDigits, u.divisor === 1 ? fmtDigits : 0);
-                const tick = scaledNumber(fmt, F, u, digits, digits, false, true);
-                const value = u.divisor === 1 ? (n: number) => actualText(n) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1));
-                // Item 9: gap labels share the ticks' convention (U+2212, display units) and always carry a sign.
-                const gap = u.divisor === 1 ? scaledNumber(fmt, F, u, fmtDigits, fmtDigits, true) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1), true);
-                return { tick, value, gap };
+                const u = chooseUnits(units, maxAbs, !actualFormat.unitsAllowed, k => this.t(k));
+                const stepDigits = decimalsFor(step * Math.pow(10, actualFormat.shift) / u.divisor);
+                const ticks = (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0);
+                const short: [number, number] = [0, Math.min(3, stepDigits + 1)];
+                const value = u.divisor === 1 ? (n: number) => actualText(n) : (n: number) => actualFormat.text(n, { digits: short, divisor: u.divisor, unit: u.suffix, mode: "less" });
+                // Item 9 (round 2) / item 4 (round 4): gap labels share the ticks' convention and always carry a sign; a
+                // nonzero gap that would round to zero prints a "<" form in the measure's format.
+                const gap = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less" });
+                return { ticks, value, gap };
             };
             const catFormat = category.source.format;
             const asDate = dateFn(catFormat, F), asNumber = catFormat ? modelNumber(catFormat, F) : null;

@@ -566,7 +566,8 @@ def pane(page):
     mount(page, cfg("rows", objects={"titleSettings": {"showTitle": True, "titleText": "Releases: actual vs forecast"}}))
     assert page.locator(".fg-title").inner_text() == "Releases: actual vs forecast"
     assert not page.evaluate(GLYPHS)
-    mount(page, cfg("lines", objects={"comparison": {"displayUnits": "none"}}, rows=BIG))
+    # Fix round 4: grouping follows the measure's format ("0" has none), so the fixture states "#,0".
+    mount(page, cfg("lines", objects={"comparison": {"displayUnits": "none"}}, rows=BIG, formats={"actual": "#,0", "forecast": "#,0"}))
     assert any("," in t for t in texts(page, ".fg-tick")), texts(page, ".fg-tick")
 
 

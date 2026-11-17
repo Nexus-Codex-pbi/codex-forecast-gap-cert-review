@@ -44,7 +44,6 @@
   "legendAbove": "Actual above forecast",
   "legendBelow": "Actual below forecast",
   "accessible": "Forecast versus actual by period",
-  "fractionUnit": "(fraction)",
   "unitK": "K",
   "unitM": "M",
   "unitBn": "bn",

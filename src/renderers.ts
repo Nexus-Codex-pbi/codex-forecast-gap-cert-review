@@ -1,6 +1,7 @@
 import { GapRow } from "./model";
 export interface PaintedRow extends GapRow { label: string }
-export interface AxisText { tick: (n: number) => string; value: (n: number) => string; gap: (n: number) => string }
+/** `ticks` labels a whole tick set at once (fix round 4, item 2): distinct ticks never share a label. */
+export interface AxisText { ticks: (values: number[], step: number) => string[]; value: (n: number) => string; gap: (n: number) => string }
 export interface PaintOptions {
     width: number; height: number; font: number; style: string; hc: boolean;
     ink: string; muted: string; surface: string; grid: string;
@@ -140,10 +141,11 @@ function linear(d0: number, d1: number, r0: number, r1: number): (v: number) => 
 }
 /** Axis text in the chosen units; `fits` is false when the widest tick label exceeds `room`, and the
  *  caller then drops tick labels instead of switching units (item 3). */
-function axisFor(p: PaintOptions, ticks: number[], step: number, room: number): AxisText & { fits: boolean } {
+function axisFor(p: PaintOptions, ticks: number[], step: number, room: number): AxisText & { fits: boolean; labels: string[] } {
     const maxAbs = ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0);
     const axis = p.axis(maxAbs, step);
-    return { ...axis, fits: Math.max(...ticks.map(t => measure(axis.tick(t), p.font))) <= room };
+    const labels = axis.ticks(ticks, step);
+    return { ...axis, labels, fits: Math.max(...labels.map(t => measure(t, p.font))) <= room };
 }
 
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
@@ -172,7 +174,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     if (!periodAxis) bottom = height - 4;
     const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
     const axis = axisFor(p, ticks, step, width * .4);
-    const tickText = ticks.map(t => axis.fits ? axis.tick(t) : "");
+    const tickText = ticks.map((t, i) => axis.fits ? axis.labels[i] : "");
     // Item 8: every period label is middle-anchored on its point, so the line plot is inset by half the
     // first and last labels (capped) and they need not be dropped or shifted onto a neighbour.
     const n = rows.length;
@@ -188,7 +190,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     for (const i of tickOrder) {
         const yy = y(ticks[i]);
         if (ticks[i] !== 0) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= height) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] });
+        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= height) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     const barWidth = Math.max(.5, cell * .7);
@@ -308,7 +310,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                 rx: barWidth > 6 ? 1.5 : 0, fill: hollow ? p.surface : p.color(r), "fill-opacity": p.hc || hollow ? 1 : .9,
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
             if (valueFits) label(svg, axis.gap(r.gap), x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2,
-                { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
+                { cls: "fg-value", color: p.ink, font, bold: true, anchor: "middle", numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] })?.setAttribute("data-row", String(i));
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
         if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
@@ -371,9 +373,11 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     }
     head?.setAttribute("width", String(w)); foot?.setAttribute("width", String(w));
     // Ticks across the track, thinned until their labels fit.
+    let tickLabels: string[] = [];
     for (let target = 5; target >= 1; target--) {
         ({ ticks, step } = niceTicks(lo, hi, target));
-        const widest = Math.max(...ticks.map(t => measure(axis.tick(t), font)));
+        tickLabels = axis.ticks(ticks, step);
+        const widest = Math.max(...tickLabels.map(t => measure(t, font)));
         if (ticks.length < 2 || (L.x1 - L.x0) / (ticks.length - 1) >= widest + 10) break;
     }
     const sx = linear(ticks[0], ticks[ticks.length - 1], L.x0, L.x1);
@@ -383,14 +387,14 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     const base = L.twoLine ? Math.ceil(font * .95) + 2 : rowH / 2 + font * .35;
     const trackY = L.twoLine ? Math.min(rowH - 5, base + 8) : rowH / 2;
     const band = Math.max(1, Math.min(6, rowH - trackY - .5, trackY - (base + font * .3) - .5));
-    for (const t of ticks) {
+    ticks.forEach((t, k) => {
         if (L.twoLine) {
             let d = "";
             for (let i = 0; i < n; i++) d += `M${sx(t)},${i * rowH + trackY - band}V${i * rowH + trackY + band}`;
             node(svg, "path", { d, fill: "none", stroke: p.grid, "stroke-dasharray": "2 2", class: "fg-grid" });
         } else node(svg, "line", { x1: sx(t), x2: sx(t), y1: 0, y2: n * rowH, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (foot) label(foot, axis.tick(t), sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] });
-    }
+        if (foot && tickLabels[k]) label(foot, tickLabels[k], sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] })?.setAttribute("data-v", String(t));
+    });
     const headY = headH - 5;
     if (head) {
         if (L.showGap) label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
