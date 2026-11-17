@@ -1,0 +1,7 @@
+Full catalogue at ca1e76b (python3 -B tests/mutate.py), uptime before/after:
+ 04:01:38 up 15:55,  9 users,  load average: 70.52, 53.15, 46.87
+ 04:38:09 up 16:31,  9 users,  load average: 45.75, 41.90, 43.16
+MUTATIONS 112/113 killed; survived ['ITEM4-period-axis-always']; harness errors 0 []; control passed
+EXIT 1
+{"name": "control", "gate": ["F1", "F2", "F7", "MUT-"], "status": "survived", "why": ["FIX1 12/12 checks passed; 0 harness errors"], "secs": 31, "legacy": "survived"}
+{"name": "ITEM4-period-axis-always", "gate": ["fix2", ["ITEM4"]], "status": "survived", "why": ["FIX2 1/1 checks passed; 0 harness errors"], "secs": 12, "legacy": "survived"}

@@ -617,6 +617,33 @@ def item6_ends(page):
     assert not bad, bad
 
 
+# Item 5 (found by the full catalogue at ca1e76b): ITEM4-period-axis-always used to die only because the forced axis
+# pushed the Columns "Forecast" caption out of the plot; item 6 keeps that caption inside, so the mutant survived.
+# The rule it breaks is direct: on a short plot the period axis yields before the data area shrinks below 1.5 lines.
+ROOM = """() => {
+ const pr=document.querySelector('.fg-plot').getBoundingClientRect();
+ const pe=[...document.querySelectorAll('.fg-period')].map(e=>e.getBoundingClientRect());
+ return {n:pe.length, h:pe.length?pe[0].height:0, room:pe.length?Math.min(...pe.map(r=>r.top))-pr.top:null};
+}"""
+
+
+@check("ITEM5-short-plot-period-axis-yields-to-data")
+def item5_room(page):
+    from fix2 import NOTICE_PAIRS, MON
+    rows = [dict(category=f"{MON[i % 12]} {2025 + i // 12}", actual=a, forecast=f) for i, (a, f) in enumerate(NOTICE_PAIRS)]
+    bad, n, drawn = [], 0, 0
+    for style in ("lines", "columns"):
+        for h in range(110, 260, 10):
+            mount(page, cfg(style, (200, h), rows=rows, objects={"titleSettings": {"showTitle": True, "titleText": "Net migration versus forecast by month"}}))
+            r = page.evaluate(ROOM)
+            n += 1
+            drawn += bool(r["n"])
+            if r["n"] and r["room"] < 1.5 * r["h"]:
+                bad.append((style, (200, h), "data room", round(r["room"], 1), "label height", round(r["h"], 1)))
+    print(f"    ITEM5 short plots: {n} renders, period axis drawn on {drawn}, {len(bad)} with under 1.5 label heights of data room")
+    assert drawn and not bad, bad[:6]
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]
