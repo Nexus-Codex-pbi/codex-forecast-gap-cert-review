@@ -1,0 +1,22 @@
+# Red at e520f53 (15:55:40-15:58:01, load 28.8-25.7). Runner exit code was 1; the pipe that captured it printed exit=0 from the wrong PIPESTATUS index.
+    ITEM1 246 texts read; wrong 228
+FAIL ITEM1-non-latin-negative-sign-browser: 228 wrong: [('ar-EG', '$0.0', 'lines', 'Actual', '$٤٠٫٠', -40), ('ar-EG', '$0.0', 'lines', 'Forecast', '$٣٠٫٠', -30), ('ar-EG', '$0.0', 'lines', 'Gap', '$١٠٫٠', -10), ('ar-EG', '$0.0', 'lines', 'Actual', '$٤٥٫٠', -45), ('ar-EG', '$0.0', 'lines', 'Forecast', '$٣٠٫٠', -30), ('ar-EG', '$0.0', 'lines', 'Gap', '$١٥٫٠', -15)]
+    ITEM2 15 renders; bad 12
+FAIL ITEM2-subnormal-finite-geometry: 12 bad: [('min-vs-zero', 'lines', ['line.y1=NaN', 'line.y2=NaN', 'text.y=NaN'], 4), ('min-vs-zero', 'columns', ['line.y1=NaN', 'line.y2=NaN', 'text.y=NaN'], 1), ('min-vs-zero', 'rows', ['line.x1=NaN', 'line.x2=NaN', 'circle.cx=NaN'], 5), ('opposite-min', 'lines', [], 0), ('opposite-min', 'columns', ['line.y1=NaN', 'line.y2=NaN', 'text.y=NaN'], 1), ('opposite-min', 'rows', [], 0)]
+FAIL ITEM4-last-dot-selects-its-row: ('click', [], 1)
+    ITEM5 110 texts; with Infinity/NaN 33
+FAIL ITEM5-percent-extreme-no-infinity: [('lines', (300, 200), 'Infinity%'), ('lines', (300, 200), 'Infinity%'), ('lines', (300, 200), 'Infinity%'), ('lines', (300, 200), 'Infinity%'), ('lines', (640, 360), 'Infinity%'), ('lines', (640, 360), 'Infinity%')]
+/home/harmsolo/projects/active/pbi-visuals/pbiForecastGap/tests/fix3.py:246: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  return sum(1 for p in img.getdata() if (sum(abs(p[i] - rgb[i]) for i in range(3)) < tol) != invert)
+    ITEM6 42 points sampled; invisible 18
+FAIL ITEM6-singleton-forecast-mark-lines: [('only', 'light', (200, 150), 'forecast', 112, 60, 0), ('only', 'light', (300, 200), 'forecast', 162, 44, 0), ('only', 'light', (640, 360), 'forecast', 332, 84, 0), ('only', 'dark', (200, 150), 'forecast', 112, 60, 0), ('only', 'dark', (300, 200), 'forecast', 162, 44, 0), ('only', 'dark', (640, 360), 'forecast', 332, 84, 0)]
+    ITEM7 32 renders; caption shown in 32 (at >= 640 wide: 16 of 16); overpainted 4
+FAIL ITEM7-forecast-caption-clear-of-bars: [('light', (200, 150), 'five', [('a', 1, 0.69, 11.0), ('s', 1, 5.02, 11.0), ('t', 1, 2.8, 11.0)]), ('dark', (200, 150), 'five', [('a', 1, 0.69, 11.0), ('s', 1, 5.02, 11.0), ('t', 1, 2.8, 11.0)]), ('hc', (200, 150), 'five', [('a', 1, 0.69, 11.0), ('s', 1, 5.02, 11.0), ('t', 1, 2.8, 11.0)]), ('bare-dark', (200, 150), 'five', [('a', 1, 0.69, 11.0), ('s', 1, 5.02, 11.0), ('t', 1, 2.8, 11.0)])]
+    ITEM8 72 default fills composited; worst 1.457:1; under 3:1 72
+FAIL ITEM8-default-gap-fill-3-to-1: [('light', 'good', '#b52a65', 0.3, 1.636), ('light', 'good', '#217a40', 0.3, 1.534), ('light', 'good', '#217a40', 0.3, 1.534), ('light', 'good', '#b52a65', 0.3, 1.636), ('light', 'good', '#b52a65', 0.3, 1.636), ('light', 'good', '#217a40', 0.3, 1.534)]
+PASS MUT3-meta-click-multiselects
+PASS MUT3-blur-hides-tooltip
+PASS MUT3-context-menu-coordinates
+PASS MUT3-home-end-keys
+PASS MUT3-tooltip-fields
+FIX3 5/12 checks passed; 0 harness errors

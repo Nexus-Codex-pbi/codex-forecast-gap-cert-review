@@ -1,0 +1,7 @@
+    U1 440 formatted values across ar-EG, fa-IR, bn-BD, en-US; wrong 119 (ar-EG 39, fa-IR 39, bn-BD 39, en-US 2)
+FAIL U1-non-latin-sign-and-value: 119 wrong: [["ar-EG","model $0.0",-40,"$٤٠٫٠","negative false != true"],["ar-EG","model $0.0",-1.25,"$١٫٣","negative false != true"],["fa-IR","model $0.0",-40,"$۴۰٫۰","negative false != true"],["fa-IR","model $0.0",-1.25,"$۱٫۳","negative false != true"],["bn-BD","model $0.0",-40,"$৪০.০","negative false != true"],["bn-BD","model $0.0",-1.25,"$১.৩","negative false != true"],["en-US","model 0.0",-0.04,"-0.0","negative true != false"],["en-US","model \\R 0.0 literal",-0.04,"-0.0","negative true != false"]]
+    U2 70 niceTicks calls; wrong 22
+FAIL U2-subnormal-ticks-bounded-finite: 22 wrong: [[-5e-324,5e-324,1,"did not terminate in 500 ms"],[-5e-324,5e-324,2,"did not terminate in 500 ms"],[-5e-324,5e-324,3,"did not terminate in 500 ms"],[-5e-324,5e-324,5,"did not terminate in 500 ms"],[-5e-324,5e-324,8,"did not terminate in 500 ms"],[0,5e-324,1,"tick count 0"]]
+    U5 32 extreme percent values; wrong 26
+FAIL U5-percent-extreme-finite-text: 26 wrong: [["scaled 0.0%",1e+308,"Infinity%"],["scaled 0.0%",5e+307,"Infinity%"],["scaled 0.0%",-5e+307,"Infinity%"],["scaled 0.0%",1.7976931348623157e+308,"Infinity%"],["scaled 0.0%",-1.7976931348623157e+308,"Infinity%"],["scaled 0.0%",1.8e+306,"Infinity%"]]
+FIX3-UNIT 0/3 checks passed; 0 harness errors
