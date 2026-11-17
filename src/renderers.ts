@@ -108,18 +108,26 @@ export function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b
 }
 
 // ---- nice ticks ----
+/** Nice decimal ticks covering [lo, hi]. Fix round 3, item 2: the step's decimal exponent comes from the
+ *  normalised span (log10 of the larger end plus log10 of span / end), so subnormal domains no longer
+ *  underflow to a zero step; the tick loop is bounded by count; anything non-finite, non-ascending or not
+ *  covering the domain falls back to the domain ends (and zero), which are always finite. */
 export function niceTicks(lo: number, hi: number, maxCount: number): { ticks: number[]; step: number } {
     if (!(hi > lo)) { hi = lo === 0 ? 1 : lo + Math.abs(lo); if (!(hi > lo)) return { ticks: [lo], step: 1 }; }
-    const count = Math.max(1, maxCount);
-    const raw = (hi / count) - (lo / count);
-    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const count = Math.max(1, Math.min(50, Math.floor(maxCount) || 1));
+    const fallback = { ticks: [lo, 0, hi].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b), step: 0 };
+    const end = Math.max(Math.abs(lo), Math.abs(hi));
+    const span = hi / end - lo / end; // in (0, 2]: never underflows or overflows
+    const mag = Math.pow(10, Math.floor(Math.log10(end) + Math.log10(span / count)));
+    if (!(mag > 0) || !Number.isFinite(mag)) return fallback;
     let step = 10 * mag;
-    for (const m of [1, 2, 2.5, 5, 10]) { if ((hi / (m * mag)) - (lo / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }
+    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }
     const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);
+    if (!(step > 0) || !Number.isFinite(step) || !Number.isFinite(i0) || !Number.isFinite(i1) || i1 - i0 > count + 2) return fallback;
     const ticks: number[] = [];
     for (let i = i0; i <= i1; i++) ticks.push(Number((i * step).toPrecision(12)));
-    if (!ticks.every(Number.isFinite) || !Number.isFinite(step)) return { ticks: [lo, 0, hi].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b), step: 0 };
-    return { ticks, step };
+    const ok = ticks.length >= 2 && ticks.every((t, k) => Number.isFinite(t) && (k === 0 || t > ticks[k - 1])) && ticks[0] <= lo && ticks[ticks.length - 1] >= hi;
+    return ok ? { ticks, step } : fallback;
 }
 /** Linear scale safe against overflow: values are normalised by the larger domain end first. */
 function linear(d0: number, d1: number, r0: number, r1: number): (v: number) => number {

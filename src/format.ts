@@ -109,17 +109,19 @@ export function chooseUnits(setting: string, maxAbs: number, percent: boolean, t
 
 /** A number in display units with a fixed digit range, keeping the source format's currency symbol
  *  and percent scaling. Never truncated: callers drop a label that does not fit. */
-export function scaledNumber(format: string | null | undefined, F: Formatters, units: Units, min: number, max: number, signed = false): NumberFn {
+export function scaledNumber(format: string | null | undefined, F: Formatters, units: Units, min: number, max: number, signed = false, tiny = false): NumberFn {
     const fmt = (format || "").replace(/\\(.)/g, "$1");
     const percent = fmt.indexOf("%") >= 0;
     const symbol = currencySymbol(numericSections(fmt || "0")[0] || "");
     const nf = F.nf(min, max), digits = Math.max(min, max);
     return n => {
         const v = percent ? n * 100 : n / units.divisor;
-        const sign = () => F.roundsToZero(v, digits) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
-        if (Math.abs(v) >= 1e15) { const body = uminus(Math.abs(v).toExponential(1)); return `${sign()}${symbol}${body}${percent ? "%" : units.suffix}`; }
-        const body = nf.format(Math.abs(v));
-        return `${sign()}${symbol}${body}${percent ? "%" : units.suffix}`;
+        const zero = F.roundsToZero(v, digits);
+        // Item 2: with `tiny` (axis ticks), a nonzero tick that would print as zero uses an exponent instead.
+        const exp = Math.abs(v) >= 1e15 || (tiny && v !== 0 && zero);
+        const sign = v === 0 || (zero && !exp) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
+        const body = exp ? uminus(Math.abs(v).toExponential(1)) : nf.format(Math.abs(v));
+        return `${sign}${symbol}${body}${percent ? "%" : units.suffix}`;
     };
 }
 

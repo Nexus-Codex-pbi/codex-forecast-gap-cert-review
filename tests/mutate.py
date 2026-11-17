@@ -91,7 +91,7 @@ MUTANTS = [
     ("bg-click-clear-gone", V, "this.selection.clear().then(() => this.applySelection());\n    };", "};", ("fix2", ["MUT2-background-click"])),
     ("placer-tolerance-12", R, "Math.max(o.l, b.l) > -1 &&", "Math.max(o.l, b.l) > -12 &&", ("unit", None)),
     ("yy-is-yyyy", F, 'case "yy": return pad(d.getFullYear() % 100);', 'case "yy": return pad(d.getFullYear(), 4);', ("fix2", ["MUT2-two-digit-year"])),
-    ("exp-threshold-1e30", F, "if (Math.abs(v) >= 1e15)", "if (Math.abs(v) >= 1e30)", ("fix2", ["MUT2-exponent"])),
+    ("exp-threshold-1e30", F, "const exp = Math.abs(v) >= 1e15 ||", "const exp = Math.abs(v) >= 1e30 ||", ("fix2", ["MUT2-exponent"])),
     ("allow-interactions-ignored", V, "if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;", "if (!this.marks[i]) return;", ("fix2", ["MUT2-allow-interactions"])),
     ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
     # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
@@ -103,7 +103,11 @@ MUTANTS = [
     # Item 1: sign and zero decided numerically.
     ("I1-currency-ascii-test-back", F, '${n < 0 && !F.roundsToZero(n, digits) ? "-" : ""}${symbol}', '${n < 0 && /[1-9]/.test(nf.format(Math.abs(n))) ? "-" : ""}${symbol}', ("unit3", ["U1"])),
     ("I1-paren-ascii-test-back", F, "if (paren) return zeroAt(negative.slice(1, -1), F, n) ? positive(0)", "if (paren) return !/[1-9]/.test(paren(Math.abs(n))) ? positive(0)", ("unit3", ["U1"])),
-    ("I1-scaled-ascii-test-back", F, 'const sign = () => F.roundsToZero(v, digits) ? ""', 'const sign = () => !/[1-9]/.test(nf.format(Math.abs(v))) ? ""', ("fix3", ["ITEM1"])),
+    ("I1-scaled-ascii-test-back", F, "const zero = F.roundsToZero(v, digits);", "const zero = !/[1-9]/.test(nf.format(Math.abs(v)));", ("fix3", ["ITEM1"])),
+    # Item 2: bounded, finite ticks.
+    ("I2-all-guards-gone", R, '    if (!(mag > 0) || !Number.isFinite(mag)) return fallback;\n    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n    if (!(step > 0) || !Number.isFinite(step) || !Number.isFinite(i0) || !Number.isFinite(i1) || i1 - i0 > count + 2) return fallback;\n', '    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n', ("unit3", ["U2"])),
+    ("I2-final-check-gone", R, "return ok ? { ticks, step } : fallback;", "return { ticks, step };", ("unit3", ["U2"])),
+    ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),
 ]

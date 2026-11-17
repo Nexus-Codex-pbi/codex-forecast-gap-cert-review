@@ -263,7 +263,7 @@ export class Visual implements IVisual {
                 const u = chooseUnits(units, maxAbs, percentMeasure, k => this.t(k));
                 const stepDigits = decimalsFor((percentMeasure ? step * 100 : step) / u.divisor);
                 const digits = Math.max(stepDigits, u.divisor === 1 ? fmtDigits : 0);
-                const tick = scaledNumber(fmt, F, u, digits, digits);
+                const tick = scaledNumber(fmt, F, u, digits, digits, false, true);
                 const value = u.divisor === 1 ? (n: number) => actualText(n) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1));
                 // Item 9: gap labels share the ticks' convention (U+2212, display units) and always carry a sign.
                 const gap = u.divisor === 1 ? scaledNumber(fmt, F, u, fmtDigits, fmtDigits, true) : scaledNumber(fmt, F, u, 0, Math.min(3, stepDigits + 1), true);

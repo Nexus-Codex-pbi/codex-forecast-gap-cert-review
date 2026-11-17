@@ -141,7 +141,7 @@ GEOM = """() => { const bad=[]; let marks=0;
   for (const a of el.attributes) if (/NaN|Infinity|undefined/.test(a.value)) bad.push(el.tagName+'.'+a.name+'='+a.value.slice(0,40));
   if (el.matches('rect.fg-bar, circle, path.fg-actual-line, path.fg-forecast-line, line[stroke-width="3"]')) marks++;
  }
- return {bad, marks}; }"""
+ return {bad, marks, ticks:[...document.querySelectorAll('.fg-tick')].map(t=>t.textContent)}; }"""
 
 
 def b2_probe():
@@ -156,7 +156,7 @@ def b2_probe():
                 page.evaluate("TBH.settle()")
                 r = page.evaluate(GEOM)
                 rc = receipts(page)
-                print(json.dumps(dict(name=name, style=style, bad=r["bad"], marks=r["marks"], started=rc["started"], finished=rc["finished"], failed=rc["failed"])), flush=True)
+                print(json.dumps(dict(name=name, style=style, bad=r["bad"], marks=r["marks"], ticks=r["ticks"], started=rc["started"], finished=rc["finished"], failed=rc["failed"])), flush=True)
         browser.close()
 
 
@@ -170,7 +170,9 @@ def item2(page):
     if p.returncode != 0 and len(lines) < len(SUBNORMAL) * 3:
         raise RuntimeError(f"probe process failed: {p.stderr[-600:]}")
     assert len(lines) == len(SUBNORMAL) * 3, (len(lines), p.stderr[-400:])
-    bad = [(r["name"], r["style"], r["bad"][:3], r["marks"]) for r in lines if r["bad"] or r["marks"] < 1 or r["failed"] or r["finished"] < r["started"]]
+    # Tick labels at different positions must differ: two "0" labels on one axis would read as a flat scale.
+    bad = [(r["name"], r["style"], r["bad"][:3], r["marks"], r["ticks"]) for r in lines
+           if r["bad"] or r["marks"] < 1 or r["failed"] or r["finished"] < r["started"] or len(set(r["ticks"])) != len(r["ticks"])]
     print(f"    ITEM2 {len(lines)} renders; bad {len(bad)}")
     assert not bad, f"{len(bad)} bad: {bad[:6]}"
 
