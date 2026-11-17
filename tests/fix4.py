@@ -277,7 +277,10 @@ def item2(page):
 
 
 # ---------------- Item 3: default contrast with the background off ----------------
-SURFACES = {"light": "#ffffff", "dark": "#15151e", "grey": "#777777", "grey80": "#808080", "grey60": "#606060"}
+# "green": a saturated page that reads dark by luma (0.44) yet is bright by WCAG luminance (0.377), so the lavender
+# accent meets it at 1.12:1; on neutral greys the light/dark switch always picks an accent above 1.3:1, and the
+# bracket guard was never exercised (found when its mutant survived).
+SURFACES = {"light": "#ffffff", "dark": "#15151e", "grey": "#777777", "grey80": "#808080", "grey60": "#606060", "green": "#00c000"}
 MARKS = """() => { const root=document.querySelector('.forecast-gap'); const out=[];
  const col=(e,prop)=>{const v=getComputedStyle(e)[prop]; return v&&v!=='none'?v:null;};
  const op=(e,k)=>{const v=e.getAttribute(k); return v===null?1:+v;};
@@ -358,6 +361,20 @@ def item3b(page):
 
 
 # ---------------- Item 4: a tiny nonzero gap never reads as zero ----------------
+@check("ITEM3-fill-on-defaults-unchanged")
+def item3c(page):
+    """With the background fill on, the default mark colours are the theme's own, whatever the page behind."""
+    bad = []
+    for mode, page_bg, forecast, positive in (("dark", "#ffffff", "#bea4ed", "#a3dd55"), ("light", "#15151e", "#8056cf", "#217a40"),
+                                              ("light", "#777777", "#8056cf", "#217a40"), ("dark", "#777777", "#bea4ed", "#a3dd55")):
+        mount(page, cfg("lines", (720, 400), rows=FIVE, mode=mode, page=page_bg))
+        got = page.evaluate("""()=>[document.querySelector('.fg-forecast-line').getAttribute('stroke'),
+          [...document.querySelectorAll('.fg-gap-tick')].map(e=>e.getAttribute('stroke'))]""")
+        if got[0] != forecast or positive not in got[1]:
+            bad.append((mode, page_bg, got))
+    assert not bad, bad
+
+
 @check("ITEM4-tiny-gap-not-zero")
 def item4(page):
     bad = []

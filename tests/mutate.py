@@ -1,4 +1,4 @@
-"""Mutation runner (fix rounds 1-3).
+"""Mutation runner (fix rounds 1-4).
 
 Each mutant: copy the repository (node_modules symlinked) to scratch, apply ONE exact source edit
 (the anchor must occur exactly once), rebuild the harness bundle and run only the named check(s)
@@ -9,6 +9,7 @@ completed summary line, and prints at least one `FAIL <name>` line for a selecte
 an `ERROR` line (harness exception), exit 2, a missing summary, an empty or unknown selection, or an
 unexplained nonzero exit is a HARNESS ERROR: it never counts as a kill and makes the run exit nonzero.
 The control (no edit) always runs, even under a name filter, and must survive with its checks passing.
+Fix round 4 (item 5): the run exits 2 when any mutant is a harness error, 1 on a survivor, 0 when all are killed.
 
     python3 -B tests/mutate.py [name-substring ...]   run mutants (control always included)
     python3 -B tests/mutate.py --anchors              every anchor occurs exactly once (no build)
@@ -39,7 +40,7 @@ MUTANTS = [
     ("crossing-split-off", R, "if (da * db < 0) {", "if (false) {", ["MUT-crossing-split"]),
     # Per-item mutants for this round.
     ("F1-stylesheet-import-gone", V, 'import "./../style/visual.less";', "", ["F1"]),
-    ("F2-page-ink-ignored", V, 'contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastInk(pageBg, "#242433", "#f2f2f7")', '"#242433"', ["F2-background-off"]),
+    ("F2-page-ink-ignored", V, 'contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff")', '"#242433"', ["F2-background-off"]),
     ("F2-sign-text-guard-off", V, "contrastRatio(c, surface) >= 4.5 ? c : ink", "true ? c : ink", ["F2"]),
     ("F2-mark-guard-off", V, "contrastRatio(user, surface) >= 1.3 ? user", "true ? user", ["F2"]),
     ("F3-bias-signed-denominator", M, "100n, aSum < 0n ? -aSum : aSum)", "100n, aSum)", "model"),
@@ -51,7 +52,7 @@ MUTANTS = [
     ("F6-plot-scrolls", S, ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden;", ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: auto;", ["F6-small-sizes"]),
     ("F8-tiny-floor-gone", F, "if (a < floor) return signed ? `${n > 0 ? \"+\" : MINUS}${floorText}` : floorText;", "", ["F8"]),
     ("F9-date-format-ignored", V, "const asDate = dateFn(catFormat, F)", "const asDate = dateFn(null, F)", ["F9"]),
-    ("F10-toLocaleString-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => n.toLocaleString(F.locale, { minimumFractionDigits: min, maximumFractionDigits: Math.max(min, max) });\n}", ["F10"]),
+    ("F10-toLocaleString-back", F, "if (!s.mask) return this.F.fixed(Math.max(1, s.intZeros), min, max, s.group).format(v);", "if (!s.mask) return v.toLocaleString(this.F.locale, { minimumFractionDigits: min, maximumFractionDigits: max });", ["F10"]),
     ("LOW-roving-off", V, 'node.setAttribute("tabindex", i === 0 ? "0" : "-1");', 'node.setAttribute("tabindex", "0");', ["LOW-roving"]),
     ("DRAWN-nice-ticks-off", R, "for (const m of [1, 2, 2.5, 5, 10])", "for (const m of [1, 3, 7, 10])", ["DRAWN-nice-ticks"]),
     ("DRAWN-last-dot-ink", R, "r: 4, fill: lastLabel[0]", "r: 4, fill: p.ink", ["DRAWN-A"]),
@@ -79,19 +80,19 @@ MUTANTS = [
     ("ITEM9-zero-sum-notice-gone", V, "if (model.zeroSum && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
     ("ITEM9-unstable-notice-gone", V, "if (model.unstable && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
     ("ITEM9-floor-unsigned", F, 'return signed ? `${n > 0 ? "+" : MINUS}${floorText}` : floorText;', "return floorText;", ("fix2", ["ITEM9"])),
-    ("ITEM9-gap-unsigned", V, "scaledNumber(fmt, F, u, fmtDigits, fmtDigits, true)", "scaledNumber(fmt, F, u, fmtDigits, fmtDigits)", ("fix2", ["ITEM9"])),
-    ("ITEM9-hyphen-minus-back", F, 'n < 0 ? MINUS : signed && n > 0', 'n < 0 ? "-" : signed && n > 0', ("fix2", ["ITEM9"])),
+    ("ITEM9-gap-unsigned", V, 'u.divisor === 1 ? { signed: true, mode: "less" }', 'u.divisor === 1 ? { signed: false, mode: "less" }', ("fix2", ["ITEM9"])),
+    ("ITEM9-hyphen-minus-back", F, "const lead = n < 0 && !useNeg ? MINUS :", 'const lead = n < 0 && !useNeg ? "-" :', ("fix2", ["ITEM9"])),
     ("ITEM9-plural-always", V, 'model.skipped === 1 ? "skippedOne" : "skipped"', '"skipped"', ("fix2", ["ITEM9"])),
     ("ITEM10-bars-never-hollow", R, "const hollow = p.hollowBelow && r.gap < 0;", "const hollow = false;", ("fix2", ["ITEM10"])),
     ("ITEM10-legend-twin-off", V, 'svg => el(svg, "rect", twin ? {', 'svg => el(svg, "rect", false ? {', ("fix2", ["ITEM10"])),
-    ("DEV-text-pointer-events-back", S, ".fg-value, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }", "", ("fix2", ["DEV-labels"])),
+    ("DEV-text-pointer-events-back", S, ".fg-value, .fg-gaplabel, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }", "", ("fix2", ["DEV-labels"])),
     # Reviewer's fix-1 survivors, each now with a non-timing catcher. Retired: none-units-fallback-removed (its
     # edit IS the item-3 fix; ITEM3-none-fallback-restored is the inverse) and minus-zero-strip-gone (the branch
     # was unreachable and is removed; tests/receipts/fix2/minus-zero-equivalence.txt).
     ("bg-click-clear-gone", V, "this.selection.clear().then(() => this.applySelection());\n    };", "};", ("fix2", ["MUT2-background-click"])),
     ("placer-tolerance-12", R, "Math.max(o.l, b.l) > -1 &&", "Math.max(o.l, b.l) > -12 &&", ("unit", None)),
     ("yy-is-yyyy", F, 'case "yy": return pad(d.getFullYear() % 100);', 'case "yy": return pad(d.getFullYear(), 4);', ("fix2", ["MUT2-two-digit-year"])),
-    ("exp-threshold-1e30", F, "const exp = !Number.isFinite(v) || Math.abs(v) >= 1e15 ||", "const exp = !Number.isFinite(v) || Math.abs(v) >= 1e30 ||", ("fix2", ["MUT2-exponent"])),
+    ("exp-threshold-1e30", F, "if (s.exp || o.forceExp || !(lg < 15))", "if (s.exp || o.forceExp || !(lg < 30))", ("fix4", ["ITEM1-scaled"])),
     ("allow-interactions-ignored", V, "if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;", "if (!this.marks[i]) return;", ("fix2", ["MUT2-allow-interactions"])),
     ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
     # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
@@ -100,19 +101,19 @@ MUTANTS = [
     ("MUT3-menu-coordinate-zero", V, "{ x: event.clientX, y: event.clientY }", "{ x: 0, y: 0 }", ("fix3", ["MUT3-context-menu"])),
     ("MUT3-home-to-last", V, 'else if (e.key === "Home") this.moveFocus(0);', 'else if (e.key === "Home") this.moveFocus(this.marks.length - 1);', ("fix3", ["MUT3-home"])),
     ("MUT3-forecast-tooltip-actual", V, "value: forecastText(row.forecast) }", "value: actualText(row.actual) }", ("fix3", ["MUT3-tooltip"])),
-    # Item 1: sign and zero decided numerically.
-    ("I1-currency-ascii-test-back", F, '${n < 0 && !F.roundsToZero(n, digits) ? "-" : ""}${symbol}', '${n < 0 && /[1-9]/.test(nf.format(Math.abs(n))) ? "-" : ""}${symbol}', ("unit3", ["U1"])),
-    ("I1-paren-ascii-test-back", F, "if (paren) return zeroAt(negative.slice(1, -1), F, n) ? positive(0)", "if (paren) return !/[1-9]/.test(paren(Math.abs(n))) ? positive(0)", ("unit3", ["U1"])),
-    ("I1-scaled-ascii-test-back", F, "const zero = F.roundsToZero(v, digits);", "const zero = !/[1-9]/.test(nf.format(Math.abs(v)));", ("fix3", ["ITEM1"])),
+    # Item 1: sign and zero decided numerically. Fix round 4 retired I1-currency-ascii-test-back,
+    # I1-paren-ascii-test-back, I1-scaled-ascii-test-back (their code was replaced by the token-aware formatter)
+    # and I1-rounding-in-locale-digits (English locales only: en-US, en-GB and en-AU share digits, so it is
+    # equivalent); tests/receipts/fix4/mutants-retired.txt.
     # Item 2: bounded, finite ticks.
     ("I2-all-guards-gone", R, '    if (!(mag > 0) || !Number.isFinite(mag)) return fallback;\n    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n    if (!(step > 0) || !Number.isFinite(step) || !Number.isFinite(i0) || !Number.isFinite(i1) || i1 - i0 > count + 2) return fallback;\n', '    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n', ("unit3", ["U2"])),
     ("I2-final-check-gone", R, "return ok ? { ticks, step } : fallback;", "return { ticks, step };", ("unit3", ["U2"])),
     # Item 4: the last dot is part of its row's mark.
     ("I4-last-dot-outside-group", R, 'if (lastLabel && i === n - 1) node(group, "circle"', 'if (lastLabel && i === n - 1) node(svg, "circle"', ("fix3", ["ITEM4"])),
     # Item 5: finite percent values never print Infinity.
-    ("I5-scaled-percent-overflows", F, "percent ? percentExponent(n, 1) :", "percent ? uminus(Math.abs(v).toExponential(1)) :", ("unit3", ["U5"])),
-    ("I5-single-percent-overflows", F, "if (!Number.isFinite(v) || Math.abs(v) >= 1e15) return `${n < 0 ? \"-\" : \"\"}${percentExponent(n, Math.max(1, d))}%`;", "", ("unit3", ["U5"])),
-    ("I5-scaled-percent-overflows-browser", F, "percent ? percentExponent(n, 1) :", "percent ? uminus(Math.abs(v).toExponential(1)) :", ("fix3", ["ITEM5"])),
+    ("I5-scaled-percent-overflows", F, 'const [m, e] = a === 0 ? ["0", "0"] : a.toExponential(p).split("e");\n        const exponent = Number(e) + (a === 0 ? 0 : shift);', 'const [m, e] = a === 0 ? ["0", "0"] : (a * Math.pow(10, shift)).toExponential(p).split("e");\n        const exponent = Number(e);', ("unit3", ["U5"])),
+    ("I5-single-percent-overflows", F, "if (s.exp || o.forceExp || !(lg < 15))", "if (s.exp || o.forceExp)", ("unit3", ["U5"])),
+    ("I5-scaled-percent-overflows-browser", F, 'const [m, e] = a === 0 ? ["0", "0"] : a.toExponential(p).split("e");\n        const exponent = Number(e) + (a === 0 ? 0 : shift);', 'const [m, e] = a === 0 ? ["0", "0"] : (a * Math.pow(10, shift)).toExponential(p).split("e");\n        const exponent = Number(e);', ("fix3", ["ITEM5"])),
     # Item 6: an isolated Forecast value has a point mark in Lines.
     ("I6-forecast-ring-gone", R, 'if (!columns && r.forecast !== null && isolated(i, "forecast"))', "if (false)", ("fix3", ["ITEM6"])),
     ("I6-isolated-means-first-only", R, '(i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null)', "n === 1", ("fix3", ["ITEM6"])),
@@ -125,8 +126,28 @@ MUTANTS = [
     ("I8-authored-alpha-adapts", V, "shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)]", "shadeAlpha: r => shade[sign(r)]", ("fix3", ["ITEM8"])),
     ("I8-alpha-target-2", V, "contrastRatio(mix(surface, c, a), surface) >= 3.05", "contrastRatio(mix(surface, c, a), surface) >= 2", ("fix3", ["ITEM8"])),
     ("ROOM-tight-gap-off", R, "const tight = height < 120, gap = tight ? 6 : 12;", "const tight = false, gap = tight ? 6 : 12;", ("fix3", ["ROOM"])),
-    ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
-    ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
+    ("I2-tiny-tick-exponent-off", F, "    if (d > 20 || huge || !unique(ticks, labels)) {", "    if (false) {", ("fix4", ["ITEM2"])),
+    # Fix round 4, item 5: Codex review 4's five survivors, each pinned by a named check in tests/fix4.py.
+    ("MUT4-tooltip-coordinates-zero", V, "coordinates: point,", "coordinates: [0, 0],", ("fix4", ["MUT4-tooltip-coordinates"])),
+    ("MUT4-keyboard-select-single", V, "e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey); }", "e.stopPropagation(); this.select(i, false); }", ("fix4", ["MUT4-keyboard"])),
+    ("MUT4-root-menu-not-cancelled", V, "    private context = (event: MouseEvent) => {\n        event.preventDefault();\n", "    private context = (event: MouseEvent) => {\n", ("fix4", ["MUT4-root-context-menu"])),
+    ("MUT4-gap-tooltip-shows-actual", V, '{ displayName: this.t("gap"), value: gapText(row.gap) }', '{ displayName: this.t("gap"), value: actualText(row.actual) }', ("fix4", ["MUT4-tooltip-rows"])),
+    ("MUT4-idle-escape-swallowed", V, "        else return;\n        event.preventDefault(); event.stopPropagation();\n    };", "        event.preventDefault(); event.stopPropagation();\n    };", ("fix4", ["MUT4-idle-escape"])),
+    # Fix round 4, items 1-4: one mutant per new formatter and contrast guard.
+    ("I1F-percent-unscaled", F, 'else if (c === "%") out.push({ k: "lit", v: c, shift: 2 });', 'else if (c === "%") out.push({ k: "lit", v: c, shift: 0 });', ("fix4", ["ITEM1-custom"])),
+    ("I1F-quoted-percent-scales", F, "out.push({ k: \"lit\", v: format.slice(i + 1, stop) }); i = stop;", "out.push({ k: \"lit\", v: format.slice(i + 1, stop), shift: format.slice(i + 1, stop).includes(\"%\") ? 2 : 0 }); i = stop;", ("fix4", ["ITEM1-custom"])),
+    ("I1F-scaling-comma-ignored", F, ") - 3 * scaling,", "),", ("fix4", ["ITEM1-scaled"])),
+    ("I1F-negative-section-ignored", F, "const useNeg = n < 0 && !!negative && !negative.empty;", "const useNeg = false;", ("fix4", ["ITEM1-custom"])),
+    ("I1F-currency-tag-dropped", F, 'if (symbol) out.push({ k: "lit", v: symbol });', "", ("fix4", ["ITEM1-custom"])),
+    ("I1F-fraction-form-accepted", F, 'else if (c === "?" || c === "/" || c === "@") throw new Unsupported(c);', 'else if (c === "@") throw new Unsupported(c);', ("fix4", ["ITEM1-scaled"])),
+    ("I1F-huge-drops-unit", F, "return lead + this.wrap(s, this.expBody(s, a, shift, min, max, o), o);", "return lead + this.expBody(s, a, shift, min, max, o);", ("fix4", ["ITEM1-scaled"])),
+    ("I2F-shared-labels-kept", F, 'return labels.map(l => (count.get(l) || 0) > 1 ? "" : l);', "return labels;", ("fix4", ["ITEM1-custom"])),
+    ("I3F-blend-off", V, "if (bgOn || hc) return c;", "if (true) return c;", ("fix4", ["ITEM3-default"])),
+    ("I3F-paint-opacity-ignored", V, "contrastRatio(mix(pageBg, m, alpha), pageBg) >= target", "contrastRatio(mix(pageBg, m, 1 + alpha * 0), pageBg) >= target", ("fix4", ["ITEM3-default"])),
+    ("I3F-ink-fallback-off", V, 'contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff")', "pageInk", ("fix4", ["ITEM3-default"])),
+    ("I3F-bracket-unblended", V, 'const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);', 'const accent = dark ? "#bea4ed" : "#8056cf";', ("fix4", ["ITEM3-default"])),
+    ("I3F-fill-on-blended", V, "if (bgOn || hc) return c;", "if (hc) return c;", ("fix4", ["ITEM3-fill-on"])),
+    ("I4F-less-form-off", F, '            if (mode === "less") return lead + this.wrap(s, "<" + this.fixed(s, Math.pow(10, -max), max, max), o);\n', "", ("fix4", ["ITEM4"])),
     # Fix round 4, item 6: one mutant per new density / placement / axis guard.
     ("I6D-quota-ignored", R, "        if (placed >= quota) break;\n", "", ("fix4", ["ITEM6-density-monotone"])),
     ("I6D-largest-first-off", R, "const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = candidates.slice();", ("fix4", ["ITEM6-density-monotone"])),
@@ -140,7 +161,7 @@ MUTANTS = [
     ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < 0) continue;\n", "", ("fix4", ["ITEM6-glyph"])),
     ("I6D-first-period-off", R, "    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);\n", "", ("fix4", ["ITEM6-period"])),
     ("I6D-gaplabel-takes-clicks", S, ".fg-value, .fg-gaplabel, .fg-last,", ".fg-value, .fg-last,", ("fix2", ["DEV-labels"])),
-    ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),
+    ("I1-negative-zero-back", F, "            return this.zeroText(zero || pos, o);\n        }\n        return lead +", "            return lead + this.zeroText(zero || pos, o);\n        }\n        return lead +", ("unit3", ["U1"])),
 ]
 
 
@@ -260,13 +281,23 @@ def main():
     errors = [r["name"] for r in results if r["status"] == "error"]
     ok_control = len(control) == 1 and control[0]["status"] == "survived"
     print(f"MUTATIONS {len(killed)}/{len(muts)} killed; survived {survived}; harness errors {len(errors)} {errors}; control {'passed' if ok_control else 'FAILED'}")
-    raise SystemExit(0 if ok_control and not survived and not errors and len(killed) == len(muts) else 1)
+    raise SystemExit(exit_code(ok_control, survived, errors, len(killed), len(muts)))
+
+
+def exit_code(ok_control, survived, errors, killed, total):
+    """Fix round 4, item 5: any harness error (build failure, checker exception, dead anchor, unknown gate) exits 2;
+    otherwise a survivor or a failed control exits 1; 0 only when every mutant is killed."""
+    if errors:
+        return 2
+    return 0 if ok_control and not survived and killed == total else 1
 
 
 # Injected controls for the runner itself: each must be classified exactly as stated.
 NOOP = ("src/format.ts", "export type NumberFn = (n: number) => string;", "export type NumberFn = (n: number) => string; ")
 SELF_TEST = [
-    ("st-build-failure", F, 'import { fractionDigitsFor', 'import "./no-such-module-fix3";\nimport { fractionDigitsFor', ("fix3", ["MUT3-tooltip-fields"]), "error"),
+    ("st-build-failure", F, NOOP[1], 'import "./no-such-module-fix4";\n' + NOOP[1], ("fix3", ["MUT3-tooltip-fields"]), "error"),
+    ("st-fix4-harness-exception", "tests/fix4.py", "def item4(page):\n", "def item4(page):\n    raise RuntimeError('SELF-TEST HARNESS FAILURE')\n", ("fix4", ["ITEM4"]), "error"),
+    ("st-fix4-real-kill", F, 'if (symbol) out.push({ k: "lit", v: symbol });', "", ("fix4", ["ITEM1-custom"]), "killed"),
     ("st-syntax-error", F, NOOP[1], NOOP[1] + "\nconst q = 1 2;", ("fix3", ["MUT3-tooltip-fields"]), "error"),
     ("st-browser-harness-exception", "tests/fix3.py", "def mut_tip(page):\n", "def mut_tip(page):\n    raise RuntimeError('SELF-TEST HARNESS FAILURE')\n", ("fix3", ["MUT3-tooltip-fields"]), "error"),
     ("st-fix2-harness-exception", "tests/fix2.py", "def item1(page):\n", "def item1(page):\n    raise RuntimeError('SELF-TEST HARNESS FAILURE')\n", ("fix2", ["ITEM1"]), "error"),
@@ -307,9 +338,12 @@ def self_test():
               and classify("fix3", ["A"], fake("Traceback\n", 1))[0] == "error"
               and classify("fix3", ["A"], fake("FAIL A: boom\nFIX3 0/1 checks passed; 0 harness errors\n", 1))[0] == "killed"
               and classify("fix3", ["A"], fake("FIX3 0/0 checks passed; 0 harness errors\n", 0))[0] == "error")
-    print(f"SELF-TEST {len(SELF_TEST) - len(wrong)}/{len(SELF_TEST)} injected controls classified as expected; wrong {wrong}; selection controls {'ok' if sel_ok else 'WRONG'}; classification controls {'ok' if cls_ok else 'WRONG'}")
+    # Exit-code controls (fix round 4): a harness error exits 2 even beside survivors; a survivor exits 1.
+    exit_ok = (exit_code(True, [], ["x"], 3, 4) == 2 and exit_code(True, ["y"], ["x"], 2, 4) == 2 and exit_code(True, ["y"], [], 3, 4) == 1
+               and exit_code(False, [], [], 4, 4) == 1 and exit_code(True, [], [], 4, 4) == 0)
+    print(f"SELF-TEST {len(SELF_TEST) - len(wrong)}/{len(SELF_TEST)} injected controls classified as expected; wrong {wrong}; selection controls {'ok' if sel_ok else 'WRONG'}; classification controls {'ok' if cls_ok else 'WRONG'}; exit-code controls {'ok' if exit_ok else 'WRONG'}")
     print(f"LEGACY RULE (any nonzero exit = caught) would have counted {len(legacy_wrong)} harness errors as kills: {legacy_wrong}")
-    return 0 if not wrong and sel_ok and cls_ok else 1
+    return 0 if not wrong and sel_ok and cls_ok and exit_ok else 1
 
 
 if __name__ == "__main__":
