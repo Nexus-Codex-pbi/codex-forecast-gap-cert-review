@@ -41,6 +41,52 @@ def dens(style, size, rows, d, **extra):
     return cfg(style, size, rows=rows, objects={"comparison": {"labelDensity": d}}, **extra)
 
 
+# ---------------- Item 1: a gap label acts on its own period, over its whole painted box ----------------
+LABEL_BOXES = """()=>[...document.querySelectorAll('.fg-gaplabel, .fg-value, .fg-last')].map(e=>{const r=e.getBoundingClientRect();
+  return {cls:e.getAttribute('class'), text:e.textContent, row:e.getAttribute('data-row'), l:r.left, t:r.top, r:r.right, b:r.bottom};})"""
+
+
+def pointer_identity(page, box, want_key):
+    """Real mouse at the label's left edge, centre and right edge (2 px inside its client box): hover, click and
+    right-click must each reach `want_key`. Returns the list of mismatches."""
+    bad = []
+    cy = (box["t"] + box["b"]) / 2
+    for x in (box["l"] + 2, (box["l"] + box["r"]) / 2, box["r"] - 2):
+        page.mouse.move(1, 1)
+        before = page.evaluate("(()=>{const r=TBH.instances.host.receipts;return [r.tooltipShows.length,r.selectCalls.length,r.contextMenus.length]})()")
+        page.mouse.move(x, cy)
+        page.mouse.click(x, cy)
+        page.mouse.click(x, cy, button="right")
+        page.evaluate("TBH.settle()")
+        r = receipts(page)
+        tip = r["tooltipShows"][-1]["keys"] if len(r["tooltipShows"]) > before[0] else None
+        sel = r["selectCalls"][-1]["keys"] if len(r["selectCalls"]) > before[1] else None
+        menu = r["contextMenus"][-1]["keys"] if len(r["contextMenus"]) > before[2] else None
+        if tip != [want_key] or sel != [want_key] or menu != [want_key]:
+            bad.append((box["text"], round(x, 1), round(cy, 1), want_key, tip, sel, menu))
+    return bad
+
+
+@check("ITEM1-label-pointer-identity")
+def item1(page):
+    bad, n = [], 0
+    fixtures = {"codex4": codex_rows(4), "codex18": codex_rows(18), "codex31": codex_rows(31), "dense48": DENSE48, "sales18": SALES18}
+    for style in ("lines", "columns"):
+        for name, rows in fixtures.items():
+            for size in ((720, 400), (1280, 720), (440, 300)):
+                mount(page, dens(style, size, rows, 100))
+                for box in page.evaluate(LABEL_BOXES):
+                    row = len(rows) - 1 if "fg-last" in box["cls"] else box["row"]
+                    if row is None:
+                        bad.append((style, name, size, "label without data-row", box["text"]))
+                        continue
+                    n += 1
+                    for b in pointer_identity(page, box, f"cat:{int(row)}"):
+                        bad.append((style, name, size) + b)
+    print(f"    ITEM1 {n} labels, 3 points each (hover, click, context menu); mismatches {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:6]}"
+
+
 # ---------------- Item 2: scientific-format ticks state their own value ----------------
 def read_sci(text):
     """The value an English tick label states: strips currency, grouping and units, reads U+2212 and E exponents."""

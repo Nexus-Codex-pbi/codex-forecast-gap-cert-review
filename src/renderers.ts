@@ -77,6 +77,8 @@ interface LabelSpec {
     /** The label is dropped when its box hits a drawn mark (fix round 2, item 2). */
     avoid?: (b: Box) => boolean;
 }
+/** The box each drawn label was placed with (fix round 5, item 1: its pointer target covers exactly this box). */
+const placedBox = new WeakMap<SVGTextElement, Box>();
 function label(parent: Element, value: string, x: number, y: number, s: LabelSpec): SVGTextElement | null {
     let shown = value, w = measure(value, s.font, s.bold);
     if (s.maxWidth !== undefined && w > s.maxWidth) {
@@ -98,7 +100,18 @@ function label(parent: Element, value: string, x: number, y: number, s: LabelSpe
     if (s.bold) el.setAttribute("font-weight", "700");
     el.textContent = shown;
     if (shown !== value) node(el, "title").textContent = value;
+    placedBox.set(el, box);
     return el;
+}
+/** Fix round 5, item 1: a data label may extend over a neighbouring period's hit cell, and the label itself takes no
+ *  pointer events, so the pointer used to reach the neighbour. Each placed data label gets a transparent target over
+ *  its whole box, painted above every hit cell; `data-hit-row` names the label's own period (its mark index). */
+function labelTarget(svg: Element, el: SVGTextElement, row: number, surface: string): void {
+    const b = placedBox.get(el);
+    if (!b) return;
+    const pad = .5;
+    node(svg, "rect", { x: b.l - pad, y: b.t - pad, width: b.r - b.l + 2 * pad, height: b.b - b.t + 2 * pad, fill: surface, "fill-opacity": 0,
+        class: "fg-labelhit", "data-hit-row": row });
 }
 
 /** Item 6 (fix round 4): how many gap labels a density allows: that share of the labels that could stand side by
@@ -111,16 +124,18 @@ export function labelQuota(density: number, room: number, widest: number, candid
 interface GapCandidate { i: number; gap: number; text: string; spots: [number, number, "start" | "middle" | "end"][] }
 /** Item 6 (fix round 4): the largest gaps first (ties: the later period first); each takes its first free spot;
  *  placing stops at the quota, so a higher density places a superset of a lower one's labels. */
-function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec): void {
+function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec): SVGTextElement[] {
+    const out: SVGTextElement[] = [];
     const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
     let placed = 0;
     for (const c of order) {
         if (placed >= quota) break;
         for (const [sx, sy, anchor] of c.spots) {
             const el = label(svg, c.text, sx, sy, { ...spec(c), anchor });
-            if (el) { el.setAttribute("data-row", String(c.i)); placed++; break; }
+            if (el) { el.setAttribute("data-row", String(c.i)); out.push(el); placed++; break; }
         }
     }
+    return out;
 }
 
 /** True when segment (x1,y1)-(x2,y2) enters box b (Liang-Barsky clip). */
@@ -246,6 +261,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const isolated = (i: number, key: "actual" | "forecast") => rows[i][key] !== null && (i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null);
     const last = rows[n - 1];
     let lastLabel: [string, number, number] | null = null;
+    let lastText: SVGTextElement | null = null;
     // Item 2: a label box is rejected when either polyline, a gap connector or a dot passes through it (padded
     // for stroke width). Item 6 (fix round 4): gap labels use the same test.
     const segs: number[][] = [], dots: number[][] = [];
@@ -277,7 +293,8 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             // in the tooltip and the mark's aria-label).
             for (const [ax, ay] of [[lx - 6, ly - 11], [lx - 6, ly + font + 7], [lx - 9, ly + font * .35]]) {
                 if (ay - font < 0 || ay > bottom + lineH * .2) continue;
-                if (label(svg, value, ax, ay, { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid })) break;
+                lastText = label(svg, value, ax, ay, { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid });
+                if (lastText) { lastText.setAttribute("data-row", String(n - 1)); break; }
             }
         }
         lastLabel = [p.color(last), lx, ly];
@@ -367,7 +384,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const lineGap = (c: GapCandidate): LabelSpec => ({ cls: "fg-gaplabel", color: p.textColor(rows[c.i]), font, bold: true, numeric: true,
         placer, bounds: [chartLeft, chartRight], avoid: (b: Box) => b.t < 0 || avoid(b) });
     const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
-    placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap);
+    const placed = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap);
+    // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
+    if (lastText) labelTarget(svg, lastText, n - 1, p.surface);
+    for (const el of placed) labelTarget(svg, el, Number(el.getAttribute("data-row")), p.surface);
 }
 
 function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {

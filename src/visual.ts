@@ -45,6 +45,9 @@ export class Visual implements IVisual {
     private tooltipFor: (row: PaintedRow) => VisualTooltipDataItem[] = () => [];
     private signature?: CardSignatureHandle;
     private markAt = (target: EventTarget | null): number => {
+        // Fix round 5, item 1: a data label's pointer target names its own period's mark (renderers.ts labelTarget).
+        const proxy = (target as Element | null)?.closest?.("[data-hit-row]");
+        if (proxy && this.root.contains(proxy)) { const k = Number(proxy.getAttribute("data-hit-row")); return this.marks[k] ? k : -1; }
         const el = (target as Element | null)?.closest?.("[data-i]");
         if (!el || !this.root.contains(el)) return -1;
         const i = Number(el.getAttribute("data-i"));
