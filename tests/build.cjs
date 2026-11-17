@@ -27,6 +27,17 @@ async function build() {
         allowSyntheticDefaultImports: true,
         noEmitOnError: false,
     });
+    // Fix round 3: TypeScript emits repaired JavaScript for many syntax errors (`const q = 1 2;` becomes
+    // `const q = 1; 2;`), so webpack alone does not reject them. Any syntactic diagnostic in our own
+    // source fails the build. Semantic (type) errors stay the job of `tsc --noEmit`.
+    const syntax = program.getSyntacticDiagnostics().filter(d => d.file && d.file.fileName.startsWith(sourceRoot + path.sep));
+    if (syntax.length) {
+        const text = syntax.slice(0, 5).map(d => {
+            const { line, character } = d.file.getLineAndCharacterOfPosition(d.start || 0);
+            return `${path.relative(repoRoot, d.file.fileName)}:${line + 1}:${character + 1} ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`;
+        }).join('\n');
+        throw new Error(`TypeScript syntax errors (${syntax.length}):\n${text}`);
+    }
     program.emit(undefined, (filename, contents, bom, onError, sources) => {
         for (const source of sources || []) emitted.set(source.fileName, contents);
     });
