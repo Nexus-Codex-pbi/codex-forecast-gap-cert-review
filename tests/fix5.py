@@ -86,6 +86,134 @@ def item2(page):
     assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
 
 
+# ---------------- Item 3: named formats, by hand ----------------
+# Rows (Codex review 5): First 63.25 / 11.5, Second -63.25 / -11.5, Third 0 / 0, Fourth 1234.5 / 1000.
+NAMED_ROWS = [dict(category="First", actual=63.25, forecast=11.5), dict(category="Second", actual=-63.25, forecast=-11.5),
+              dict(category="Third", actual=0, forecast=0), dict(category="Fourth", actual=1234.5, forecast=1000)]
+
+
+def cur(sym):
+    return dict(a=(f"{sym}63.25", f"{M}{sym}63.25", f"{sym}0.00", f"{sym}1,234.50"),
+                f=(f"{sym}11.50", f"{M}{sym}11.50", f"{sym}0.00", f"{sym}1,000.00"),
+                g=(f"{sym}51.75", f"{M}{sym}51.75", f"{sym}0.00", f"{sym}234.50"),
+                gl=(f"+{sym}51.75", f"{M}{sym}51.75", f"{sym}0.00", f"+{sym}234.50"))
+
+
+# a/f/g: tooltip and accessible name (Actual, Forecast, Gap); gl: the signed gap label. Written by hand.
+NAMED = {
+    "Currency": {"en-US": cur("$"), "en-GB": cur("£"), "en-AU": cur("$")},
+    "Percent": dict(a=("6325.00%", M + "6325.00%", "0.00%", "123450.00%"), f=("1150.00%", M + "1150.00%", "0.00%", "100000.00%"),
+                    g=("5175.00%", M + "5175.00%", "0.00%", "23450.00%"), gl=("+5175.00%", M + "5175.00%", "0.00%", "+23450.00%")),
+    "Standard": dict(a=("63.25", M + "63.25", "0.00", "1,234.50"), f=("11.50", M + "11.50", "0.00", "1,000.00"),
+                     g=("51.75", M + "51.75", "0.00", "234.50"), gl=("+51.75", M + "51.75", "0.00", "+234.50")),
+    "General Number": dict(a=("63.25", M + "63.25", "0", "1234.5"), f=("11.5", M + "11.5", "0", "1000"),
+                           g=("51.75", M + "51.75", "0", "234.5"), gl=("+51.75", M + "51.75", "0", "+234.5")),
+    "Fixed": dict(a=("63.25", M + "63.25", "0.00", "1234.50"), f=("11.50", M + "11.50", "0.00", "1000.00"),
+                  g=("51.75", M + "51.75", "0.00", "234.50"), gl=("+51.75", M + "51.75", "0.00", "+234.50")),
+    "Scientific": dict(a=("6.33E+01", M + "6.33E+01", "0.00E+00", "1.23E+03"), f=("1.15E+01", M + "1.15E+01", "0.00E+00", "1.00E+03"),
+                       g=("5.18E+01", M + "5.18E+01", "0.00E+00", "2.35E+02"), gl=("+5.18E+01", M + "5.18E+01", "0.00E+00", "+2.35E+02")),
+    # Codex review 5 ruling: a literal-only format prints its literal, with no invented sign, and draws no axis labels.
+    '"Confidential"': dict(a=("Confidential",) * 4, f=("Confidential",) * 4, g=("Confidential",) * 4, gl=("Confidential",) * 4),
+}
+# Axis: how a tick label must read (prefix symbol / suffix) and the factor between the tick and the printed number.
+AXIS = {"Currency": dict(scale=1), "Percent": dict(scale=100, suffix="%"), "Standard": dict(scale=1), "General Number": dict(scale=1, nogroup=True),
+        "Fixed": dict(scale=1, nogroup=True), "Scientific": dict(scale=1, exp=True)}
+
+
+def read_axis(text, sym):
+    t = text.replace(M, "-")
+    if sym:
+        t = t.replace(sym, "", 1)
+    t = t.replace(",", "").replace("%", "")
+    return float(t)
+
+
+@check("ITEM3-named-formats-every-surface")
+def item3(page):
+    bad, n = [], 0
+    for locale in LOCALES:
+        for fmt, table in NAMED.items():
+            want = table.get(locale, table) if fmt == "Currency" else table
+            sym = {"en-GB": "£"}.get(locale, "$") if fmt == "Currency" else ""
+            for style in STYLES:
+                mount(page, cfg(style, (720, 400), rows=NAMED_ROWS, locale=locale, formats={"actual": fmt, "forecast": fmt},
+                                objects={"comparison": {"displayUnits": "none", "labelDensity": 100}}))
+                for i, aria in enumerate(marks_aria(page)):
+                    fl = fields(aria)
+                    items = dict(tooltip_of(page, i)["items"])
+                    for key, col in (("Actual", "a"), ("Forecast", "f"), ("Gap", "g")):
+                        n += 2
+                        if fl.get(key) != want[col][i]:
+                            bad.append((locale, fmt, style, "aria", i, key, fl.get(key), want[col][i]))
+                        if items.get(key) != want[col][i]:
+                            bad.append((locale, fmt, style, "tooltip", i, key, items.get(key), want[col][i]))
+                labels = gap_labels(page, style)
+                if style != "lines" and not labels:
+                    bad.append((locale, fmt, style, "no gap labels"))
+                for i, text in labels.items():
+                    n += 1
+                    if text != want["gl"][int(i)]:
+                        bad.append((locale, fmt, style, "gap label", i, text, want["gl"][int(i)]))
+                for text in texts(page, ".fg-last"):
+                    n += 1
+                    if text != want["a"][3]:
+                        bad.append((locale, fmt, style, "last label", text, want["a"][3]))
+                pairs = [(float(v), t) for v, t in tick_pairs(page)]
+                drawn = [p for p in pairs if p[1]]
+                if fmt not in AXIS:
+                    n += 1
+                    if drawn:
+                        bad.append((locale, fmt, style, "literal-only format drew tick labels", [t for _, t in drawn][:4]))
+                    continue
+                ax = AXIS[fmt]
+                if not drawn:
+                    bad.append((locale, fmt, style, "no tick labels"))
+                if len({t for _, t in drawn}) != len(drawn):
+                    bad.append((locale, fmt, style, "shared tick labels", [t for _, t in drawn]))
+                for v, t in drawn:
+                    n += 1
+                    if fmt.lower() in t.lower():
+                        bad.append((locale, fmt, style, "tick prints the format name", t))
+                        continue
+                    body = t.replace(M, "")
+                    if sym and not body.startswith(sym):
+                        bad.append((locale, fmt, style, "tick lost the currency", v, t))
+                    if ax.get("suffix") and not t.endswith(ax["suffix"]):
+                        bad.append((locale, fmt, style, "tick lost its suffix", v, t))
+                    if ax.get("exp") and v != 0 and "E" not in t:
+                        bad.append((locale, fmt, style, "tick lost the exponent", v, t))
+                    if ax.get("nogroup") and "," in t:
+                        bad.append((locale, fmt, style, "ungrouped format grouped a tick", v, t))
+                    try:
+                        got = read_sci(t) if ax.get("exp") else read_axis(t, sym)
+                    except ValueError:
+                        bad.append((locale, fmt, style, "unreadable tick", v, t))
+                        continue
+                    if abs(got - v * ax["scale"]) > max(abs(v * ax["scale"]) * 1e-9, 1e-12):
+                        bad.append((locale, fmt, style, "tick states another value", v, t))
+    print(f"    ITEM3 {n} strings over {len(LOCALES)} locales x {len(NAMED)} formats x 3 styles; wrong {len(bad)}")
+    assert not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+@check("ITEM3-currency-unknown-culture-says-so")
+def item3_unknown(page):
+    """en-001 (world English) names no country, so no currency: the general number form and a notice, never a guess."""
+    bad = []
+    for style in STYLES:
+        mount(page, cfg(style, (720, 400), rows=NAMED_ROWS, locale="en-001", formats={"actual": "Currency", "forecast": "Currency"}))
+        fl = fields(marks_aria(page)[3])
+        if (fl.get("Actual"), fl.get("Forecast")) != ("1,234.5", "1,000"):
+            bad.append((style, "values", fl))
+        notes = page.evaluate("[...document.querySelectorAll('.fg-notice, .fg-notices')].map(e=>e.textContent+' '+(e.title||'')).join(' ')")
+        if "cannot tell which currency" not in notes:
+            bad.append((style, "no notice", notes[:120]))
+    # A known culture draws no such notice.
+    mount(page, cfg("lines", (720, 400), rows=NAMED_ROWS, locale="en-GB", formats={"actual": "Currency", "forecast": "Currency"}))
+    if page.evaluate("document.body.textContent.includes('cannot tell which currency')"):
+        bad.append(("en-GB", "notice drawn for a known currency"))
+    assert not bad, bad
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]

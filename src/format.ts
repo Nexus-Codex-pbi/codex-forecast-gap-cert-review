@@ -90,8 +90,30 @@ export interface TextOptions {
     mantissa?: number;
 }
 const GENERAL = "#,0.###";
-const NAMED: Record<string, string> = { "general": GENERAL, "general number": GENERAL, "standard": "#,0.00", "fixed": "0.00",
-    "percent": "0.00%", "scientific": "0.00E+00", "currency": GENERAL };
+// Named formats (https://learn.microsoft.com/en-us/dax/format-function-dax): General Number has no thousands separator;
+// Standard groups with two decimals; Fixed has two decimals and no separator. Fix round 5, item 3: Currency is resolved
+// per render by currencyFormat (it was the general number form, which printed no currency at all).
+const NAMED: Record<string, string> = { "general": GENERAL, "general number": "0.###", "standard": "#,0.00", "fixed": "0.00",
+    "percent": "0.00%", "scientific": "0.00E+00" };
+// The host culture's region decides the currency (a visual is not told the model's culture). A region missing here is
+// the controlled unsupported path: the general number form, and `currencyKnown` false so the visual says so.
+const REGION_CURRENCY: Record<string, string> = { US: "USD", GB: "GBP", AU: "AUD", NZ: "NZD", CA: "CAD", IE: "EUR", IN: "INR", ZA: "ZAR",
+    SG: "SGD", HK: "HKD", PH: "PHP", MY: "MYR", NG: "NGN", KE: "KES", PK: "PKR", JM: "JMD", MT: "EUR", BE: "EUR", DE: "EUR", NL: "EUR",
+    FR: "EUR", ES: "EUR", IT: "EUR", AT: "EUR", FI: "EUR", PT: "EUR", CH: "CHF", SE: "SEK", DK: "DKK", NO: "NOK", JP: "JPY", AE: "AED" };
+/** Named Currency as a custom format in the host culture's currency: its symbol where the culture puts it, grouped,
+ *  two decimals (`"$"#,0.00` in en-US and en-AU, `"£"#,0.00` in en-GB); null when the culture names no region we know. */
+export function currencyFormat(locale: string | undefined): string | null {
+    let region: string | undefined;
+    try { region = locale ? new Intl.Locale(locale).maximize().region : undefined; } catch { region = undefined; }
+    const code = region ? REGION_CURRENCY[region.toUpperCase()] : undefined;
+    if (!code) return null;
+    const parts = new Intl.NumberFormat(locale, { style: "currency", currency: code, currencyDisplay: "narrowSymbol" }).formatToParts(1);
+    const at = parts.findIndex(q => q.type === "currency"), number = parts.findIndex(q => q.type === "integer");
+    if (at < 0 || number < 0) return null;
+    const quote = (s: string) => `"${s.replace(/"/g, "")}"`;
+    const symbol = parts[at].value, space = parts.some(q => q.type === "literal" && /\s/.test(q.value)) ? " " : "";
+    return at < number ? `${quote(symbol + space)}#,0.00` : `#,0.00${quote(space + symbol)}`;
+}
 const COLOUR_TAG = /^(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$/i;
 class Unsupported extends Error {}
 
@@ -175,8 +197,12 @@ export class NumberFormat {
     public readonly sections: Section[];
     /** False when the string uses a form this reader does not support; the general form is used instead. */
     public readonly supported: boolean;
+    /** False only for named Currency in a culture whose currency is unknown (shown as the general number form). */
+    public readonly currencyKnown: boolean = true;
     constructor(format: string | null | undefined, private F: Formatters) {
-        const named = NAMED[(format || "").trim().toLowerCase()];
+        const key = (format || "").trim().toLowerCase();
+        let named: string | null | undefined = NAMED[key];
+        if (key === "currency") { named = currencyFormat(F.locale); this.currencyKnown = named !== null; named = named ?? GENERAL; }
         const parsed = parse(named ?? (format || GENERAL));
         this.supported = !!parsed;
         this.sections = parsed || (parse(GENERAL) as Section[]);
@@ -187,6 +213,18 @@ export class NumberFormat {
     /** The power of ten the positive section multiplies by (2 for %, 3 for ‰, -3 per scaling comma). */
     public get shift(): number { return this.positive.shift; }
 
+    /** The section that prints `n`, and whether it is an explicit zero section. */
+    private sectionFor(n: number): [Section, boolean] {
+        const [pos, negative, zeroSection] = this.sections;
+        if (n === 0 || Number.isNaN(n)) return zeroSection && !zeroSection.empty ? [zeroSection, true] : [pos, false];
+        return [n < 0 && !!negative && !negative.empty ? negative : pos, false];
+    }
+    /** Fix round 5, item 3: false when `n` would print a section's literal text with no digits (a literal-only format
+     *  such as "Confidential"); an explicit zero section's text ("No activity") still states zero. */
+    public statesNumber(n: number): boolean {
+        const [s, zero] = this.sectionFor(n);
+        return s.digits || zero;
+    }
     public text(n: number, o: TextOptions = {}): string {
         const mode = o.mode ?? "plain";
         const [pos, negative, zeroSection] = this.sections;
@@ -194,8 +232,10 @@ export class NumberFormat {
         const s = useNeg ? negative : pos;
         const zero = zeroSection && !zeroSection.empty ? zeroSection : null;
         if (n === 0 || Number.isNaN(n)) return this.zeroText(zero || pos, o);
+        // Fix round 5, item 3 (Codex review 5 ruling): a section with no digit placeholders prints its own literal text,
+        // with no invented sign; a sign the author wrote inside the literal stays.
+        if (!s.digits) return s.pre;
         const lead = n < 0 && !useNeg ? MINUS : o.signed && n > 0 ? "+" : "";
-        if (!s.digits) return lead + s.pre;
         const a = Math.abs(n);
         const shift = s.shift - Math.round(Math.log10(o.divisor || 1));
         const [min, max] = this.range(s, o);
@@ -271,7 +311,8 @@ function expStates(t: number, p: number): boolean {
  *  for fixed point, an exponent with the fewest mantissa digits that still states every tick exactly. Distinct
  *  ticks never share a label: any label still shared is dropped.
  *  Fix round 5: an explicit exponent mask (0E+00, Scientific) always takes the exponent path, its mantissa digits
- *  growing from the mask's own until every tick is stated exactly (item 2). */
+ *  growing from the mask's own until every tick is stated exactly (item 2); a tick whose section prints only literal
+ *  text ("Confidential") has no label (item 3). */
 export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Units, minDigits: number): string[] {
     const scale = Math.pow(10, nf.shift) / u.divisor;
     const d = Math.max(decimalsFor(step * scale), minDigits);
@@ -286,6 +327,7 @@ export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Un
             if (ticks.every(t => expStates(t, k)) && unique(ticks, labels)) break;
         }
     }
+    labels = labels.map((l, i) => nf.statesNumber(ticks[i]) ? l : "");
     const count = new Map<string, number>();
     labels.forEach(l => count.set(l, (count.get(l) || 0) + 1));
     return labels.map(l => l && (count.get(l) || 0) > 1 ? "" : l);

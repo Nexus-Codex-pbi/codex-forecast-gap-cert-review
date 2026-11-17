@@ -263,6 +263,8 @@ export class Visual implements IVisual {
             // Fix round 4, item 1: one token-aware reading of each measure's format serves every surface (axis, gap
             // labels, tooltips, accessible names); "exact" raises precision rather than printing a nonzero value as zero.
             const actualFormat = new NumberFormat(actual.source.format, F), forecastFormat = new NumberFormat(forecast.source.format, F);
+            // Fix round 5, item 3: named Currency in a culture with no known currency prints the general number form and says so.
+            if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");
             const exact = (nf: NumberFormat) => (n: number | null) => n === null ? unavailable : nf.text(n, { mode: "exact" });
             const actualText = exact(actualFormat), forecastText = exact(forecastFormat);
             const units = String(s.comparison.displayUnits.value?.value ?? "auto");

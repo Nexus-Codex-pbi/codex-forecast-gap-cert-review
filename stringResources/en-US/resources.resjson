@@ -23,6 +23,7 @@
   "noticeOne": "1 note",
   "noticeMany": "{0} notes",
   "overflow": "Some calculations exceed the supported numeric range.",
+  "currencyUnknown": "Currency values are shown without a symbol: this visual cannot tell which currency the report uses.",
   "negativeBias": "Actuals sum below zero: bias divides by the size of that total, so positive still means the forecast ran high.",
   "mape": "MAPE",
   "bias": "Bias",

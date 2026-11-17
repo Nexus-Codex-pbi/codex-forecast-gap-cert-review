@@ -102,8 +102,9 @@ TABLE = {
     '0.0;"loss "0.0;"zero"': dict(a=("42.5", "loss 42.5", "zero"), f=("30.0", "loss 30.0", "zero"), g=("12.5", "loss 12.5", "zero"),
                                   gl=("+12.5", "loss 12.5", "zero"),
                                   tick=lambda v, d: "zero" if v == 0 else ("loss " + plain(v, d) if v < 0 else plain(v, d)), fd=1, k=1),
-    '"Confidential"': dict(a=("Confidential", M + "Confidential", "Confidential"), f=("Confidential", M + "Confidential", "Confidential"),
-                           g=("Confidential", M + "Confidential", "Confidential"), gl=("+Confidential", M + "Confidential", "Confidential"),
+    # Fix round 5, item 3 (Codex review 5 ruling): a literal-only format prints its literal with no invented sign; this
+    # row used to expect "−Confidential" for the negative row and "+Confidential" for the positive gap label.
+    '"Confidential"': dict(a=("Confidential",) * 3, f=("Confidential",) * 3, g=("Confidential",) * 3, gl=("Confidential",) * 3,
                            tick=None, fd=0, k=1),
     '00000': dict(a=("00043", M + "00043", "00000"), f=("00030", M + "00030", "00000"), g=("00013", M + "00013", "00000"),
                   gl=("+00013", M + "00013", "00000"), tick=lambda v, d: neg(v) + f"{abs(v):0{6 + d if d else 5}.{d}f}", fd=0, k=1),
