@@ -86,6 +86,8 @@ export interface TextOptions {
      *  accessible names). less: a "<" form at the format's precision (labels). tick: exponent instead. */
     mode?: "plain" | "exact" | "less" | "tick";
     expDigits?: number; forceExp?: boolean;
+    /** Fix round 5, item 2: mantissa digits (min = max) for an exponent, explicit or forced; axis ticks choose it. */
+    mantissa?: number;
 }
 const GENERAL = "#,0.###";
 const NAMED: Record<string, string> = { "general": GENERAL, "general number": GENERAL, "standard": "#,0.00", "fixed": "0.00",
@@ -240,35 +242,53 @@ export class NumberFormat {
     /** Mantissa and exponent from a's own decimal exponent plus `shift`, so a finite value never overflows. */
     private expBody(s: Section, a: number, shift: number, min: number, max: number, o: TextOptions): string {
         const spec = s.exp;
-        const p = spec ? max : Math.max(0, Math.min(20, o.expDigits ?? 3));
-        const [m, e] = a === 0 ? ["0", "0"] : a.toExponential(p).split("e");
-        const exponent = Number(e) + (a === 0 ? 0 : shift);
-        const mantissa = this.F.fixed(1, spec ? min : p, p, false).format(Number(m));
+        // Fix round 5, item 2: an explicit exponent mask honours the axis's mantissa digits too (it used to take the
+        // fixed-point decimals of the tick step, so tick 25 printed 3E+01).
+        const p = o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) : spec ? max : Math.max(0, Math.min(20, o.expDigits ?? 3));
+        const [m, exponent] = expParts(a, shift, p);
+        const mantissa = this.F.fixed(1, o.mantissa !== undefined ? p : spec ? min : p, p, false).format(Number(m));
         if (!spec) return `${mantissa}e${exponent < 0 ? MINUS : "+"}${Math.abs(exponent)}`;
         return `${mantissa}${spec.ch}${exponent < 0 ? MINUS : spec.plus ? "+" : ""}${String(Math.abs(exponent)).padStart(spec.zeros, "0")}`;
     }
 }
 
+/** Mantissa (Latin digits, `p` decimals) and decimal exponent of a * 10^shift, from a's own exponent so a finite value
+ *  never overflows. The one source of exponent digits: expBody prints these and tickTexts checks these. */
+function expParts(a: number, shift: number, p: number): [string, number] {
+    if (a === 0) return ["0", 0];
+    const [m, e] = a.toExponential(p).split("e");
+    return [m, Number(e) + shift];
+}
+/** True when the mantissa printed at `p` digits, times ten to its exponent, is the tick to 12 significant digits
+ *  (niceTicks' precision). Reads back the same digits expBody prints (expParts), not a separate computation. */
+function expStates(t: number, p: number): boolean {
+    if (t === 0) return true;
+    const [m, e] = expParts(Math.abs(t), 0, p);
+    return Math.abs(Number(`${m}e${e}`) - Math.abs(t)) <= Math.abs(t) * 1e-12;
+}
 /** Item 2 (fix round 4): labels for a whole tick set. Fixed point at the step's own decimals (never fewer than the
  *  format's), so every label states its tick exactly; when that needs more than 20 decimals, or a tick is too large
  *  for fixed point, an exponent with the fewest mantissa digits that still states every tick exactly. Distinct
- *  ticks never share a label: any label still shared (a text-only format) is dropped. */
+ *  ticks never share a label: any label still shared is dropped.
+ *  Fix round 5: an explicit exponent mask (0E+00, Scientific) always takes the exponent path, its mantissa digits
+ *  growing from the mask's own until every tick is stated exactly (item 2). */
 export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Units, minDigits: number): string[] {
     const scale = Math.pow(10, nf.shift) / u.divisor;
     const d = Math.max(decimalsFor(step * scale), minDigits);
     const base = { divisor: u.divisor, unit: u.suffix, mode: "plain" as const };
     const huge = ticks.some(t => t !== 0 && Math.log10(Math.abs(t)) + nf.shift - Math.log10(u.divisor) >= 15);
+    const explicit = nf.sections.some(s => !!s.exp);
     let labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d] }));
-    if (d > 20 || huge || !unique(ticks, labels)) {
-        // A tick is stated exactly when its mantissa reproduces it to 12 significant digits (niceTicks' precision).
-        for (let k = 1; k <= 16; k++) {
-            labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d], forceExp: t !== 0, expDigits: k }));
-            if (ticks.every(t => t === 0 || Math.abs(Number(t.toExponential(k)) - t) <= Math.abs(t) * 1e-12) && unique(ticks, labels)) break;
+    if (explicit || d > 20 || huge || !unique(ticks, labels)) {
+        const from = explicit ? Math.min(20, nf.positive.exp ? nf.positive.fracMin : 0) : 1;
+        for (let k = from; k <= 16; k++) {
+            labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d], forceExp: !explicit && t !== 0, mantissa: k }));
+            if (ticks.every(t => expStates(t, k)) && unique(ticks, labels)) break;
         }
     }
     const count = new Map<string, number>();
     labels.forEach(l => count.set(l, (count.get(l) || 0) + 1));
-    return labels.map(l => (count.get(l) || 0) > 1 ? "" : l);
+    return labels.map(l => l && (count.get(l) || 0) > 1 ? "" : l);
 }
 function unique(ticks: number[], labels: string[]): boolean {
     const seen = new Map<string, number>();
