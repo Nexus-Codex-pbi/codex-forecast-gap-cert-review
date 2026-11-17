@@ -1,0 +1,9 @@
+BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+    ITEM1 3390 strings compared over 3 locales x 14 formats x 3 styles; wrong 0
+PASS ITEM1-custom-formats-every-surface
+    ITEM1b 36 renders; wrong 0
+PASS ITEM1-scaled-masked-exponent-fallback
+    ITEM2 101 tick labels over 4 fixtures; wrong 0
+PASS ITEM2-small-domain-ticks-distinct-and-exact
+FAIL ITEM4-tiny-gap-not-zero: [('$0.0', 1e-06, 5e-07, 'columns', ['$0.0'], '+$<0.1', '$0.0000005', '$0.0000005'), ('$0.0', 1e-06, 5e-07, 'rows', ['$0.0'], '+$<0.1', '$0.0000005', '$0.0000005'), ('$0.0', 5e-07, 1e-06, 'columns', ['$0.0'], '−$<0.1', '−$0.0000005', '−$0.0000005'), ('$0.0', 5e-07, 1e-06, 'rows', ['$0.0'], '−$<0.1', '−$0.0000005', '−$0.0000005'), ('0.0', 5e-324, 0, 'columns', ['0.0'], '+<0.1', '4.941e−324', '4.941e−324'), ('0.0', 5e-324, 0, 'rows', ['0.0'], '+<0.1', '4.941e−324', '4.941e−324'), ('0.0;(0.0)', 0.004, 0, 'columns', ['0.0'], '+<0.1', '0.004', '0.004'), ('0.0;(0.0)', 0.004, 0, 'rows', ['0.0'], '+<0.1', '0.004', '0.004'), ('0.0;(0.0)', 0, 0.004, 'columns', ['0.0'], '(<0.1)', '(0.004)', '(0.004)'), ('0.0;(0.0)', 0, 0.004, 'rows', ['0.0'], '(<0.1)', '(0.004)', '(0.004)')]
+FIX4 3/4 checks passed; 0 harness errors

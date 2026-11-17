@@ -253,8 +253,25 @@ export class NumberFormat {
  *  for fixed point, an exponent with the fewest mantissa digits that still states every tick exactly. Distinct
  *  ticks never share a label: any label still shared (a text-only format) is dropped. */
 export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Units, minDigits: number): string[] {
-    const d = Math.max(Math.min(6, decimalsFor(step * Math.pow(10, nf.shift) / u.divisor)), minDigits);
-    return ticks.map(t => nf.text(t, { digits: [d, d], divisor: u.divisor, unit: u.suffix, mode: "tick", expDigits: 1 }));
+    const scale = Math.pow(10, nf.shift) / u.divisor;
+    const d = Math.max(decimalsFor(step * scale), minDigits);
+    const base = { divisor: u.divisor, unit: u.suffix, mode: "plain" as const };
+    const huge = ticks.some(t => t !== 0 && Math.log10(Math.abs(t)) + nf.shift - Math.log10(u.divisor) >= 15);
+    let labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d] }));
+    if (d > 20 || huge || !unique(ticks, labels)) {
+        // A tick is stated exactly when its mantissa reproduces it to 12 significant digits (niceTicks' precision).
+        for (let k = 1; k <= 16; k++) {
+            labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d], forceExp: t !== 0, expDigits: k }));
+            if (ticks.every(t => t === 0 || Math.abs(Number(t.toExponential(k)) - t) <= Math.abs(t) * 1e-12) && unique(ticks, labels)) break;
+        }
+    }
+    const count = new Map<string, number>();
+    labels.forEach(l => count.set(l, (count.get(l) || 0) + 1));
+    return labels.map(l => (count.get(l) || 0) > 1 ? "" : l);
+}
+function unique(ticks: number[], labels: string[]): boolean {
+    const seen = new Map<string, number>();
+    return labels.every((l, i) => { const t = seen.get(l); if (t !== undefined && t !== ticks[i]) return false; seen.set(l, ticks[i]); return true; });
 }
 
 /** formatModelNumber's role, through the token-aware reader above. */
