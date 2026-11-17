@@ -12,6 +12,7 @@ import statistics
 import subprocess
 import sys
 from pathlib import Path
+CHROME = os.environ.get("FG_CHROME") or None  # fix round 4: the browser executable under test
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -576,7 +577,7 @@ def main():
         raise SystemExit(2)
     failed, errored = [], []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("FG_CHROME") or None, ignore_default_args=["--hide-scrollbars"])
+        browser = pw.chromium.launch(headless=True, executable_path=CHROME, ignore_default_args=["--hide-scrollbars"])
         print(f"BROWSER {browser.version} {os.environ.get('FG_CHROME') or 'playwright default'}", flush=True)
         page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
         errors = []
