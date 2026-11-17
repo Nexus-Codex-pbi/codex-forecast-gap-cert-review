@@ -116,6 +116,9 @@ MUTANTS = [
     # Item 6: an isolated Forecast value has a point mark in Lines.
     ("I6-forecast-ring-gone", R, 'if (!columns && r.forecast !== null && isolated(i, "forecast"))', "if (false)", ("fix3", ["ITEM6"])),
     ("I6-isolated-means-first-only", R, '(i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null)', "n === 1", ("fix3", ["ITEM6"])),
+    # Item 7: the Forecast caption is never placed where a bar paints over it, and moves rather than drops.
+    ("I7-caption-avoid-off", R, "placer, bounds: [chartLeft, chartRight], avoid })) break;", "placer, bounds: [chartLeft, chartRight] })) break;", ("fix3", ["ITEM7"])),
+    ("I7-below-spots-gone", R, "if (below + cf * .3 <= bottom + lane) spots.push(", "if (false) spots.push(", ("fix3", ["ITEM7"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),

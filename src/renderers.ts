@@ -183,10 +183,22 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= height) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] });
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
+    const barWidth = Math.max(.5, cell * .7);
     if (columns) {
-        const cy = y(0) - 4, cf = Math.max(9, Math.round(font * .85));
-        label(svg, p.text("forecast"), chartLeft + 2, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, placer }) ||
-            label(svg, p.text("forecast"), chartRight - 2, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, anchor: "end", placer });
+        // Item 7 (fix round 3): the caption is drawn before the bars, so it must not sit where a bar will paint
+        // over it. Candidates: above the zero line at the left, then right, then below it left, right; a box
+        // that meets any bar (1 px pad) is rejected; with no free spot the caption is omitted (the legend and
+        // each bar's aria-label still state the formula).
+        const zy = y(0), cf = Math.max(9, Math.round(font * .85));
+        const bars: Box[] = [];
+        rows.forEach((r, i) => { if (r.gap !== null) { const yy = y(r.gap); bars.push({ l: x(i) - barWidth / 2, r: x(i) + barWidth / 2, t: Math.min(yy, zy), b: Math.max(yy, zy + 1) }); } });
+        const avoid = (b: Box) => bars.some(o => Math.min(o.r, b.r + 1) - Math.max(o.l, b.l - 1) > 0 && Math.min(o.b, b.b + 1) - Math.max(o.t, b.t - 1) > 0);
+        const below = zy + cf * .95 + 3;
+        const spots: [number, number, "start" | "end"][] = [[chartLeft + 2, zy - 4, "start"], [chartRight - 2, zy - 4, "end"]];
+        if (below + cf * .3 <= bottom + lane) spots.push([chartLeft + 2, below, "start"], [chartRight - 2, below, "end"]);
+        for (const [cx, cy, anchor] of spots) {
+            if (label(svg, p.text("forecast"), cx, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, anchor, placer, bounds: [chartLeft, chartRight], avoid })) break;
+        }
     }
     // Item 6 (fix round 3): a value with no drawn neighbour (a single period, or one between blanks) has no
     // line segment, so Lines gives it a point mark: a Forecast ring, an Actual dot (the Actual dot otherwise
@@ -266,7 +278,6 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                 "stroke-dasharray": key === "forecast" ? "4 3" : "none", class: `fg-${key}-line` });
         }
     }
-    const barWidth = Math.max(.5, cell * .7);
     const valueFits = columns && lane > 0;
     rows.forEach((r, i) => {
         const group = node(svg, "g");

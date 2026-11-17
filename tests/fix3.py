@@ -329,6 +329,9 @@ def item7(page):
     print(f"    ITEM7 {n} renders; caption shown in {len(shown)} (at >= 640 wide: {len(big)} of 16); overpainted {len(bad)}")
     assert not bad, bad[:6]
     assert len(big) == 16, ("caption missing at a large size", sorted(set(shown)))
+    # For these fixtures a free spot exists at every size (moving below the zero line at 200x150), so the
+    # caption must be moved there, not dropped.
+    assert len(shown) == n, ("caption dropped although a free spot exists", n - len(shown), sorted(set((t, sz, f) for t in ("light", "dark", "hc", "bare-dark") for sz in ((200, 150), (300, 200), (640, 360), (1280, 720)) for f in ("five", "business")) - set(shown))[:4])
 
 
 # ---------------- Item 8: the default gap fill reaches 3:1 against what is behind it ----------------
