@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 CHROME = os.environ.get("FG_CHROME") or None  # fix round 4: the browser executable under test
 from playwright.sync_api import sync_playwright
+from harness_page import page_html, assert_mode, bundle_path  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tests/out"
@@ -451,8 +452,9 @@ def main():
         page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.set_content("<html><head></head><body style='margin:0'></body></html>")
-        page.add_script_tag(path=str(OUT / "bundle/visual.js"))
+        page.set_content(page_html())
+        print(f"DOCUMENT {assert_mode(page)}", flush=True)
+        page.add_script_tag(path=bundle_path())
         page.add_script_tag(path=str(ROOT / "tests/host.js"))
         for name, fn in CHECKS:
             if wanted and not any(w in name for w in wanted):

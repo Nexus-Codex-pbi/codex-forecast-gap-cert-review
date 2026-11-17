@@ -1,0 +1,48 @@
+Item 7: the existing suites at ec4b7d7 (src unchanged), once per document mode.
+--- quirks (no doctype, the old page)
+HEAD ec4b7d7 dirty=6 FG_DOCTYPE=quirks
+uptime-before  08:27:16 up 20:21,  9 users,  load average: 69.85, 46.27, 35.85
+tsc rc=0 secs=8 :: 
+eslint rc=0 secs=3 :: 
+schema rc=0 secs=1 :: SCHEMA OK: API 5.11.0; 3 roles; 1 mapping; 1000-row window; canonical vendors byte-identical 
+model rc=0 secs=5 :: MODEL 71/71 independent fixtures passed; worst mape/bias distance 2 ulps (tolerance 2) 
+fix2unit rc=0 secs=1 :: FIX2-UNIT 12/12 checks passed; percent fuzz 80808 values, zero-looking outputs 0 
+fix3unit rc=0 secs=2 :: FIX3-UNIT 3/3 checks passed; 0 harness errors 
+build rc=0 secs=6 :: 
+fix1 rc=0 secs=57 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX1 34/34 checks passed; 0 harness errors 
+fix2 rc=0 secs=50 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX2 16/16 checks passed; 0 harness errors 
+fix3 rc=0 secs=50 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX3 13/13 checks passed; 0 harness errors 
+fix4 rc=2 secs=281 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX4 16/17 checks passed; 1 harness errors 
+browser rc=0 secs=128 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome  overlapFindings [] pageErrors [] layoutCases 345
+anchors rc=0 secs=0 :: ANCHORS 114/114 unique; stale [] 
+uptime-after  08:37:08 up 20:30,  9 users,  load average: 78.65, 75.87, 56.47
+DONE
+fix4 ITEM5 rerun (quirks): the ERROR above was my own edit to tests/fix2.py landing mid-run (ImportError), not a product result
+    ITEM5 short plots: 30 renders, period axis drawn on 20, 0 with under 1.5 label heights of data room
+PASS ITEM5-short-plot-period-axis-yields-to-data
+FIX4 1/1 checks passed; 0 harness errors
+--- standards (<!doctype html>)
+HEAD ec4b7d7 dirty=8 FG_DOCTYPE=standards
+uptime-before  08:37:08 up 20:30,  9 users,  load average: 78.65, 75.87, 56.47
+build rc=0 secs=8 :: 
+fix1 rc=0 secs=50 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome DOCUMENT CSS1Compat FIX1 34/34 checks passed; 0 harness errors 
+fix2 rc=0 secs=43 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome DOCUMENT CSS1Compat FIX2 16/16 checks passed; 0 harness errors 
+fix3 rc=0 secs=38 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome DOCUMENT CSS1Compat FIX3 13/13 checks passed; 0 harness errors 
+fix4 rc=0 secs=251 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome DOCUMENT CSS1Compat FIX4 17/17 checks passed; 0 harness errors 
+browser rc=0 secs=114 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome DOCUMENT CSS1Compat  overlapFindings [] pageErrors [] layoutCases 345
+uptime-after  08:45:32 up 20:39,  9 users,  load average: 49.10, 46.38, 49.22
+DONE
+--- printed output, quirks vs standards, timing lines excluded: identical for fix1, fix2, fix3, browser; fix4 differs only by the ITEM5 race above
+--- element geometry, both modes, same bundle (scratch fg_fix5_modes.py):
+MODES quirks=BackCompat standards=CSS1Compat; 225 renders compared; differing 0
+--- the new bounding-rect checks, control (scratch fg_fix5_rectcheck.py): clean renders report nothing; a collapsed svg / zero-size text is reported in both modes
+BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+DOCUMENT BackCompat
+lines clean ([], []) collapsed (['svg 692x310 drawn 0x0'], ['MAPE 74.9%'])
+columns clean ([], []) collapsed (['svg 692x308 drawn 0x0'], ['74.9%'])
+rows clean ([], []) collapsed (['svg 692x20 drawn 0x0', 'svg 692x260 drawn 0x0'], ['MAPE 74.9%'])
+BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+DOCUMENT CSS1Compat
+lines clean ([], []) collapsed (['svg 692x310 drawn 0x0'], ['MAPE 74.9%'])
+columns clean ([], []) collapsed (['svg 692x308 drawn 0x0'], ['74.9%'])
+rows clean ([], []) collapsed (['svg 692x20 drawn 0x0', 'svg 692x260 drawn 0x0'], ['MAPE 74.9%'])

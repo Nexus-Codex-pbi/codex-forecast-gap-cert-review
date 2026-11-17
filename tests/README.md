@@ -63,3 +63,8 @@ No actual Desktop host, report-page tooltips, screen reader, offer provisioning,
 - `tests/mutate.py` counts a mutant as killed only on exit 1 with a summary line and a `FAIL` line for a selected check. Build failure, ERROR, exit 2, a missing summary, zero selected checks or an unknown case are reported as HARNESS ERROR, and the run exits nonzero. Each JSON line keeps a `legacy` field with what the old rule would have said.
   - `--anchors` checks that every mutant anchor occurs exactly once. Run it after every source edit.
   - `--self-test` injects 12 controls (build failure, syntax error, a harness exception in each runner, an unknown case, a real kill, a survivor) and checks each is classified correctly.
+
+## Fix Round 5
+
+- Item 7: every browser suite loads one harness page (`tests/harness_page.py`), now `<!doctype html>` (standards mode, as Power BI hosts a visual). Before the change every suite ran in quirks mode. `FG_DOCTYPE=quirks` reproduces the old page for comparison only; each suite prints `DOCUMENT CSS1Compat` (or `BackCompat`) and refuses to run if the page is in the other mode. Suites load the bundle from `$FG_OUT/bundle` when FG_OUT is set (else `tests/out/bundle`); `mutate.py` strips FG_OUT from each mutant's environment so a mutant always builds and runs its own copy.
+- The paint (`fix1.PAINT`) and glyph (`fix4.GLYPHS`) checks no longer trust `display` alone: a text element or svg that asks for a size but has an empty bounding box is reported as `zero`.

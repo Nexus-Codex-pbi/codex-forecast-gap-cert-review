@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from harness_page import page_html, assert_mode, bundle_path  # noqa: E402
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,8 +42,9 @@ def main():
     with sync_playwright() as pw:
         browser = launch(pw)
         page = browser.new_page(viewport={"width": 1300, "height": 760}, device_scale_factor=1)
-        page.set_content("<html><head></head><body style='margin:0'></body></html>")
-        page.add_script_tag(path=str(ROOT / "tests/out/bundle/visual.js"))
+        page.set_content(page_html())
+        print(f"DOCUMENT {assert_mode(page)}", flush=True)
+        page.add_script_tag(path=bundle_path())
         page.add_script_tag(path=str(ROOT / "tests/host.js"))
         for style in ("lines", "columns", "rows"):
             pad, label = 12, 18

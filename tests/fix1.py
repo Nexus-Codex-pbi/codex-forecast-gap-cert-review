@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 CHROME = os.environ.get("FG_CHROME") or None  # fix round 4: the browser executable under test
 from playwright.sync_api import sync_playwright
+from harness_page import page_html, assert_mode, bundle_path  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tests/out"
@@ -71,11 +72,13 @@ def ratio(a, b):
 
 
 PAINT = """() => {
- const root=document.querySelector('.forecast-gap'), out={text:[],chrome:[],rootBg:getComputedStyle(root).backgroundColor};
+ const root=document.querySelector('.forecast-gap'), out={text:[],chrome:[],zero:[],rootBg:getComputedStyle(root).backgroundColor};
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let n;
  while(n=walker.nextNode()){
   const el=n.parentElement; if(!n.textContent.trim()||el.closest('title'))continue;
   const cs=getComputedStyle(el); if(cs.display==='none'||cs.visibility==='hidden')continue;
+  // Fix round 5, item 7: display alone is not drawn; a text box of zero size (a unitless size in standards mode) is reported.
+  const box=el.getBoundingClientRect(); if(box.width<1||box.height<1){out.zero.push(n.textContent.slice(0,40));continue;}
   out.text.push({t:n.textContent.slice(0,40),c:el instanceof SVGElement?cs.fill:cs.color});
  }
  root.querySelectorAll('svg line').forEach(l=>{ if(!l.closest('[role=button]')&&!l.closest('.fg-legend')) out.chrome.push({t:'line',c:getComputedStyle(l).stroke}); });
@@ -149,6 +152,8 @@ def f2(page):
                 mount(page, cfg(style, mode=mode, page=pg, pageForeground=fg, objects={"background": {"show": False}}))
                 paint = page.evaluate(PAINT)
                 n += 1
+                if paint["zero"]:
+                    bad.append((pg, mode, style, "text drawn at zero size", paint["zero"][:3]))
                 bg = parse_rgb(paint["rootBg"])
                 if bg and bg[3] > 0:
                     bad.append((pg, mode, style, "root painted", paint["rootBg"]))
@@ -583,8 +588,9 @@ def main():
         page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.set_content("<html><head></head><body style='margin:0'></body></html>")
-        page.add_script_tag(path=str(OUT / "bundle/visual.js"))
+        page.set_content(page_html())
+        print(f"DOCUMENT {assert_mode(page)}", flush=True)
+        page.add_script_tag(path=bundle_path())
         page.add_script_tag(path=str(ROOT / "tests/host.js"))
         for name, fn in CHECKS:
             if wanted and not any(w in name for w in wanted):

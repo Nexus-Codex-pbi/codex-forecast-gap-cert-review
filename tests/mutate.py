@@ -167,7 +167,9 @@ MUTANTS = [
 
 
 def run(cmd, cwd):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    # Fix round 5: FG_OUT never leaks into a mutant copy, so its build and its suites both use the copy's tests/out.
+    env = {k: v for k, v in os.environ.items() if k != "FG_OUT"}
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env=env)
 
 
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",

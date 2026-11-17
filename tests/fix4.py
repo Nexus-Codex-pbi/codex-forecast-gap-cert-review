@@ -324,6 +324,8 @@ def item3(page):
                         if r < 3.0:
                             bad.append((f"{sname}/{mode}/{fg}", keep, style, size, "mark", m["k"], m["c"], round(r, 3)))
                     p = page.evaluate(PAINT)
+                    if p["zero"]:
+                        bad.append((f"{sname}/{mode}/{fg}", keep, style, size, "text", "drawn at zero size", str(p["zero"][:3]), 0))
                     for t in p["text"]:
                         n += 1
                         r = ratio(parse_rgb(t["c"])[:3], page_rgb)
@@ -543,11 +545,16 @@ def item6_monotone(page):
 
 
 GLYPHS = r"""() => {
-  const out = {overlap: [], hit: [], half: [], texts: 0};
+  const out = {overlap: [], hit: [], half: [], zero: [], texts: 0};
   for (const svg of document.querySelectorAll('.forecast-gap svg')) {
     const W = svg.width.baseVal.value, H = svg.height.baseVal.value;
+    // Fix round 5, item 7: an svg whose attributes ask for a size but whose box is empty (or the reverse) is collapsed.
+    // (The attributes, not width.baseVal, which follows the CSS box and so reads 0 for a collapsed svg.)
+    const AW = +(svg.getAttribute('width') || 0), AH = +(svg.getAttribute('height') || 0), SB = svg.getBoundingClientRect();
+    if (AW >= 1 && AH >= 1 && (SB.width < 1 || SB.height < 1)) out.zero.push('svg ' + AW + 'x' + AH + ' drawn ' + SB.width + 'x' + SB.height);
     if (!W || !H) continue;
     const els = [...svg.querySelectorAll('text')].filter(t => t.textContent && getComputedStyle(t).display !== 'none');
+    for (const t of els) { const b = t.getBoundingClientRect(); if (b.width < 1 || b.height < 1) out.zero.push('text ' + t.textContent); }
     const glyphs = els.map(t => { const g = []; for (let k = 0; k < t.getNumberOfChars(); k++) { if (!t.textContent[k].trim()) continue; const e = t.getExtentOfChar(k); g.push([e.x, e.y, e.x + e.width, e.y + e.height]); } return g; });
     out.texts += els.length;
     const tag = t => (t.getAttribute('class') || 'text') + ':' + t.textContent;
@@ -597,7 +604,7 @@ def item6_glyphs(page):
                         r = page.evaluate(GLYPHS)
                         n += 1
                         texts_seen += r["texts"]
-                        for kind in ("overlap", "hit", "half"):
+                        for kind in ("overlap", "hit", "half", "zero"):
                             if r[kind]:
                                 bad.append((style, name, size, d, mode, kind, r[kind][:3]))
     print(f"    ITEM6 glyph check: {n} renders, {texts_seen} text elements, {len(bad)} failing")
