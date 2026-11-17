@@ -91,7 +91,7 @@ MUTANTS = [
     ("bg-click-clear-gone", V, "this.selection.clear().then(() => this.applySelection());\n    };", "};", ("fix2", ["MUT2-background-click"])),
     ("placer-tolerance-12", R, "Math.max(o.l, b.l) > -1 &&", "Math.max(o.l, b.l) > -12 &&", ("unit", None)),
     ("yy-is-yyyy", F, 'case "yy": return pad(d.getFullYear() % 100);', 'case "yy": return pad(d.getFullYear(), 4);', ("fix2", ["MUT2-two-digit-year"])),
-    ("exp-threshold-1e30", F, "const exp = Math.abs(v) >= 1e15 ||", "const exp = Math.abs(v) >= 1e30 ||", ("fix2", ["MUT2-exponent"])),
+    ("exp-threshold-1e30", F, "const exp = !Number.isFinite(v) || Math.abs(v) >= 1e15 ||", "const exp = !Number.isFinite(v) || Math.abs(v) >= 1e30 ||", ("fix2", ["MUT2-exponent"])),
     ("allow-interactions-ignored", V, "if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;", "if (!this.marks[i]) return;", ("fix2", ["MUT2-allow-interactions"])),
     ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
     # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
@@ -109,6 +109,10 @@ MUTANTS = [
     ("I2-final-check-gone", R, "return ok ? { ticks, step } : fallback;", "return { ticks, step };", ("unit3", ["U2"])),
     # Item 4: the last dot is part of its row's mark.
     ("I4-last-dot-outside-group", R, 'if (lastLabel && i === n - 1) node(group, "circle"', 'if (lastLabel && i === n - 1) node(svg, "circle"', ("fix3", ["ITEM4"])),
+    # Item 5: finite percent values never print Infinity.
+    ("I5-scaled-percent-overflows", F, "percent ? percentExponent(n, 1) :", "percent ? uminus(Math.abs(v).toExponential(1)) :", ("unit3", ["U5"])),
+    ("I5-single-percent-overflows", F, "if (!Number.isFinite(v) || Math.abs(v) >= 1e15) return `${n < 0 ? \"-\" : \"\"}${percentExponent(n, Math.max(1, d))}%`;", "", ("unit3", ["U5"])),
+    ("I5-scaled-percent-overflows-browser", F, "percent ? percentExponent(n, 1) :", "percent ? uminus(Math.abs(v).toExponential(1)) :", ("fix3", ["ITEM5"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),

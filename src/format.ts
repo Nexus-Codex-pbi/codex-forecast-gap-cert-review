@@ -75,6 +75,13 @@ export function modelNumber(format: string | null | undefined, F: Formatters): N
     }
     return single(format, F);
 }
+/** Item 5 (fix round 3): |n| x 100 in exponent form, built from n's own decimal exponent (+2), so a finite
+ *  value near Number.MAX_VALUE never overflows to "Infinity%". */
+function percentExponent(n: number, digits: number): string {
+    const [mantissa, e] = Math.abs(n).toExponential(Math.max(0, Math.min(20, digits))).split("e");
+    const exponent = Number(e) + 2;
+    return uminus(`${mantissa}e${exponent >= 0 ? "+" : ""}${exponent}`);
+}
 /** True when `n` prints as zero under `format`'s fraction digits (percent scaled by 100 first). */
 function zeroAt(format: string, F: Formatters, n: number): boolean {
     const f = format.replace(/\\(.)/g, "$1"), { min, max } = fractionDigitsFor(f);
@@ -83,7 +90,14 @@ function zeroAt(format: string, F: Formatters, n: number): boolean {
 function single(format: string, F: Formatters): NumberFn {
     if (format.indexOf("\\") >= 0) format = format.replace(/\\(.)/g, "$1");
     const { min, max } = fractionDigitsFor(format);
-    if (format.indexOf("%") >= 0) { const nf = F.nf(min, max, false); return n => `${nf.format(F.roundsToZero(n * 100, Math.max(min, max)) ? 0 : n * 100)}%`; }
+    if (format.indexOf("%") >= 0) {
+        const nf = F.nf(min, max, false), d = Math.max(min, max);
+        return n => {
+            const v = n * 100;
+            if (!Number.isFinite(v) || Math.abs(v) >= 1e15) return `${n < 0 ? "-" : ""}${percentExponent(n, Math.max(1, d))}%`;
+            return `${nf.format(F.roundsToZero(v, d) ? 0 : v)}%`;
+        };
+    }
     const symbol = currencySymbol(format);
     const nf = F.nf(min, max), digits = Math.max(min, max);
     if (symbol) return n => `${n < 0 && !F.roundsToZero(n, digits) ? "-" : ""}${symbol}${nf.format(Math.abs(n))}`;
@@ -118,9 +132,10 @@ export function scaledNumber(format: string | null | undefined, F: Formatters, u
         const v = percent ? n * 100 : n / units.divisor;
         const zero = F.roundsToZero(v, digits);
         // Item 2: with `tiny` (axis ticks), a nonzero tick that would print as zero uses an exponent instead.
-        const exp = Math.abs(v) >= 1e15 || (tiny && v !== 0 && zero);
+        const exp = !Number.isFinite(v) || Math.abs(v) >= 1e15 || (tiny && v !== 0 && zero);
         const sign = v === 0 || (zero && !exp) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
-        const body = exp ? uminus(Math.abs(v).toExponential(1)) : nf.format(Math.abs(v));
+        // Item 5: a percent exponent is derived from n itself; n * 100 can overflow for finite n.
+        const body = !exp ? nf.format(Math.abs(v)) : percent ? percentExponent(n, 1) : uminus(Math.abs(v).toExponential(1));
         return `${sign}${symbol}${body}${percent ? "%" : units.suffix}`;
     };
 }
