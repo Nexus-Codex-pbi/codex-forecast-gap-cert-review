@@ -21,6 +21,8 @@ function load(file, extra = "", globals = {}) {
 }
 const failures = [];
 let checks = 0;
+// Fix round 3: an exception outside an ok() assertion is a harness error (exit 2), never a caught mutant.
+process.on("uncaughtException", e => { console.log(`ERROR harness: ${e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e}`); process.exit(2); });
 const ok = (cond, msg) => { checks++; if (!cond) failures.push(msg); };
 
 // ---- placer-tolerance: boxes 2 px apart both fit; 0.5 px apart or overlapping collide ----
@@ -67,4 +69,4 @@ for (const digits of [1, 2]) for (const signed of [false, true]) {
     }
 }
 console.log(`FIX2-UNIT ${checks - failures.length}/${checks} checks passed; percent fuzz ${fuzzed} values, zero-looking outputs ${failures.filter(f => f.startsWith("percentFn")).length}`);
-if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
+if (failures.length) { console.log(failures.map(f => `FAIL ${f}`).join("\n")); process.exit(1); }

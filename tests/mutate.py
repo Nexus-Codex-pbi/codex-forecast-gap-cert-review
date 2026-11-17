@@ -1,18 +1,28 @@
-"""Fix round 1 mutation runner.
+"""Mutation runner (fix rounds 1-3).
 
 Each mutant: copy the repository (node_modules symlinked) to scratch, apply ONE exact source edit
 (the anchor must occur exactly once), rebuild the harness bundle and run only the named check(s)
-that must catch it. The control applies no edit and must pass. Run serially; never under `timeout`.
+that must catch it. Run serially; never under `timeout`.
 
-    python3 -B tests/mutate.py [name-substring ...]
+Fix round 3 (Codex review 3, item 3): a mutant is KILLED only when its gate runner exits 1, prints its
+completed summary line, and prints at least one `FAIL <name>` line for a selected check. A build failure,
+an `ERROR` line (harness exception), exit 2, a missing summary, an empty or unknown selection, or an
+unexplained nonzero exit is a HARNESS ERROR: it never counts as a kill and makes the run exit nonzero.
+The control (no edit) always runs, even under a name filter, and must survive with its checks passing.
+
+    python3 -B tests/mutate.py [name-substring ...]   run mutants (control always included)
+    python3 -B tests/mutate.py --anchors              every anchor occurs exactly once (no build)
+    python3 -B tests/mutate.py --self-test            injected controls for the runner itself
 """
-import json, os, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 V, R, M, F, S = "src/visual.ts", "src/renderers.ts", "src/model.ts", "src/format.ts", "style/visual.less"
 
-# (name, file, anchor, replacement, gate) ; gate = "model" or a list of fix1.py check-name substrings.
+# (name, file, anchor, replacement, gate). gate: "model" (model-tests.cjs, all fixtures); a list of fix1.py
+# check-name substrings; ("fix2", [...]) / ("fix3", [...]) for those suites; ("unit", None) fix2-unit.cjs;
+# ("unit3", [...]) fix3-unit.cjs.
 MUTANTS = [
     ("control", M, "export function compute", "export function compute", ["F1", "F2", "F7", "MUT-"]),
     # Reviewer's eleven, re-anchored to the fix-1 source.
@@ -84,62 +94,186 @@ MUTANTS = [
     ("exp-threshold-1e30", F, "if (Math.abs(v) >= 1e15)", "if (Math.abs(v) >= 1e30)", ("fix2", ["MUT2-exponent"])),
     ("allow-interactions-ignored", V, "if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;", "if (!this.marks[i]) return;", ("fix2", ["MUT2-allow-interactions"])),
     ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
+    # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
+    ("MUT3-meta-select-gone", V, "this.select(i, e.ctrlKey || e.metaKey);\n        });", "this.select(i, e.ctrlKey);\n        });", ("fix3", ["MUT3-meta"])),
+    ("MUT3-blur-tooltip-noop", V, 'on("focusout", () => this.hideTooltip());', 'on("focusout", () => undefined);', ("fix3", ["MUT3-blur"])),
+    ("MUT3-menu-coordinate-zero", V, "{ x: event.clientX, y: event.clientY }", "{ x: 0, y: 0 }", ("fix3", ["MUT3-context-menu"])),
+    ("MUT3-home-to-last", V, 'else if (e.key === "Home") this.moveFocus(0);', 'else if (e.key === "Home") this.moveFocus(this.marks.length - 1);', ("fix3", ["MUT3-home"])),
+    ("MUT3-forecast-tooltip-actual", V, "value: forecastText(row.forecast) }", "value: actualText(row.actual) }", ("fix3", ["MUT3-tooltip"])),
+    # Item 1: sign and zero decided numerically.
+    ("I1-currency-ascii-test-back", F, '${n < 0 && !F.roundsToZero(n, digits) ? "-" : ""}${symbol}', '${n < 0 && /[1-9]/.test(nf.format(Math.abs(n))) ? "-" : ""}${symbol}', ("unit3", ["U1"])),
+    ("I1-paren-ascii-test-back", F, "if (paren) return zeroAt(negative.slice(1, -1), F, n) ? positive(0)", "if (paren) return !/[1-9]/.test(paren(Math.abs(n))) ? positive(0)", ("unit3", ["U1"])),
+    ("I1-scaled-ascii-test-back", F, 'const sign = () => F.roundsToZero(v, digits) ? ""', 'const sign = () => !/[1-9]/.test(nf.format(Math.abs(v))) ? ""', ("fix3", ["ITEM1"])),
+    ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
+    ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),
 ]
+
 
 
 def run(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
 
 
+SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
+           "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) "}
+
+
+def gate_command(gate):
+    """(kind, needs_build, command, selectors); selectors None means every FAIL line counts."""
+    if gate == "model":
+        return "model", False, ["node", "tests/model-tests.cjs"], None
+    if isinstance(gate, list):
+        return "fix1", True, ["python3", "-B", "tests/fix1.py", *gate], gate
+    kind, names = gate
+    if kind == "unit":
+        return "unit", False, ["node", "tests/fix2-unit.cjs"], None
+    if kind == "unit3":
+        return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
+    if kind in ("fix2", "fix3"):
+        return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
+    raise ValueError(f"unknown gate {gate!r}")
+
+
+def classify(kind, selectors, g):
+    """'killed' | 'survived' | 'error', with the reason. Pure function of the runner's output."""
+    lines = (g.stdout + g.stderr).splitlines()
+    summary = [l for l in lines if re.match(SUMMARY[kind], l)]
+    errors = [l for l in lines if l.startswith("ERROR")]
+    fails = [l for l in lines if l.startswith("FAIL ")]
+    named = [l for l in fails if selectors is None or any(l[5:].startswith(w) or w in l[5:].split(":")[0] for w in selectors)]
+    if errors or g.returncode == 2:
+        return "error", (errors or lines[-1:])[:3]
+    if not summary:
+        return "error", ["no completed summary line"] + lines[-2:]
+    total = int(re.match(SUMMARY[kind], summary[-1]).group(1))
+    if total == 0:
+        return "error", ["zero checks selected"]
+    if g.returncode == 0:
+        return ("survived", summary[-1:]) if not fails else ("error", ["exit 0 with FAIL lines"] + fails[:2])
+    if g.returncode == 1 and named:
+        return "killed", named[:3]
+    return "error", [f"exit {g.returncode} without a FAIL for a selected check"] + (fails or lines)[-2:]
+
+
+def run_one(name, rel, anchor, repl, gate, scratch):
+    d = scratch / name
+    shutil.copytree(ROOT, d, ignore=shutil.ignore_patterns("node_modules", ".git", "out", ".tmp", "dist", "webpack.statistics*"))
+    os.symlink(ROOT / "node_modules", d / "node_modules")
+    t0 = time.time()
+    try:
+        p = d / rel
+        text = p.read_text()
+        count = text.count(anchor)
+        if count != 1:
+            return dict(name=name, status="error", why=[f"anchor count {count}"], secs=0)
+        p.write_text(text.replace(anchor, repl))
+        try:
+            kind, needs_build, cmd, selectors = gate_command(gate)
+        except ValueError as e:
+            return dict(name=name, status="error", why=[str(e)], secs=0)
+        if needs_build:
+            b = run(["node", "tests/build.cjs"], d)
+            if b.returncode != 0:
+                tail = [l for l in (b.stdout + b.stderr).splitlines() if l.strip()][:2]
+                return dict(name=name, status="error", why=["build failed"] + [l[:200] for l in tail], secs=round(time.time() - t0), legacy="caught")
+        g = run(cmd, d)
+        status, why = classify(kind, selectors, g)
+        # legacy: the pre-fix-3 rule (any nonzero exit, or a failed build, counted as caught), kept for the self-test.
+        return dict(name=name, gate=gate, status=status, why=[w[:220] for w in why], secs=round(time.time() - t0),
+                    legacy="caught" if g.returncode != 0 else "survived")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def select(wanted):
+    """The control plus every mutant whose name contains a filter; an unmatched filter is an error."""
+    chosen = [m for m in MUTANTS if m[0] != "control" and (not wanted or any(w in m[0] for w in wanted))]
+    unmatched = [w for w in wanted if not any(w in m[0] for m in MUTANTS if m[0] != "control")]
+    return [m for m in MUTANTS if m[0] == "control"] + chosen, unmatched
+
+
+def anchors():
+    bad = [(m[0], m[1], (ROOT / m[1]).read_text().count(m[2])) for m in MUTANTS if (ROOT / m[1]).read_text().count(m[2]) != 1]
+    print(f"ANCHORS {len(MUTANTS) - len(bad)}/{len(MUTANTS)} unique; stale {bad}")
+    return 1 if bad else 0
+
+
 def main():
-    wanted = sys.argv[1:]
+    args = sys.argv[1:]
+    if args == ["--anchors"]:
+        raise SystemExit(anchors())
+    if args == ["--self-test"]:
+        raise SystemExit(self_test())
+    todo, unmatched = select(args)
+    if unmatched or len(todo) < 2:
+        print(f"MUTATIONS ERROR: selection {args} matched no mutant {unmatched}")
+        raise SystemExit(2)
     scratch = Path(tempfile.mkdtemp(prefix="fg-mut-"))
     results = []
     try:
-        for name, rel, anchor, repl, gate in MUTANTS:
-            if wanted and not any(w in name for w in wanted):
-                continue
-            d = scratch / name
-            shutil.copytree(ROOT, d, ignore=shutil.ignore_patterns("node_modules", ".git", "out", ".tmp", "dist", "webpack.statistics*"))
-            os.symlink(ROOT / "node_modules", d / "node_modules")
-            p = d / rel
-            text = p.read_text()
-            count = text.count(anchor)
-            if count != 1:
-                r = dict(name=name, error=f"anchor count {count}")
-                print(json.dumps(r), flush=True); results.append(r); continue
-            p.write_text(text.replace(anchor, repl))
-            t0 = time.time()
-            if gate == "model":
-                g = run(["node", "tests/model-tests.cjs"], d)
-                build = 0
-            elif isinstance(gate, tuple) and gate[0] == "unit":
-                g = run(["node", "tests/fix2-unit.cjs"], d)
-                build = 0
-            elif isinstance(gate, tuple):
-                b = run(["node", "tests/build.cjs"], d)
-                build = b.returncode
-                g = run(["python3", "-B", "tests/fix2.py", *gate[1]], d) if build == 0 else b
-            else:
-                b = run(["node", "tests/build.cjs"], d)
-                build = b.returncode
-                g = run(["python3", "-B", "tests/fix1.py", *gate], d) if build == 0 else b
-            lines = (g.stdout + g.stderr).strip().splitlines()
-            why = [l[:220] for l in lines if l.startswith("FAIL") or "!=" in l or "Error" in l][:3] or lines[-1:]
-            caught = g.returncode != 0
-            r = dict(name=name, gate=gate, build=build, caught=caught, why=why if caught else lines[-1:], secs=round(time.time() - t0))
-            print(json.dumps(r), flush=True); results.append(r)
-            shutil.rmtree(d)
+        for m in todo:
+            r = run_one(*m, scratch)
+            print(json.dumps(r), flush=True)
+            results.append(r)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     control = [r for r in results if r["name"] == "control"]
     muts = [r for r in results if r["name"] != "control"]
-    errors = [r["name"] for r in results if "error" in r]
-    survived = [r["name"] for r in muts if "error" not in r and not r["caught"]]
-    ok_control = all("error" not in r and not r["caught"] for r in control)
-    print(f"MUTATIONS {len(muts) - len(survived) - len([e for e in errors if e != 'control'])}/{len(muts)} caught; survived {survived}; anchor errors {errors}; control {'passed' if ok_control else 'FAILED'}")
-    if survived or errors or not ok_control:
-        raise SystemExit(1)
+    killed = [r["name"] for r in muts if r["status"] == "killed"]
+    survived = [r["name"] for r in muts if r["status"] == "survived"]
+    errors = [r["name"] for r in results if r["status"] == "error"]
+    ok_control = len(control) == 1 and control[0]["status"] == "survived"
+    print(f"MUTATIONS {len(killed)}/{len(muts)} killed; survived {survived}; harness errors {len(errors)} {errors}; control {'passed' if ok_control else 'FAILED'}")
+    raise SystemExit(0 if ok_control and not survived and not errors and len(killed) == len(muts) else 1)
+
+
+# Injected controls for the runner itself: each must be classified exactly as stated.
+NOOP = ("src/format.ts", "export type NumberFn = (n: number) => string;", "export type NumberFn = (n: number) => string; ")
+SELF_TEST = [
+    ("st-build-failure", F, 'import { fractionDigitsFor', 'import "./no-such-module-fix3";\nimport { fractionDigitsFor', ("fix3", ["MUT3-tooltip-fields"]), "error"),
+    ("st-syntax-error", F, NOOP[1], NOOP[1] + "\nconst q = 1 2;", ("fix3", ["MUT3-tooltip-fields"]), "error"),
+    ("st-browser-harness-exception", "tests/fix3.py", "def mut_tip(page):\n", "def mut_tip(page):\n    raise RuntimeError('SELF-TEST HARNESS FAILURE')\n", ("fix3", ["MUT3-tooltip-fields"]), "error"),
+    ("st-fix2-harness-exception", "tests/fix2.py", "def item1(page):\n", "def item1(page):\n    raise RuntimeError('SELF-TEST HARNESS FAILURE')\n", ("fix2", ["ITEM1"]), "error"),
+    ("st-unit-harness-exception", "tests/fix3-unit.cjs", 'check("U5-percent-extreme-finite-text", () => {', 'check("U5-percent-extreme-finite-text", () => { null.boom;', ("unit3", ["U5"]), "error"),
+    ("st-model-harness-exception", M, "export function compute", 'throw new Error("SELF-TEST");\nexport function compute', "model", "error"),
+    ("st-unknown-case", *NOOP, ("fix3", ["NO-SUCH-CHECK"]), "error"),
+    ("st-unknown-gate", *NOOP, ("fix9", ["X"]), "error"),
+    ("st-missing-anchor", F, "this anchor does not exist", "x", ("fix3", ["MUT3-tooltip-fields"]), "error"),
+    ("st-real-kill", V, "value: forecastText(row.forecast) }", "value: actualText(row.actual) }", ("fix3", ["MUT3-tooltip-fields"]), "killed"),
+    ("st-model-real-kill", M, "if (a > f)", "if (a < f)", "model", "killed"),
+    ("st-equivalent-survives", *NOOP, ("fix3", ["MUT3-tooltip-fields"]), "survived"),
+]
+
+
+def self_test():
+    scratch = Path(tempfile.mkdtemp(prefix="fg-mut-self-"))
+    wrong, legacy_wrong = [], []
+    try:
+        for name, rel, anchor, repl, gate, want in SELF_TEST:
+            r = run_one(name, rel, anchor, repl, gate, scratch)
+            ok = r["status"] == want
+            print(json.dumps({**r, "expected": want, "ok": ok}), flush=True)
+            if not ok:
+                wrong.append(name)
+            if "legacy" in r and want == "error" and r["legacy"] == "caught":
+                legacy_wrong.append(name)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    # Selection controls: an unknown filter is an error; the control is always selected.
+    todo, unmatched = select(["no-such-mutant-fix3"])
+    sel_ok = unmatched == ["no-such-mutant-fix3"] and [m[0] for m in todo] == ["control"]
+    todo2, _ = select(["ITEM1"])
+    sel_ok = sel_ok and todo2[0][0] == "control" and len(todo2) > 1
+    # Classification controls without a build: exit 0 with no summary, FAIL page-errors only, exit 1 with no FAIL.
+    fake = lambda out, code: subprocess.CompletedProcess([], code, out, "")
+    cls_ok = (classify("fix3", ["A"], fake("PASS A\n", 0))[0] == "error"
+              and classify("fix3", ["A"], fake("PASS A\nFAIL page-errors: x\nFIX3 1/1 checks passed; 0 harness errors\n", 1))[0] == "error"
+              and classify("fix3", ["A"], fake("Traceback\n", 1))[0] == "error"
+              and classify("fix3", ["A"], fake("FAIL A: boom\nFIX3 0/1 checks passed; 0 harness errors\n", 1))[0] == "killed"
+              and classify("fix3", ["A"], fake("FIX3 0/0 checks passed; 0 harness errors\n", 0))[0] == "error")
+    print(f"SELF-TEST {len(SELF_TEST) - len(wrong)}/{len(SELF_TEST)} injected controls classified as expected; wrong {wrong}; selection controls {'ok' if sel_ok else 'WRONG'}; classification controls {'ok' if cls_ok else 'WRONG'}")
+    print(f"LEGACY RULE (any nonzero exit = caught) would have counted {len(legacy_wrong)} harness errors as kills: {legacy_wrong}")
+    return 0 if not wrong and sel_ok and cls_ok else 1
 
 
 if __name__ == "__main__":

@@ -413,9 +413,11 @@ def mut_home(page):
     mount(page, cfg("rows", (720, 400), rows=WIT))
     page.focus('[data-i="2"]')
     page.keyboard.press("Home")
-    assert page.evaluate("document.activeElement.getAttribute('data-i')") == "0"
+    at = page.evaluate("document.activeElement.getAttribute('data-i')")
+    assert at == "0", ("Home from row 2 focused", at)
     page.keyboard.press("End")
-    assert page.evaluate("document.activeElement.getAttribute('data-i')") == "4"
+    at = page.evaluate("document.activeElement.getAttribute('data-i')")
+    assert at == "4", ("End focused", at)
     tip = receipts(page)["tooltipShows"][-1]["keys"]
     assert tip == ["cat:4"], tip
 

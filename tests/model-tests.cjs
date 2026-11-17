@@ -1,4 +1,6 @@
 const fs = require("fs");
+// Fix round 3: any exception outside a named fixture comparison is a harness error, exit 2.
+process.on("uncaughtException", e => { console.log(`ERROR harness: ${String(e && e.stack || e).split("\n").slice(0, 3).join(" | ")}`); process.exit(2); });
 const ts = require("typescript");
 const vm = require("vm");
 const {execFileSync} = require("child_process");
@@ -46,8 +48,17 @@ function check(text) {
     });
     return failures;
 }
-const failures=check(source);
-if(failures.length){console.error(failures.join("\n"));process.exit(1);}
+// Fix round 3: an exception while loading or running production code is a harness error (exit 2); only a
+// named fixture mismatch (FAIL line, exit 1) counts as a finding.
+let failures;
+try { failures=check(source); }
+catch(error){ console.log(`ERROR harness: ${String(error && error.stack || error).split("\n").slice(0,3).join(" | ")}`); process.exit(2); }
+if(failures.length){
+    const failing=new Set(failures.map(f=>f.split(/[.:]/)[0])).size;
+    console.log(failures.map(f=>`FAIL ${f}`).join("\n"));
+    console.log(`MODEL ${cases.length-failing}/${cases.length} independent fixtures passed; ${failures.length} mismatches`);
+    process.exit(1);
+}
 console.log(`MODEL ${cases.length}/${cases.length} independent fixtures passed; worst mape/bias distance ${worstUlps} ulps (tolerance 2)`);
 if(process.argv.includes("--mutations")){
     const mutations=[
@@ -68,7 +79,7 @@ if(process.argv.includes("--mutations")){
         let caught;
         try { caught=check(source.replace(anchor,replacement)); }
         catch(error) { console.error(`HARNESS ERROR ${name}: ${error.stack}`);process.exit(2); }
-        if(!caught.length)throw Error(`SURVIVED ${name}`);
+        if(!caught.length){console.log(`FAIL SURVIVED ${name}`);process.exit(1);}
         console.log(`CAUGHT ${name}: ${caught[0]}`);
     }
     console.log(`MUTATIONS ${mutations.length}/${mutations.length} caught; 0 harness errors`);

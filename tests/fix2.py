@@ -436,7 +436,10 @@ def mut2_seps(page):
 
 def main():
     wanted = sys.argv[1:]
-    failed = []
+    if not any(not wanted or any(w in c[0] for w in wanted) for c in CHECKS):
+        print(f"ERROR no checks selected by {wanted}")
+        raise SystemExit(2)
+    failed, errored = [], []
     with sync_playwright() as pw:
         browser = launch(pw)
         page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
@@ -451,15 +454,20 @@ def main():
             try:
                 fn(page)
                 print(f"PASS {name}", flush=True)
-            except Exception as e:  # noqa: BLE001 - every failure is reported by name
+            except AssertionError as e:
                 failed.append(name)
                 print(f"FAIL {name}: {type(e).__name__}: {str(e)[:700]}", flush=True)
+            except Exception as e:  # noqa: BLE001 - fix round 3: a harness error is reported, never counted as a finding
+                errored.append(name)
+                print(f"ERROR {name}: {type(e).__name__}: {str(e)[:700]}", flush=True)
         if errors:
             failed.append("page-errors")
             print("FAIL page-errors:", errors[:3])
         browser.close()
     total = len([c for c in CHECKS if not wanted or any(w in c[0] for w in wanted)])
-    print(f"FIX2 {total - len([f for f in failed if f != 'page-errors'])}/{total} checks passed")
+    print(f"FIX2 {total - len([f for f in failed if f != 'page-errors']) - len(errored)}/{total} checks passed; {len(errored)} harness errors")
+    if errored:
+        raise SystemExit(2)
     if failed:
         raise SystemExit(1)
 
