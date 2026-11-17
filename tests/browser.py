@@ -1,5 +1,6 @@
 """Serial Chromium verification; all output stays in this visual's tests/out."""
 import json
+import os
 import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -73,7 +74,8 @@ def mount(page,c):
 def main():
     failures=[]; captures=[]; checks=0; timing={}
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])
+        browser=pw.chromium.launch(headless=True, executable_path=os.environ.get("FG_CHROME") or None, ignore_default_args=["--hide-scrollbars"])
+        print(f"BROWSER {browser.version} {os.environ.get('FG_CHROME') or 'playwright default'}", flush=True)
         page=browser.new_page(viewport={"width":1250,"height":750},device_scale_factor=1)
         errors=[]
         page.on("pageerror",lambda error:errors.append(str(error)))

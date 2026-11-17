@@ -5,6 +5,7 @@ Written before the fixes and run red against 3db38d2 (tests/receipts/fix1/red.lo
 Usage: python3 -B tests/fix1.py [name-substring ...]
 """
 import json
+import os
 import math
 import re
 import statistics
@@ -575,7 +576,8 @@ def main():
         raise SystemExit(2)
     failed, errored = [], []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])
+        browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("FG_CHROME") or None, ignore_default_args=["--hide-scrollbars"])
+        print(f"BROWSER {browser.version} {os.environ.get('FG_CHROME') or 'playwright default'}", flush=True)
         page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))

@@ -7,6 +7,7 @@ Usage: python3 -B tests/fix3.py [name-substring ...]
 """
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -467,7 +468,9 @@ def mut_tip(page):
 
 
 def launch(pw):
-    return pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])
+    b = pw.chromium.launch(headless=True, executable_path=os.environ.get("FG_CHROME") or None, ignore_default_args=["--hide-scrollbars"])
+    print(f"BROWSER {b.version} {os.environ.get('FG_CHROME') or 'playwright default'}", flush=True)
+    return b
 
 
 def setup(browser):
