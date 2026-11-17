@@ -92,7 +92,8 @@ def fields(aria):
 def item1(page):
     bad, n = [], 0
     neg = [dict(category="P1", actual=-40, forecast=-30), dict(category="P2", actual=-45, forecast=-30)]
-    for locale in ("ar-EG", "bn-BD", "fa-IR"):
+    # Fix round 4: the visuals are offered in English only (owner, 2026-11-17); the check name is kept for history.
+    for locale in ("en-US", "en-GB", "en-AU"):
         read = reader(page, locale)
         for fmt in ("$0.0", "0.0;(0.0)"):
             for style in STYLES:

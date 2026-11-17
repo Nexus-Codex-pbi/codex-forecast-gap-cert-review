@@ -49,7 +49,8 @@ const CHECKS = [];
 const check = (name, fn) => CHECKS.push([name, fn]);
 
 // ---------------- Item 1: non-Latin digits keep sign and value ----------------
-const LOCALES = ["ar-EG", "fa-IR", "bn-BD", "en-US"];
+// Fix round 4: English locales only (owner, 2026-11-17); the check name is kept for history.
+const LOCALES = ["en-US", "en-GB", "en-AU"];
 check("U1-non-latin-sign-and-value", () => {
     const F0 = Fm();
     const bad = [];
