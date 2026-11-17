@@ -2,6 +2,8 @@
 x (200x150, 300x200, 720x400, 1200x700). Business fixture with real "MMM yyyy" periods. Scrollbars shown.
 Each render is also run through the browser.py glyph-overlap check; findings are printed and fail the run.
 Output: tests/out/captures/fix2/<style>-sheet.png.   Usage: python3 -B tests/sheets.py
+Fix round 3: `--fix3` renders 3 styles x (light, dark, hc, bare page light #e8f0e0, bare page dark #101020)
+x (200x150, 300x200, 640x360, 1280x720) into tests/out/captures/fix3/.
 """
 import json
 import sys
@@ -27,12 +29,18 @@ THEMES = {
 }
 
 
+if "--fix3" in sys.argv:
+    OUT = ROOT / "tests/out/captures/fix3"
+    SIZES = [(200, 150), (300, 200), (640, 360), (1280, 720)]
+    THEMES = {k: THEMES[k] for k in ("light", "dark", "hc", "bgoff-e8f0e0", "bgoff-101020")}
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     findings, shots = [], 0
     with sync_playwright() as pw:
         browser = launch(pw)
-        page = browser.new_page(viewport={"width": 1250, "height": 750}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": 1300, "height": 760}, device_scale_factor=1)
         page.set_content("<html><head></head><body style='margin:0'></body></html>")
         page.add_script_tag(path=str(ROOT / "tests/out/bundle/visual.js"))
         page.add_script_tag(path=str(ROOT / "tests/host.js"))
