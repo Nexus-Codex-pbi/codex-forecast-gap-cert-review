@@ -10,6 +10,9 @@ export interface PaintOptions {
      *  drawn hollow (surface fill, coloured outline) so the legend and bars stay distinguishable. */
     hollowBelow: boolean;
     color: (r: GapRow) => string;
+    /** Item 8 (fix round 3): fill opacity of the shaded gap for this row's colour when no gap connectors are
+     *  drawn (dense Lines): reaches 3:1 against the surface for default colours, 0.3 for an author's colour. */
+    shadeAlpha: (r: GapRow) => number;
     textColor: (r: GapRow) => string;
     /** Axis/value text for a scale whose largest tick is maxAbs, in the chosen Display units (item 3: an
      *  explicit choice is never replaced; Auto adapts to the scale). */
@@ -203,6 +206,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     // Item 6 (fix round 3): a value with no drawn neighbour (a single period, or one between blanks) has no
     // line segment, so Lines gives it a point mark: a Forecast ring, an Actual dot (the Actual dot otherwise
     // only shows while points are sparse).
+    // Item 8 (fix round 3): the translucent gap fill alone misses 3:1, so while periods are at least 4 px apart
+    // each complete period gets a gap connector (Actual to Forecast) in its sign colour at full opacity, the
+    // encoding Dumbbell rows use; denser Lines raise a default fill's opacity to 3:1 instead.
+    const connect = !columns && !p.hc && n > 1 && cell >= 4;
     const isolated = (i: number, key: "actual" | "forecast") => rows[i][key] !== null && (i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null);
     const last = rows[n - 1];
     let lastLabel: [string, number, number] | null = null;
@@ -221,6 +228,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                     if (a !== null && b !== null) segs.push([x(i - 1), y(a), x(i), y(b)]);
                 }
             }
+            if (connect) rows.forEach((r, i) => { if (r.actual !== null && r.forecast !== null && r.actual !== r.forecast) segs.push([x(i), y(r.actual), x(i), y(r.forecast)]); });
             rows.forEach((r, i) => {
                 if (r.actual !== null && (showDots || i === n - 1 || isolated(i, "actual"))) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]);
                 if (r.forecast !== null && isolated(i, "forecast")) dots.push([x(i), y(r.forecast), 4]);
@@ -256,17 +264,21 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             if (a.actual === null || a.forecast === null || b.actual === null || b.forecast === null) continue;
             const m = Math.max(Math.abs(a.actual), Math.abs(a.forecast), Math.abs(b.actual), Math.abs(b.forecast)) || 1;
             const da = a.actual / m - a.forecast / m, db = b.actual / m - b.forecast / m;
-            const polygon = (points: number[][], color: string) => node(svg, "polygon", {
-                points: points.map(pt => pt.join(",")).join(" "), fill: color, "fill-opacity": p.hc ? 0 : .3,
-                stroke: p.hc ? color : "none", "stroke-dasharray": p.hc ? "2 3" : "none", class: "fg-shade"
+            const polygon = (points: number[][], row: GapRow) => node(svg, "polygon", {
+                points: points.map(pt => pt.join(",")).join(" "), fill: p.color(row), "fill-opacity": p.hc ? 0 : connect ? .3 : p.shadeAlpha(row),
+                stroke: p.hc ? p.color(row) : "none", "stroke-dasharray": p.hc ? "2 3" : "none", class: "fg-shade"
             });
             if (da * db < 0) {
                 const t = Math.abs(da) / (Math.abs(da) + Math.abs(db));
                 const cx = x(i - 1) + t * (x(i) - x(i - 1)), cy = y(a.actual) + t * (y(b.actual) - y(a.actual));
-                polygon([[x(i - 1), y(a.actual)], [cx, cy], [x(i - 1), y(a.forecast)]], p.color(a));
-                polygon([[cx, cy], [x(i), y(b.actual)], [x(i), y(b.forecast)]], p.color(b));
-            } else polygon([[x(i - 1), y(a.actual)], [x(i), y(b.actual)], [x(i), y(b.forecast)], [x(i - 1), y(a.forecast)]], p.color(da === 0 ? b : a));
+                polygon([[x(i - 1), y(a.actual)], [cx, cy], [x(i - 1), y(a.forecast)]], a);
+                polygon([[cx, cy], [x(i), y(b.actual)], [x(i), y(b.forecast)]], b);
+            } else polygon([[x(i - 1), y(a.actual)], [x(i), y(b.actual)], [x(i), y(b.forecast)], [x(i - 1), y(a.forecast)]], da === 0 ? b : a);
         }
+        if (connect) rows.forEach((r, i) => {
+            if (r.actual === null || r.forecast === null || r.actual === r.forecast) return;
+            node(svg, "line", { x1: x(i), x2: x(i), y1: y(r.actual), y2: y(r.forecast), stroke: p.color(r), "stroke-width": 1.5, class: "fg-gap-tick" });
+        });
         for (const key of ["forecast", "actual"] as const) {
             let path = "", open = false;
             rows.forEach((r, i) => {

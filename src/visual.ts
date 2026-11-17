@@ -299,6 +299,11 @@ export class Visual implements IVisual {
             const polarity = String(s.comparison.polarity.value?.value ?? "good");
             const sign = (r: GapRow): "positive" | "negative" | "neutral" => r.actual === null || r.forecast === null || r.actual === r.forecast || polarity === "neutral" ? "neutral" :
                 ((r.actual > r.forecast) !== (polarity === "bad")) ? "positive" : "negative";
+            // Item 8 (fix round 3): the lowest opacity from 0.3 at which a default gap fill reaches 3:1 against the
+            // surface (composited as the browser does); an author's colour keeps 0.3 and its colour verbatim.
+            const alphaFor = (c: string) => { for (let a = .3; a < 1; a += .02) if (contrastRatio(mix(surface, c, a), surface) >= 3.05) return Math.round(a * 100) / 100; return 1; };
+            const shade = { positive: alphaFor(colors.positive), negative: alphaFor(colors.negative), neutral: alphaFor(colors.neutral) };
+            const authored = (k: "positive" | "negative" | "neutral") => set(`${k}Color` as ColorKey) && colors[k] === s.comparison[`${k}Color` as ColorKey].value.value;
             const twin = colors[sign({ index: 0, actual: 2, forecast: 1, gap: 1, ape: 0 })] === colors[sign({ index: 0, actual: 1, forecast: 2, gap: -1, ape: 0 })];
             const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
 
@@ -393,7 +398,7 @@ export class Visual implements IVisual {
             paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, hollowBelow: twin,
-                color: r => colors[sign(r)], textColor: r => textColors[sign(r)],
+                color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
                 axis, percent: n => pct1(n), text: key => this.t(key), bind });
             this.wire(plot);
             if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);

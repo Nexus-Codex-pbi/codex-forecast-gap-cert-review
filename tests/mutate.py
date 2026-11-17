@@ -55,7 +55,7 @@ MUTANTS = [
     ("LOW-roving-off", V, 'node.setAttribute("tabindex", i === 0 ? "0" : "-1");', 'node.setAttribute("tabindex", "0");', ["LOW-roving"]),
     ("DRAWN-nice-ticks-off", R, "for (const m of [1, 2, 2.5, 5, 10])", "for (const m of [1, 3, 7, 10])", ["DRAWN-nice-ticks"]),
     ("DRAWN-last-dot-ink", R, "r: 4, fill: lastLabel[0]", "r: 4, fill: p.ink", ["DRAWN-A"]),
-    ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : .3', '"fill-opacity": p.hc ? 0 : .08', ["DRAWN-shading"]),
+    ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : connect ? .3 :', '"fill-opacity": p.hc ? 0 : connect ? .08 :', ["DRAWN-shading"]),
     # Fix round 2: gate ("fix2", [check substrings]) runs tests/fix2.py; ("unit", None) runs tests/fix2-unit.cjs.
     ("ITEM1-keep-default-true", "src/settings.ts", "        value: false\n    });", "        value: true\n    });", ("fix2", ["ITEM1"])),
     ("ITEM2-avoid-off", R, "if (s.avoid && s.avoid(box)) return null;", "", ("fix2", ["ITEM2"])),
@@ -119,6 +119,11 @@ MUTANTS = [
     # Item 7: the Forecast caption is never placed where a bar paints over it, and moves rather than drops.
     ("I7-caption-avoid-off", R, "placer, bounds: [chartLeft, chartRight], avoid })) break;", "placer, bounds: [chartLeft, chartRight] })) break;", ("fix3", ["ITEM7"])),
     ("I7-below-spots-gone", R, "if (below + cf * .3 <= bottom + lane) spots.push(", "if (false) spots.push(", ("fix3", ["ITEM7"])),
+    # Item 8: the gap encoding reaches 3:1 (connectors while sparse, a 3:1 default fill when dense).
+    ("I8-connectors-off", R, "const connect = !columns && !p.hc && n > 1 && cell >= 4;", "const connect = false;", ("fix3", ["ITEM8"])),
+    ("I8-dense-alpha-ignored", R, "connect ? .3 : p.shadeAlpha(row)", "connect ? .3 : .3", ("fix3", ["ITEM8"])),
+    ("I8-authored-alpha-adapts", V, "shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)]", "shadeAlpha: r => shade[sign(r)]", ("fix3", ["ITEM8"])),
+    ("I8-alpha-target-2", V, "contrastRatio(mix(surface, c, a), surface) >= 3.05", "contrastRatio(mix(surface, c, a), surface) >= 2", ("fix3", ["ITEM8"])),
     ("I2-tiny-tick-exponent-off", V, "scaledNumber(fmt, F, u, digits, digits, false, true)", "scaledNumber(fmt, F, u, digits, digits)", ("fix3", ["ITEM2"])),
     ("I1-rounding-in-locale-digits", F, 'new Intl.NumberFormat("en-US", { maximumFractionDigits: d', "new Intl.NumberFormat(this.locale, { maximumFractionDigits: d", ("unit3", ["U1"])),
     ("I1-negative-zero-back", F, "    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);\n}", "    return n => nf.format(n);\n}", ("unit3", ["U1"])),

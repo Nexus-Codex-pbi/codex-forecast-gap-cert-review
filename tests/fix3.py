@@ -334,10 +334,15 @@ def item7(page):
     assert len(shown) == n, ("caption dropped although a free spot exists", n - len(shown), sorted(set((t, sz, f) for t in ("light", "dark", "hc", "bare-dark") for sz in ((200, 150), (300, 200), (640, 360), (1280, 720)) for f in ("five", "business")) - set(shown))[:4])
 
 
-# ---------------- Item 8: the default gap fill reaches 3:1 against what is behind it ----------------
+# ---------------- Item 8: the gap encoding reaches 3:1 against what is behind it ----------------
+# The shaded fill counts when its composited colour reaches 3:1; otherwise the polygon's colour must be carried
+# by full-opacity gap connectors (one per complete, nonzero period) that reach 3:1. Composited from the
+# rendered attributes and the computed backgrounds, never from the source token.
 SHADES = """() => { const root=document.querySelector('.forecast-gap');
  return {root:getComputedStyle(root).backgroundColor, page:getComputedStyle(document.body).backgroundColor,
-  shades:[...root.querySelectorAll('polygon.fg-shade')].map(p=>[p.getAttribute('fill'), +p.getAttribute('fill-opacity')])}; }"""
+  shades:[...root.querySelectorAll('polygon.fg-shade')].map(p=>[p.getAttribute('fill'), +p.getAttribute('fill-opacity')]),
+  ticks:[...root.querySelectorAll('line.fg-gap-tick')].map(l=>[l.getAttribute('stroke'), +(l.getAttribute('stroke-opacity')||1), +l.getAttribute('stroke-width')])}; }"""
+DENSE = [dict(category=f"D{i}", actual=100 + (i * 37) % 50, forecast=110 + (i * 23) % 40) for i in range(300)]
 
 
 def over(fg, alpha, bg):
@@ -350,27 +355,39 @@ def behind(s):
     return over(root[:3], root[3], page[:3]) if root else page[:3]
 
 
-@check("ITEM8-default-gap-fill-3-to-1")
+@check("ITEM8-default-gap-encoding-3-to-1")
 def item8(page):
-    bad, worst, n = [], 99.0, 0
+    bad, worst, n, via = [], 99.0, 0, {"fill": 0, "connector": 0}
     for theme in ("light", "dark", "bare-dark", "bare-light"):
         for polarity in ("good", "bad", "neutral"):
-            mount(page, themed("lines", (640, 360), theme, rows=FIVE, objects={"comparison": {"polarity": polarity}}))
-            s = page.evaluate(SHADES)
-            bg = behind(s)
-            assert s["shades"], (theme, "no shaded polygons")
-            for fill, alpha in s["shades"]:
-                n += 1
-                r = ratio(over(hex_rgb(fill), alpha, bg), bg)
-                worst = min(worst, r)
-                if r < 3.0:
-                    bad.append((theme, polarity, fill, alpha, round(r, 3)))
-    print(f"    ITEM8 {n} default fills composited; worst {worst:.3f}:1; under 3:1 {len(bad)}")
+            for name, rows, size in (("five", FIVE, (640, 360)), ("dense", DENSE, (300, 200))):
+                mount(page, themed("lines", size, theme, rows=rows, objects={"comparison": {"polarity": polarity}}))
+                s = page.evaluate(SHADES)
+                bg = behind(s)
+                assert s["shades"], (theme, name, "no shaded polygons")
+                if name == "five":
+                    assert len(s["ticks"]) == 4, ("five periods with a nonzero gap need 4 connectors", s["ticks"])
+                tick_ok = {c for c, o, w in s["ticks"] if o == 1 and w >= 1 and ratio(hex_rgb(c), bg) >= 3.0}
+                for fill, alpha in s["shades"]:
+                    n += 1
+                    r = ratio(over(hex_rgb(fill), alpha, bg), bg)
+                    if r >= 3.0:
+                        via["fill"] += 1
+                    elif fill in tick_ok:
+                        via["connector"] += 1
+                    else:
+                        bad.append((theme, polarity, name, fill, alpha, round(r, 3)))
+                    worst = min(worst, r if r >= 3.0 or fill not in tick_ok else 99)
+    print(f"    ITEM8 {n} default shaded areas; 3:1 by fill {via['fill']}, by connector {via['connector']}; failing {len(bad)}")
     assert not bad, bad[:6]
-    # Author-set colours stay verbatim: colour and the original translucency.
-    mount(page, themed("lines", (640, 360), "light", rows=FIVE, objects={"comparison": {"positiveColor": {"solid": {"color": "#88ccee"}}, "negativeColor": {"solid": {"color": "#eeaa88"}}}}))
-    fills = {tuple(x) for x in page.evaluate(SHADES)["shades"]}
-    assert fills <= {("#88ccee", 0.3), ("#eeaa88", 0.3)} and fills, fills
+    assert via["fill"] and via["connector"], via
+    # Author-set colours stay verbatim: colour and the original translucency, connectors in the same colours.
+    for name, rows, size in (("five", FIVE, (640, 360)), ("dense", DENSE, (300, 200))):
+        mount(page, themed("lines", size, "light", rows=rows, objects={"comparison": {"positiveColor": {"solid": {"color": "#88ccee"}}, "negativeColor": {"solid": {"color": "#eeaa88"}}}}))
+        s = page.evaluate(SHADES)
+        fills = {tuple(x) for x in s["shades"]}
+        assert fills <= {("#88ccee", 0.3), ("#eeaa88", 0.3)} and fills, (name, fills)
+        assert {t[0] for t in s["ticks"]} <= {"#88ccee", "#eeaa88"}, (name, s["ticks"][:3])
 
 
 # ---------------- Codex review 3 surviving mutants: each pinned by an exact witness ----------------
