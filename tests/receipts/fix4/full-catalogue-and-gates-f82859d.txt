@@ -1,0 +1,29 @@
+Full catalogue at f82859d (python3 -B tests/mutate.py), uptime before/after:
+ 04:39:50 up 16:33,  9 users,  load average: 52.27, 45.15, 44.19
+ 05:22:29 up 17:16,  9 users,  load average: 64.58, 56.58, 52.07
+MUTATIONS 113/113 killed; survived []; harness errors 0 []; control passed
+EXIT 0
+--- suites at f82859d
+ 04:40:02 up 16:33,  9 users,  load average: 54.47, 45.97, 44.47
+build rc=0 secs=10 :: 
+model rc=0 secs=7 :: MODEL 71/71 independent fixtures passed; worst mape/bias distance 2 ulps (tolerance 2) MUTATIONS 11/11 caught; 0 harness errors 
+fix2unit rc=0 secs=2 :: FIX2-UNIT 12/12 checks passed; percent fuzz 80808 values, zero-looking outputs 0 
+fix3unit rc=0 secs=2 :: FIX3-UNIT 3/3 checks passed; 0 harness errors 
+fix1 rc=0 secs=63 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX1 34/34 checks passed; 0 harness errors 
+fix2 rc=0 secs=55 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX2 16/16 checks passed; 0 harness errors 
+fix3 rc=0 secs=56 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX3 13/13 checks passed; 0 harness errors 
+fix4 rc=0 secs=311 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome FIX4 17/17 checks passed; 0 harness errors 
+browser rc=0 secs=145 :: BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome 
+anchors rc=0 secs=1 :: ANCHORS 114/114 unique; stale [] 
+ 04:50:54 up 16:44,  9 users,  load average: 91.66, 87.10, 69.22
+DONE
+--- static gates at ca1e76b (src unchanged since)
+ 04:01:53 up 15:55,  9 users,  load average: 77.12, 55.37, 47.70
+tsc rc=0 secs=8
+eslint rc=0 secs=5
+audit rc=1 secs=191
+schema rc=0 secs=1
+preflight rc=0 secs=0
+package rc=0 secs=18
+package-check rc=0 secs=0
+ 04:05:36 up 15:59,  9 users,  load average: 46.72, 50.05, 47.09
