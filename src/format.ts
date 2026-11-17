@@ -7,11 +7,12 @@ export type NumberFn = (n: number) => string;
 
 /** Item 9: one negative convention, the real minus sign U+2212, wherever a hyphen-minus precedes a number. */
 export const MINUS = "\u2212";
-export function uminus(s: string): string { return s.replace(/-(?=[\d$£€¥.,])/g, MINUS); }
+export function uminus(s: string): string { return s.replace(/-(?=[\p{Nd}$£€¥.,])/gu, MINUS); }
 
 export class Formatters {
     private cache = new Map<string, Intl.NumberFormat>();
     private dates = new Map<string, Intl.DateTimeFormat>();
+    private rounding = new Map<number, Intl.NumberFormat>();
     public readonly locale: string | undefined;
     constructor(locale: string | undefined) {
         let valid: string | undefined = locale;
@@ -26,6 +27,17 @@ export class Formatters {
             this.cache.set(key, format);
         }
         return format;
+    }
+    /** Fix round 3, item 1: true when `x` prints as zero with at most `digits` fraction digits. Decided on the
+     *  number Intl itself rounds to (a Latin-digit, ungrouped formatter read back with Number), never by
+     *  searching the localised text for ASCII digits, which Arabic-Indic, Persian or Bengali digits defeat. */
+    public roundsToZero(x: number, digits: number): boolean {
+        if (x === 0) return true;
+        if (!Number.isFinite(x)) return false;
+        const d = Math.max(0, Math.min(20, Math.floor(digits)));
+        let format = this.rounding.get(d);
+        if (!format) { format = new Intl.NumberFormat("en-US", { maximumFractionDigits: d, useGrouping: false }); this.rounding.set(d, format); }
+        return Number(format.format(Math.abs(x))) === 0;
     }
     public df(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
         const key = JSON.stringify(options);
@@ -54,7 +66,7 @@ export function modelNumber(format: string | null | undefined, F: Formatters): N
         const whole = single(format, F);
         return n => {
             if (n < 0) {
-                if (paren) { const body = paren(Math.abs(n)); return /[1-9]/.test(body) ? `(${body})` : positive(0); }
+                if (paren) return zeroAt(negative.slice(1, -1), F, n) ? positive(0) : `(${paren(Math.abs(n))})`;
                 return whole(n);
             }
             if (n === 0 && zero) return zero(0);
@@ -63,14 +75,20 @@ export function modelNumber(format: string | null | undefined, F: Formatters): N
     }
     return single(format, F);
 }
+/** True when `n` prints as zero under `format`'s fraction digits (percent scaled by 100 first). */
+function zeroAt(format: string, F: Formatters, n: number): boolean {
+    const f = format.replace(/\\(.)/g, "$1"), { min, max } = fractionDigitsFor(f);
+    return F.roundsToZero(f.indexOf("%") >= 0 ? n * 100 : n, Math.max(min, max));
+}
 function single(format: string, F: Formatters): NumberFn {
     if (format.indexOf("\\") >= 0) format = format.replace(/\\(.)/g, "$1");
     const { min, max } = fractionDigitsFor(format);
-    if (format.indexOf("%") >= 0) { const nf = F.nf(min, max, false); return n => `${nf.format(n * 100)}%`; }
+    if (format.indexOf("%") >= 0) { const nf = F.nf(min, max, false); return n => `${nf.format(F.roundsToZero(n * 100, Math.max(min, max)) ? 0 : n * 100)}%`; }
     const symbol = currencySymbol(format);
-    const nf = F.nf(min, max);
-    if (symbol) return n => { const body = nf.format(Math.abs(n)); return `${n < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}`; };
-    return n => nf.format(n);
+    const nf = F.nf(min, max), digits = Math.max(min, max);
+    if (symbol) return n => `${n < 0 && !F.roundsToZero(n, digits) ? "-" : ""}${symbol}${nf.format(Math.abs(n))}`;
+    // A negative that rounds to zero prints as zero, never "-0.0".
+    return n => nf.format(F.roundsToZero(n, digits) ? 0 : n);
 }
 
 /** Decimal places needed to print a tick step exactly (0..6). */
@@ -95,13 +113,13 @@ export function scaledNumber(format: string | null | undefined, F: Formatters, u
     const fmt = (format || "").replace(/\\(.)/g, "$1");
     const percent = fmt.indexOf("%") >= 0;
     const symbol = currencySymbol(numericSections(fmt || "0")[0] || "");
-    const nf = F.nf(min, max);
+    const nf = F.nf(min, max), digits = Math.max(min, max);
     return n => {
         const v = percent ? n * 100 : n / units.divisor;
-        const sign = (body: string) => !/[1-9]/.test(body) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
-        if (Math.abs(v) >= 1e15) { const body = uminus(Math.abs(v).toExponential(1)); return `${sign(body)}${symbol}${body}${percent ? "%" : units.suffix}`; }
+        const sign = () => F.roundsToZero(v, digits) ? "" : n < 0 ? MINUS : signed && n > 0 ? "+" : "";
+        if (Math.abs(v) >= 1e15) { const body = uminus(Math.abs(v).toExponential(1)); return `${sign()}${symbol}${body}${percent ? "%" : units.suffix}`; }
         const body = nf.format(Math.abs(v));
-        return `${sign(body)}${symbol}${body}${percent ? "%" : units.suffix}`;
+        return `${sign()}${symbol}${body}${percent ? "%" : units.suffix}`;
     };
 }
 
