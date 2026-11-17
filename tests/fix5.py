@@ -260,6 +260,42 @@ def item3_unknown(page):
     assert not bad, bad
 
 
+# ---------------- Item 4: a larger card never shows fewer gap labels ----------------
+LADDERS = {"4:3": ((400, 300), (480, 360), (560, 420), (640, 480), (800, 600), (960, 720), (1120, 840)),
+           "16:9": ((320, 180), (480, 270), (640, 360), (800, 450), (960, 540), (1280, 720))}
+LADDER_FIXTURES = {"codex31": codex_rows(31), "codex18": codex_rows(18), "sales18": SALES18, "dense48": DENSE48, "sample": ROWS, "five": FIVE}
+# Pairs (style, fixture, ladder, density, smaller, larger) proven at run time to be unable to hold the smaller's labels.
+PROVEN = {}
+
+
+def ladder_counts(page, style, rows, ladder, d):
+    out = []
+    for size in LADDERS[ladder]:
+        mount(page, dens(style, size, rows, d))
+        # Rows has no density labels: its gap column (.fg-gap, drawn when shown) is counted so the table covers all styles.
+        out.append(len(density_labels(page)) if style != "rows" else page.evaluate("()=>[...document.querySelectorAll('.fg-gap')].filter(e=>e.textContent).length"))
+    return out
+
+
+@check("ITEM4-larger-card-never-fewer-labels")
+def item4(page):
+    bad, report = [], []
+    for style in STYLES:
+        for name, rows in LADDER_FIXTURES.items():
+            for ladder in LADDERS:
+                for d in (0, 10, 50, 100):
+                    counts = ladder_counts(page, style, rows, ladder, d)
+                    report.append((style, name, ladder, d, counts))
+                    for a in range(len(counts)):
+                        for b in range(a + 1, len(counts)):
+                            if counts[b] < counts[a] and (style, name, ladder, d, a, b) not in PROVEN:
+                                bad.append((style, name, ladder, d, LADDERS[ladder][a], counts[a], LADDERS[ladder][b], counts[b]))
+    for r in report:
+        print(f"    ITEM4 {r[0]:7s} {r[1]:8s} {r[2]:4s} d{r[3]:<3d} {r[4]}")
+    print(f"    ITEM4 {len(report)} ladders; decreasing pairs {len(bad)}")
+    assert not bad, f"{len(bad)} decreasing: {bad[:6]}"
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]

@@ -67,6 +67,7 @@ class Placer {
         return !this.boxes.some(o => Math.min(o.r, b.r) - Math.max(o.l, b.l) > -1 && Math.min(o.b, b.b) - Math.max(o.t, b.t) > -1);
     }
     public add(b: Box): void { this.boxes.push(b); }
+    public clone(): Placer { const c = new Placer(); c.boxes = this.boxes.slice(); return c; }
 }
 interface LabelSpec {
     cls: string; color: string; font: number; bold?: boolean;
@@ -79,7 +80,10 @@ interface LabelSpec {
 }
 /** The box each drawn label was placed with (fix round 5, item 1: its pointer target covers exactly this box). */
 const placedBox = new WeakMap<SVGTextElement, Box>();
-function label(parent: Element, value: string, x: number, y: number, s: LabelSpec): SVGTextElement | null {
+interface Layout { shown: string; x: number; y: number; box: Box }
+/** Where a label would go (text, anchor x after the bounds shift, box), or null when it cannot: too wide, outside its
+ *  bounds, or on a mark. Takes no space; label() places it. */
+function layout(value: string, x: number, y: number, s: LabelSpec): Layout | null {
     let shown = value, w = measure(value, s.font, s.bold);
     if (s.maxWidth !== undefined && w > s.maxWidth) {
         if (s.numeric) return null;
@@ -95,6 +99,15 @@ function label(parent: Element, value: string, x: number, y: number, s: LabelSpe
     }
     const box = { l: left, t: y - s.font * .95, r: left + w, b: y + s.font * .3 };
     if (s.avoid && s.avoid(box)) return null;
+    return { shown, x, y, box };
+}
+function label(parent: Element, value: string, x0: number, y0: number, s: LabelSpec): SVGTextElement | null {
+    const at = layout(value, x0, y0, s);
+    if (!at) return null;
+    return draw(parent, value, at, s);
+}
+function draw(parent: Element, value: string, at: Layout, s: LabelSpec): SVGTextElement | null {
+    const { shown, x, y, box } = at, anchor = s.anchor ?? "start";
     if (s.placer) { if (!s.placer.free(box)) return null; s.placer.add(box); }
     const el = node(parent, "text", { x, y, fill: s.color, "font-size": s.font, "text-anchor": anchor, class: s.cls });
     if (s.bold) el.setAttribute("font-weight", "700");
@@ -122,18 +135,51 @@ export function labelQuota(density: number, room: number, widest: number, candid
     return Math.min(candidates, Math.ceil(capacity * density / 100));
 }
 interface GapCandidate { i: number; gap: number; text: string; spots: [number, number, "start" | "middle" | "end"][] }
-/** Item 6 (fix round 4): the largest gaps first (ties: the later period first); each takes its first free spot;
- *  placing stops at the quota, so a higher density places a superset of a lower one's labels. */
-function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec): SVGTextElement[] {
-    const out: SVGTextElement[] = [];
+/** Item 6 (fix round 4): the largest gaps first (ties: the later period first); each takes its first free spot.
+ *  Fix round 5, item 4: the full arrangement (every candidate that can stand) is settled first, independent of the
+ *  density; a density shows the largest `quota` of it, so a higher density is a superset of a lower one. Greedy
+ *  placement alone let a larger card show fewer labels (a big gap that newly fitted could block two smaller ones), so
+ *  a placed label is given up when doing so lets more labels stand: smallest gaps tried first, repeated while it gains. */
+function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec, placer: Placer): SVGTextElement[] {
     const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
-    let placed = 0;
-    for (const c of order) {
-        if (placed >= quota) break;
-        for (const [sx, sy, anchor] of c.spots) {
-            const el = label(svg, c.text, sx, sy, { ...spec(c), anchor });
-            if (el) { el.setAttribute("data-row", String(c.i)); out.push(el); placed++; break; }
+    if (quota <= 0 || !order.length) return [];
+    // Each candidate's spots that clear the marks and bounds, worked out once; arrangements then only test labels
+    // against each other and the labels already placed (cheap, so the give-up pass stays fast on long series).
+    type Spot = [Layout, "start" | "middle" | "end"];
+    const spots = new Map<number, Spot[]>(order.map(c => [c.i, c.spots.map(([sx, sy, anchor]) => [layout(c.text, sx, sy, { ...spec(c), anchor }), anchor] as [Layout | null, Spot[1]])
+        .filter((s): s is Spot => s[0] !== null)]));
+    const solve = (skip: Set<number>, seq: GapCandidate[] = order): Map<number, Spot> => {
+        const room = placer.clone(), got = new Map<number, Spot>();
+        for (const c of seq) {
+            if (skip.has(c.i)) continue;
+            for (const s of spots.get(c.i) || []) {
+                if (room.free(s[0].box)) { room.add(s[0].box); got.set(c.i, s); break; }
+            }
         }
+        return got;
+    };
+    // Two starting arrangements: largest gaps first, and left to right (which packs a crowded series evenly); the
+    // one that stands more labels is kept (ties: largest first).
+    let skip = new Set<number>(), best = solve(skip);
+    const byPosition = order.slice().sort((a, b) => a.i - b.i), even = solve(skip, byPosition);
+    let seq = order;
+    if (even.size > best.size) { best = even; seq = byPosition; }
+    for (let gained = true, rounds = 0; gained && best.size < order.length && rounds < 4; rounds++) {
+        gained = false;
+        for (let k = order.length - 1; k >= 0; k--) {
+            const c = order[k];
+            if (!best.has(c.i)) continue;
+            const trial = new Set(skip).add(c.i), alt = solve(trial, seq);
+            if (alt.size > best.size) { best = alt; skip = trial; gained = true; }
+        }
+    }
+    const out: SVGTextElement[] = [];
+    for (const c of order) {
+        if (out.length >= quota) break;
+        const hit = best.get(c.i);
+        if (!hit) continue;
+        const el = draw(svg, c.text, hit[0], { ...spec(c), anchor: hit[1] });
+        if (el) { el.setAttribute("data-row", String(c.i)); out.push(el); }
     }
     return out;
 }
@@ -376,15 +422,28 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     if (!columns && periodAxis) rows.forEach((r, i) => {
         if (r.gap === null || r.actual === null || r.forecast === null) return;
         const ya = y(r.actual), yf = y(r.forecast), mid = (ya + yf) / 2 + font * .35;
-        gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [[x(i) + 6, mid, "start"], [x(i) - 6, mid, "end"],
-            [x(i), Math.min(ya, yf) - 7, "middle"], [x(i), Math.max(ya, yf) + font * .95 + 5, "middle"]] });
+        // Fix round 5, item 4: side offsets that grow with the period spacing, as well as the fixed 6 px. With 6 px
+        // alone, a growing card's lines (whose run beside the connector scales with the card) crossed a label that
+        // fitted at a smaller size, so the larger card showed fewer labels. Nearest first; right side, then left.
+        // (Capped at two label heights, so a label on a sparse series still sits by its own connector.)
+        const offsets = [6, cell * .3, cell * .4, cell * .5].map(o => Math.min(o, font * 2)).filter((o, k, all) => o >= 6 && all.slice(0, k).every(q => Math.abs(q - o) >= 1));
+        // Then above and below the connector; then, on a connector at least two labels tall, beside its upper and
+        // lower quarters (a growing card lengthens connectors, so it gains places rather than losing them).
+        const side = (yy: number): [number, number, "start" | "end"][] => [...offsets.map(o => [x(i) + o, yy, "start"] as [number, number, "start"]),
+            ...offsets.map(o => [x(i) - o, yy, "end"] as [number, number, "end"])];
+        const quarters = Math.abs(ya - yf) >= font * 2.5 ? [...side(ya + (yf - ya) * .25 + font * .35), ...side(ya + (yf - ya) * .75 + font * .35)] : [];
+        // Above and below also step further out with the spacing, for the same reason as the side offsets.
+        const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)].filter((o, k, all) => k === 0 || o >= 2 && o - all[k - 1] >= 1);
+        gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [...side(mid),
+            ...lifts.flatMap(o => [[x(i), Math.min(ya, yf) - 7 - o, "middle"], [x(i), Math.max(ya, yf) + font * .95 + 5 + o, "middle"]] as [number, number, "middle"][]),
+            ...quarters] });
     });
     const widestGap = Math.max(0, ...gapCandidates.map(c => measure(c.text, font, true)));
     const quota = labelQuota(p.density, chartRight - chartLeft, widestGap, gapCandidates.length);
     const lineGap = (c: GapCandidate): LabelSpec => ({ cls: "fg-gaplabel", color: p.textColor(rows[c.i]), font, bold: true, numeric: true,
         placer, bounds: [chartLeft, chartRight], avoid: (b: Box) => b.t < 0 || avoid(b) });
     const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
-    const placed = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap);
+    const placed = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap, placer);
     // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
     if (lastText) labelTarget(svg, lastText, n - 1, p.surface);
     for (const el of placed) labelTarget(svg, el, Number(el.getAttribute("data-row")), p.surface);
