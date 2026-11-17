@@ -320,6 +320,8 @@ export class Visual implements IVisual {
             const authored = (k: "positive" | "negative" | "neutral") => set(`${k}Color` as ColorKey) && colors[k] === s.comparison[`${k}Color` as ColorKey].value.value;
             const twin = colors[sign({ index: 0, actual: 2, forecast: 1, gap: 1, ape: 0 })] === colors[sign({ index: 0, actual: 1, forecast: 2, gap: -1, ape: 0 })];
             const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
+            // Fix round 5, item 6: Label density governs Lines and Columns gap labels only; Rows always shows its Gap column.
+            s.comparison.labelDensity.visible = style !== "rows";
 
             // ---- summary: MAPE leads, bias reads as a phrase (drawn look) ----
             const summary = document.createElement("div"); summary.className = "fg-summary"; content.appendChild(summary);

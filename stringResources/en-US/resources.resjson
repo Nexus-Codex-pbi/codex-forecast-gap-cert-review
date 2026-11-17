@@ -92,7 +92,7 @@
   "comparison_labelLast": "Label last actual",
   "comparison_fontSize": "Label font size",
   "comparison_labelDensity": "Label density",
-  "comparison_labelDensity_Desc": "How many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the lines or the axes.",
+  "comparison_labelDensity_Desc": "Lines and Columns: how many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the marks or the axes. Rows always shows every gap in its Gap column.",
   "comparison_displayUnits": "Display units",
   "comparison_displayUnits_auto": "Auto",
   "comparison_displayUnits_none": "None",

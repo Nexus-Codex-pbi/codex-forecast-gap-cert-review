@@ -30,7 +30,7 @@ class Comparison extends f.SimpleCard {
     fontSize = numeric("fontSize", "Label font size", 12, 9, 24);
     // Item 6 (fix round 4): how many gap labels to show. Axis labels thin automatically, as native axes do.
     labelDensity = new f.Slider({ name: "labelDensity", displayName: "Label density",
-        description: "How many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the lines or the axes.",
+        description: "Lines and Columns: how many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the marks or the axes. Rows always shows every gap in its Gap column.",
         descriptionKey: "comparison_labelDensity_Desc", value: 50, options: {
             minValue: { type: powerbi.visuals.ValidatorType.Min, value: 0 },
             maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 100 },

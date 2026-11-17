@@ -296,6 +296,113 @@ def item4(page):
     assert not bad, f"{len(bad)} decreasing: {bad[:6]}"
 
 
+# ---------------- Item 6: Rows hides the density control; small Columns cards label their largest gaps ----------------
+DENSITY_SLICE = """()=>{ const out=[]; const seen=new Set();
+  const walk=v=>{ if(!v||typeof v!=='object'||seen.has(v))return; seen.add(v);
+    if(v.control&&v.control.properties&&v.control.properties.descriptor&&v.control.properties.descriptor.propertyName==='labelDensity')out.push(v.description||'');
+    Object.values(v).forEach(walk); };
+  walk(TBH.instances.host.visual.getFormattingModel()); return out; }"""
+
+
+@check("ITEM6-rows-hides-density-control")
+def item6_rows(page):
+    bad = []
+    for style, shown in (("lines", True), ("columns", True), ("rows", False)):
+        mount(page, cfg(style))
+        found = page.evaluate(DENSITY_SLICE)
+        if bool(found) != shown:
+            bad.append((style, "density control shown" if found else "density control hidden", found))
+        if found and not ("Lines" in found[0] and "Columns" in found[0]):
+            bad.append((style, "description does not say it applies to Lines and Columns", found[0]))
+    # Rows keeps its complete Gap column at any density.
+    for d in (0, 100):
+        mount(page, dens("rows", (720, 400), FIVE, d))
+        got = list(gap_labels(page, "rows").values())
+        if len(got) != len(FIVE) or not all(got):
+            bad.append(("rows", d, "gap column not complete", got))
+    assert not bad, bad
+
+
+SMALL_COLUMNS = ((200, 150), (300, 200), (360, 240), (440, 300))
+# Independent exhaustive check (not the renderer's spots): can the text `s` of bar `row` sit anywhere next to its bar?
+# A box the label's measured size, at 0.5 px steps, either just beyond the bar's end (within 4 px, overlapping the bar's
+# x range widened by 4 px) or beside the end (box spans the end, within 4 px of the bar's side); inside the svg; at
+# least 1 px clear of every bar, every drawn non-gap text (ticks, periods, caption) and the svg's edges.
+FITS = """([row, s]) => {
+  const svg = document.querySelector('.fg-plot svg'), o = svg.getBoundingClientRect(), W = +svg.getAttribute('width'), H = +svg.getAttribute('height');
+  const rel = e => { const r = e.getBoundingClientRect(); return {l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top}; };
+  const bars = [...svg.querySelectorAll('g[data-i]')].map(g => [+g.dataset.i, g.querySelector('rect.fg-bar')]).filter(x => x[1]).map(([i, e]) => [i, rel(e)]);
+  const own = bars.find(x => x[0] === row); if (!own) return {fits: false, why: 'no bar'};
+  const texts = [...svg.querySelectorAll('text')].filter(e => e.textContent && !e.matches('.fg-value, .fg-gaplabel')).map(rel);
+  const probe = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  probe.setAttribute('font-size', getComputedStyle(svg.querySelector('text') || svg).fontSize || '12px');
+  const any = svg.querySelector('.fg-value, .fg-tick'); if (any) probe.setAttribute('font-size', any.getAttribute('font-size'));
+  probe.setAttribute('font-weight', '700'); probe.textContent = s; svg.appendChild(probe);
+  const bb = probe.getBBox(); probe.remove();
+  const w = bb.width, h = bb.height;
+  const b = own[1];
+  const clear = q => q.l >= 1 && q.t >= 1 && q.r <= W - 1 && q.b <= H - 1 &&
+     !bars.some(([, r]) => Math.min(r.r, q.r + 1) - Math.max(r.l, q.l - 1) > 0 && Math.min(r.b, q.b + 1) - Math.max(r.t, q.t - 1) > 0) &&
+     !texts.some(r => Math.min(r.r, q.r) - Math.max(r.l, q.l) > -1 && Math.min(r.b, q.b) - Math.max(r.t, q.t) > -1);
+  const ends = [b.t, b.b];
+  for (const end of ends) for (let y0 = end - h - 4; y0 <= end + 4; y0 += .5) for (let x0 = b.l - 4 - w; x0 <= b.r + 4; x0 += .5) {
+    const q = {l: x0, t: y0, r: x0 + w, b: y0 + h};
+    const beyond = (q.b <= b.t && b.t - q.b <= 4 || q.t >= b.b && q.t - b.b <= 4) && q.r >= b.l - 4 && q.l <= b.r + 4;
+    const beside = q.t <= end && q.b >= end && (q.l >= b.r && q.l - b.r <= 4 || q.r <= b.l && b.l - q.r <= 4);
+    if ((beyond || beside) && clear(q)) return {fits: true, at: [Math.round(q.l), Math.round(q.t)], w, h};
+  }
+  return {fits: false, w, h};
+}"""
+
+
+@check("ITEM6-columns-small-cards-label-largest-gaps")
+def item6_columns(page):
+    bad, report, proven, empty_proven = [], [], [], []
+    fixtures = {"sales18": SALES18, "codex18": codex_rows(18), "codex24": codex_rows(24), "codex31": codex_rows(31)}
+    for name, rows in fixtures.items():
+        gaps = {i: r["actual"] - r["forecast"] for i, r in enumerate(rows)}
+        # The label strings, read where they are drawn at the largest size; a row never drawn there is proven with the
+        # narrowest drawn string (a lower bound, so a "cannot fit" proof stays sound).
+        mount(page, dens("columns", (720, 400), rows, 100))
+        strings = dict(density_labels(page))
+        narrow = min(strings.values(), key=len)
+        for size in SMALL_COLUMNS:
+            counts = []
+            for d in (0, 50, 100):
+                mount(page, dens("columns", size, rows, d))
+                got = [i for i, _ in density_labels(page)]
+                counts.append(len(got))
+                g = page.evaluate(GLYPHS)
+                for kind in ("overlap", "hit", "half", "zero"):
+                    if g[kind]:
+                        bad.append((name, size, d, kind, g[kind][:3]))
+                if d != 100:
+                    continue
+                order = sorted(gaps, key=lambda i: (-abs(gaps[i]), -i))
+                # The largest gap whose label can stand by its bar (the independent check above) must be labelled; a
+                # larger gap is excused only when that check finds no position for it.
+                first_fit = None
+                for i in order:
+                    if i in got:
+                        break
+                    f = page.evaluate(FITS, [i, strings.get(i, narrow)])
+                    if f["fits"]:
+                        first_fit = (i, f)
+                        break
+                    proven.append((name, size, i))
+                if first_fit:
+                    bad.append((name, size, d, "a label fits by a larger unlabelled gap", first_fit[0], first_fit[1], got[:6]))
+                if not got and not first_fit:
+                    empty_proven.append((name, size))  # every bar was scanned and none can hold its label
+            report.append((name, size, counts))
+    for r in report:
+        print(f"    ITEM6 columns {r[0]:8s} {r[1][0]}x{r[1][1]}: density 0/50/100 -> {r[2]}")
+    sizes_proven = sorted({(a, b) for a, b, _ in proven})
+    print(f"    ITEM6 columns: larger gaps proven unable to hold a label (independent scan): {len(proven)} over {sizes_proven}")
+    print(f"    ITEM6 columns: cards with no label, proven (no bar can hold one): {empty_proven}")
+    assert not bad, bad[:6]
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]

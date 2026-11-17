@@ -279,13 +279,13 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     const barWidth = Math.max(.5, cell * .7);
+    const bars: Box[] = [];
     if (columns) {
         // Item 7 (fix round 3): the caption is drawn before the bars, so it must not sit where a bar will paint
         // over it. Candidates: above the zero line at the left, then right, then below it left, right; a box
         // that meets any bar (1 px pad) is rejected; with no free spot the caption is omitted (the legend and
         // each bar's aria-label still state the formula).
         const zy = y(0), cf = Math.max(9, Math.round(font * .85));
-        const bars: Box[] = [];
         rows.forEach((r, i) => { if (r.gap !== null) { const yy = y(r.gap); bars.push({ l: x(i) - barWidth / 2, r: x(i) + barWidth / 2, t: Math.min(yy, zy), b: Math.max(yy, zy + 1) }); } });
         const avoid = (b: Box) => bars.some(o => Math.min(o.r, b.r + 1) - Math.max(o.l, b.l - 1) > 0 && Math.min(o.b, b.b + 1) - Math.max(o.t, b.t - 1) > 0);
         const below = zy + cf * .95 + 3;
@@ -394,7 +394,6 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                 "stroke-dasharray": key === "forecast" ? "4 3" : "none", class: `fg-${key}-line` });
         }
     }
-    const valueFits = columns && lane > 0;
     const gapCandidates: GapCandidate[] = [];
     rows.forEach((r, i) => {
         const group = node(svg, "g");
@@ -407,7 +406,15 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             node(group, "rect", { x: x(i) - barWidth / 2, y: Math.min(yy, zy), width: barWidth, height: Math.max(1, Math.abs(zy - yy)),
                 rx: barWidth > 6 ? 1.5 : 0, fill: hollow ? p.surface : p.color(r), "fill-opacity": p.hc || hollow ? 1 : .9,
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
-            if (valueFits) gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [[x(i), r.gap >= 0 ? Math.min(yy, zy) - 4 : Math.max(yy, zy) + font * .95 + 2, "middle"]] });
+            // Fix round 5, item 6: a bar's value is a candidate at every size (it used to need the value lane, so a
+            // small card labelled nothing). Beyond the bar's end (centred, then flush with either bar edge), then beside
+            // its end, right then left. Each spot must clear every bar and stay inside the svg (columnGap), so a label
+            // wider than its cell sits only where the neighbouring bars leave room. Beyond the end the box clears the
+            // bar by 1.2 px (the bar test pads 1 px; the old baseline put a positive label's box 0.4 px into its bar).
+            const end = r.gap >= 0 ? Math.min(yy, zy) : Math.max(yy, zy), side = r.gap >= 0 ? end + font * .95 : end - font * .3;
+            const beyond = r.gap >= 0 ? end - font * .3 - 1.2 : end + font * .95 + 1.2;
+            gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [[x(i), beyond, "middle"], [x(i) - barWidth / 2, beyond, "start"],
+                [x(i) + barWidth / 2, beyond, "end"], [x(i) + barWidth / 2 + 3, side, "start"], [x(i) - barWidth / 2 - 3, side, "end"]] });
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
         if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
@@ -442,7 +449,8 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     const quota = labelQuota(p.density, chartRight - chartLeft, widestGap, gapCandidates.length);
     const lineGap = (c: GapCandidate): LabelSpec => ({ cls: "fg-gaplabel", color: p.textColor(rows[c.i]), font, bold: true, numeric: true,
         placer, bounds: [chartLeft, chartRight], avoid: (b: Box) => b.t < 0 || avoid(b) });
-    const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer, bounds: [chartLeft - 2, width] });
+    const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, placer, bounds: [chartLeft - 2, width],
+        avoid: (b: Box) => b.t < 0 || b.b > height || bars.some(o => Math.min(o.r, b.r + 1) - Math.max(o.l, b.l - 1) > 0 && Math.min(o.b, b.b + 1) - Math.max(o.t, b.t - 1) > 0) });
     const placed = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap, placer);
     // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
     if (lastText) labelTarget(svg, lastText, n - 1, p.surface);

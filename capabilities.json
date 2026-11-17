@@ -346,7 +346,7 @@
         "labelDensity": {
           "displayName": "Label density",
           "displayNameKey": "comparison_labelDensity",
-          "description": "How many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the lines or the axes.",
+          "description": "Lines and Columns: how many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the marks or the axes. Rows always shows every gap in its Gap column.",
           "descriptionKey": "comparison_labelDensity_Desc",
           "type": {
             "numeric": true
