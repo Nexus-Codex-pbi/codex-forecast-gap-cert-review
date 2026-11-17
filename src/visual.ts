@@ -178,8 +178,19 @@ export class Visual implements IVisual {
             const dark = bgOn ? theme.theme === "dark" : pageDark;
             const marksDark = bgOn ? dark : theme.mode === "auto" ? pageDark : theme.theme === "dark";
             const surface = hc ? pageBg : bgOn ? theme.surfaceHex : pageBg;
+            // Item 3 (fix round 4): on a bare page whose own foreground reads below 4.5:1 and where neither suite ink
+            // reaches it (mid-grey pages), black or white, whichever reads better.
+            const pageInk = contrastInk(pageBg, "#242433", "#f2f2f7");
             const ink = hc ? pageFg : bgOn ? (dark ? "#f2f2f7" : "#242433") :
-                contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastInk(pageBg, "#242433", "#f2f2f7");
+                contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff");
+            // Item 3 (fix round 4): with the background off, a DEFAULT colour (never an author's) is blended toward the
+            // ink until it separates from the bare page by `target`; with the background on it is returned unchanged.
+            // `alpha`: the lowest fixed opacity the colour is painted at (bars .9, row tracks .85), composited over the page.
+            const reach = (c: string, target: number, alpha = 1) => {
+                if (bgOn || hc) return c;
+                for (let k = 0; k <= 20; k++) { const m = mix(c, ink, k / 20); if (contrastRatio(mix(pageBg, m, alpha), pageBg) >= target) return m; }
+                return ink;
+            };
             const muted = hc ? ink : mutedInk(ink, surface, 4.5);
             const grid = hc ? ink : chromeOn(ink, surface);
             this.root.style.background = hc ? surface : bgOn ? toRgba(theme.bgHex, theme.transparencyPct) : "transparent";
@@ -188,7 +199,7 @@ export class Visual implements IVisual {
             this.root.style.setProperty("--fg-muted", muted);
             this.root.style.setProperty("--fg-surface", surface);
             this.root.style.setProperty("--fg-scroll", grid);
-            const accent = dark ? "#bea4ed" : "#8056cf";
+            const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
             this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
                 { size: 20, thickness: 2, cardRadius: 0, glowMix: 0, highContrast: hc });
             const content = document.createElement("div"); content.className = "fg-content"; this.root.appendChild(content);
@@ -275,9 +286,9 @@ export class Visual implements IVisual {
             // ---- colours ----
             const explicit = dv.metadata.objects?.comparison;
             const defaults: Record<ColorKey, string> = {
-                actualColor: ink, forecastColor: marksDark ? "#bea4ed" : "#8056cf",
-                positiveColor: marksDark ? "#a3dd55" : "#217a40", negativeColor: marksDark ? "#f67da7" : "#b52a65",
-                neutralColor: marksDark ? "#edc65d" : "#a36309"
+                actualColor: ink, forecastColor: reach(marksDark ? "#bea4ed" : "#8056cf", 3.05, .85),
+                positiveColor: reach(marksDark ? "#a3dd55" : "#217a40", 3.05, .85), negativeColor: reach(marksDark ? "#f67da7" : "#b52a65", 3.05, .85),
+                neutralColor: reach(marksDark ? "#edc65d" : "#a36309", 3.05, .85)
             };
             const set = (key: ColorKey) => !!explicit?.[key];
             // Mark colours: Automatic or Keep report colours -> the author's colour verbatim; a forced mode

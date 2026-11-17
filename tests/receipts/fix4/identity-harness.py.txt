@@ -1,0 +1,46 @@
+"""Fix round 4, item 3: fill-on identity. Usage: fg_fix4_identity.py <repo> <bundle.js> <out.json>
+Renders every case with the background fill ON (the default) and records a sha256 of the root's outerHTML."""
+import hashlib, json, os, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+repo, bundle, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+sys.path.insert(0, str(repo / "tests"))
+from fix1 import cfg, mount  # noqa: E402
+
+USER = {"actualColor": "#3a3a3a", "forecastColor": "#0078d4", "positiveColor": "#118833", "negativeColor": "#cc2244", "neutralColor": "#797979"}
+cases = []
+for style in ("lines", "columns", "rows"):
+    for size in ((200, 150), (440, 300), (720, 400), (1280, 720)):
+        for mode in ("auto", "light", "dark", "neon"):
+            for page_bg in ("#ffffff", "#15151e", "#777777"):
+                for keep in (False, True):
+                    for user in (False, True):
+                        if os.environ.get("FG_ID_FILLOFF") and size != (720, 400):
+                            continue
+                        objects = {"codexTheme": {"keepReportColours": keep}}
+                        if os.environ.get("FG_ID_FILLOFF"):
+                            objects["background"] = {"show": False}
+                        if user:
+                            objects["comparison"] = {k: {"solid": {"color": v}} for k, v in USER.items()}
+                        cases.append((f"{style}|{size}|{mode}|{page_bg}|keep={keep}|user={user}", cfg(style, size, objects=objects, mode=mode, page=page_bg)))
+    for hc in (True,):
+        cases.append((f"{style}|hc", cfg(style, (720, 400), highContrast=True)))
+result = {}
+with sync_playwright() as pw:
+    b = pw.chromium.launch(headless=True, executable_path=os.environ.get("FG_CHROME") or None)
+    print(f"BROWSER {b.version}", flush=True)
+    page = b.new_page(viewport={"width": 1300, "height": 760}, device_scale_factor=1)
+    page.set_content("<html><head></head><body style='margin:0'></body></html>")
+    page.add_script_tag(path=bundle)
+    page.add_script_tag(path=str(repo / "tests/host.js"))
+    for name, c in cases:
+        try:
+            mount(page, c)
+        except AssertionError as e:
+            sys.exit(f"CASE {name}: {e}")
+        html = page.evaluate("document.body.innerHTML")
+        result[name] = hashlib.sha256(html.encode()).hexdigest()
+    b.close()
+Path(out).write_text(json.dumps(result, indent=1))
+print(f"IDENTITY {len(result)} cases hashed")
