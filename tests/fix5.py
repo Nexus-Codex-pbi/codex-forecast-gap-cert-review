@@ -493,6 +493,10 @@ def item6_columns(page):
         # narrowest drawn string (a lower bound, so a "cannot fit" proof stays sound).
         mount(page, dens("columns", (720, 400), rows, 100))
         strings = dict(density_labels(page))
+        if not strings:
+            # Every fixture labels some gap at 720x400; none at all is a finding, not a harness error.
+            bad.append((name, (720, 400), 100, "no gap label drawn at the largest size"))
+            continue
         narrow = min(strings.values(), key=len)
         for size in (extra[name][1] if name in extra else SMALL_COLUMNS):
             counts = []
