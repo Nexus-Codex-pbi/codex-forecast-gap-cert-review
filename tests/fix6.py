@@ -442,6 +442,67 @@ def item14(page):
     assert not bad, bad
 
 
+# ---------------- Owner addition: no overflow scrollbar on the visual or any ancestor, with real scrollbars ----------------
+# Power BI Desktop draws classic scrollbars; this suite's Chrome runs WITHOUT --hide-scrollbars (fix3.launch), so a
+# box that overflows shows a real scrollbar here too. On the visual root and every ancestor up to body (and the
+# document element): scrollWidth <= clientWidth and scrollHeight <= clientHeight. As in Power BI, where the visual
+# fills an iframe of the card's size, the page's viewport is set to the card's size for every card.
+OVERFLOW = """() => { const out = []; let e = document.querySelector('.forecast-gap');
+  while (e) { out.push([e === document.documentElement ? 'html' : e === document.body ? 'body' : (e.className || e.tagName),
+      e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight]); e = e.parentElement; }
+  const rb = document.querySelector('.fg-rowbody');
+  return {chain: out, rowbar: rb ? rb.offsetWidth - rb.clientWidth : -1}; }"""
+SCROLL_SIZES = ((120, 80), (140, 90), (160, 100), (160, 120), (200, 110), (200, 150), (240, 160), (280, 180), (300, 200),
+                (320, 240), (360, 240), (400, 300), (440, 300), (480, 320), (560, 360), (640, 400), (720, 400), (800, 500),
+                (960, 540), (1024, 600), (1120, 640), (1280, 720))
+SCROLL_MODES = {"auto": {}, "light": {"mode": "light"}, "dark": {"mode": "dark"}, "neon": {"mode": "dark", "neon": True}, "high contrast": None}
+
+
+def overflow_findings(page):
+    g = page.evaluate(OVERFLOW)
+    return [c for c in g["chain"] if c[1] > c[2] or c[3] > c[4]], g["rowbar"], len(g["chain"])
+
+
+@check("OWNER-no-overflow-scrollbar-real-scrollbars")
+def owner_scrollbars(page):
+    bar = page.evaluate("""()=>{const d=document.createElement('div');d.style.cssText='width:100px;height:50px;overflow:scroll';
+      document.body.appendChild(d);const w=d.offsetWidth-d.clientWidth;d.remove();return w;}""")
+    assert bar > 0, f"this run hides scrollbars (scrollbar width {bar})"
+    bad, n, chain, rowbars = [], 0, set(), 0
+    for style in ("lines", "columns", "rows"):
+        for mode, theme in SCROLL_MODES.items():
+            for title in (False, True):
+                for pad in (0, 16, 32):
+                    for size in SCROLL_SIZES:
+                        objects = {"contentPadding": {"top": pad, "right": pad, "bottom": pad, "left": pad},
+                                   "titleSettings": {"showTitle": title, "titleText": "Revenue vs plan by region, quarterly forecast accuracy review"}}
+                        extra = {"highContrast": True, "hcForeground": "#ffff00", "hcBackground": "#000000"} if theme is None else {}
+                        c = cfg(style, size, rows=REV12, objects=objects, **extra)
+                        if theme is not None:
+                            c["objects"]["codexTheme"] = dict(theme)
+                        page.set_viewport_size({"width": size[0], "height": size[1]})
+                        mount(page, c)
+                        n += 1
+                        found, rb, depth = overflow_findings(page)
+                        chain.add(depth)
+                        rowbars += rb > 0
+                        bad += [(style, mode, title, pad, size) + tuple(f) for f in found]
+    # Controls in the same run: a planted overflow inside the root and a root taller than its host box are caught.
+    page.set_viewport_size({"width": 300, "height": 200})
+    mount(page, cfg("lines", (300, 200), rows=REV12))
+    page.evaluate("()=>{const d=document.createElement('div');d.style.cssText='width:400px;height:4px';document.querySelector('.forecast-gap').appendChild(d);}")
+    planted_child = overflow_findings(page)[0]
+    mount(page, cfg("lines", (300, 200), rows=REV12))
+    page.evaluate("()=>{document.querySelector('.forecast-gap').style.height='240px';}")
+    planted_root = overflow_findings(page)[0]
+    page.set_viewport_size({"width": 1400, "height": 800})
+    print(f"    OWNER scrollbars: {n} cards (3 styles x {len(SCROLL_MODES)} modes x title off/on x padding 0/16/32 x "
+          f"{len(SCROLL_SIZES)} sizes 120x80..1280x720); ancestor chain lengths {sorted(chain)}; overflowing boxes {len(bad)}; "
+          f"Rows cards whose row list scrolls inside the plot {rowbars}; planted child caught {len(planted_child)}, planted root caught {len(planted_root)}")
+    assert planted_child and planted_root, f"the planted overflows were not caught: {planted_child} {planted_root}"
+    assert not bad, f"{len(bad)} overflowing: {bad[:8]}"
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]
