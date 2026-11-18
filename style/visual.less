@@ -34,7 +34,8 @@
     // Fix round 5, item 5: the compact summary's focus target, in the place of a plot too short to draw.
     .fg-noplot { flex: 1 1 0; min-height: 0; min-width: 0; }
     .fg-noplot:focus-visible { outline: 2px solid var(--fg-ink); outline-offset: -2px; }
-    .fg-plot-rows { display: flex; flex-direction: column; }
+    // Fix round 6, item 6: a row list shorter than its plot sits centred, not at the top over an empty band.
+    .fg-plot-rows { display: flex; flex-direction: column; justify-content: center; }
     .fg-rowhead, .fg-rowfoot { flex: 0 0 auto; }
     .fg-rowbody {
         flex: 0 0 auto;

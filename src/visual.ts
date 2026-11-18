@@ -104,11 +104,19 @@ export class Visual implements IVisual {
     private applySelection(): void {
         if (this.destroyed) return;
         const selected = this.selection.getSelectionIds() as ISelectionId[];
+        const dim: boolean[] = [];
         for (const mark of this.marks) {
             const active = selected.length > 0 && selected.some(id => id.equals(mark.id));
             mark.node.setAttribute("aria-pressed", String(active));
             mark.node.style.opacity = selected.length && !active ? ".35" : "";
+            dim.push(selected.length > 0 && !active);
         }
+        // Fix round 6, item 7: a data label (gap, value or last-actual label, and a Columns leader) sits outside its mark's
+        // group, so it takes its mark's opacity here; data-row is the mark index (paint binds one mark per row, in order).
+        this.root.querySelectorAll<SVGElement>(".fg-plot [data-row]").forEach(el => {
+            const k = Number(el.getAttribute("data-row"));
+            el.style.opacity = dim[k] ? ".35" : "";
+        });
     }
     private select(i: number, multi: boolean): void {
         if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;
