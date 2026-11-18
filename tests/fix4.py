@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
+from harness_page import own_assertion  # noqa: E402
 from fix1 import cfg, mount, texts, parse_rgb, hex_rgb, ratio, PAINT  # noqa: E402
 from fix3 import launch, setup, receipts, row_centre, centre, WIT, FIVE  # noqa: E402
 from browser import ROWS  # noqa: E402
@@ -208,8 +209,9 @@ SINGLE = [
     # `$0.0` has no thousands separator, so no grouping (my first table wrote "$10,000,000,000,000.0": wrong).
     ('$0.0', 1e13, 5e12, "$10000000000000.0", "$5000000000000.0"),
     ('$#,0.0', 1e13, 5e12, "$10,000,000,000,000.0", "$5,000,000,000,000.0"),
-    ('$0.0', 1e16, 5e15, "$1.000e+16", "$5.000e+15"),
-    ('0.0" kg"', 1e16, 5e15, "1.000e+16 kg", "5.000e+15 kg"),
+    # Fix round 6, item 8: the exponent letter is the uppercase E Scientific prints (was "e").
+    ('$0.0', 1e16, 5e15, "$1.000E+16", "$5.000E+15"),
+    ('0.0" kg"', 1e16, 5e15, "1.000E+16 kg", "5.000E+15 kg"),
 ]
 
 
@@ -383,7 +385,7 @@ def item4(page):
     bad = []
     cases = [([dict(category="P1", actual=0.000001, forecast=0.0000005)], "$0.0", "+$<0.1", "$0.0000005"),
              ([dict(category="P1", actual=0.0000005, forecast=0.000001)], "$0.0", M + "$<0.1", M + "$0.0000005"),
-             ([dict(category="P1", actual=5e-324, forecast=0)], "0.0", "+<0.1", "4.941e" + M + "324"),
+             ([dict(category="P1", actual=5e-324, forecast=0)], "0.0", "+<0.1", "4.941E" + M + "324"),
              ([dict(category="P1", actual=0.004, forecast=0)], "0.0;(0.0)", "+<0.1", "0.004"),
              ([dict(category="P1", actual=0, forecast=0.004)], "0.0;(0.0)", "(<0.1)", "(0.004)")]
     for rows, fmt, label, tip in cases:
@@ -591,6 +593,38 @@ GLYPHS = r"""() => {
 }"""
 
 
+# Fix round 6, item 2: 16 periods with blanks in both series (every 4th Actual from the 2nd, every 5th Forecast from
+# the 4th missing); the review found the last-actual label taking the last gap label's spot on wider cards.
+BLANKS16 = [dict(category=f"M{i + 1}", actual=(None if i % 4 == 1 else 500 + 60 * ((i * 7) % 11)),
+                 forecast=(None if i % 5 == 3 else 520 + 45 * ((i * 3) % 13))) for i in range(16)]
+
+
+@check("ITEM6R6-blanks-label-last-larger-never-fewer")
+def item6r6_blanks_last(page):
+    """A 4:3 ladder, 20 px apart, with labelLast on and off: a card at least as wide and tall never shows fewer gap
+    labels, and labelLast never costs a gap label at any size."""
+    bad, table = [], []
+    for d in (50, 75, 100):
+        for last in (True, False):
+            counts = []
+            for w in range(400, 961, 20):
+                size = (w, round(w * 3 / 4))
+                mount(page, cfg("lines", size, rows=BLANKS16, objects={"comparison": {"labelDensity": d, "labelLast": last}}))
+                counts.append((size, len(density_labels(page))))
+            table.append((d, last, counts))
+            for i in range(len(counts)):
+                for j in range(i + 1, len(counts)):
+                    if counts[j][1] < counts[i][1]:
+                        bad.append((d, last, counts[i], counts[j]))
+        on, off = table[-2][2], table[-1][2]
+        for (size, a), (_, b) in zip(on, off):
+            if a < b:
+                bad.append((d, "labelLast cost a gap label", size, a, b))
+    for d, last, counts in table:
+        print(f"    ITEM6R6 d{d:<3d} last={last!s:5s} {[c for _, c in counts]}")
+    assert not bad, f"{len(bad)} failing: {bad[:6]}"
+
+
 @check("ITEM6-glyph-no-overlap-every-size")
 def item6_glyphs(page):
     bad, n, texts_seen = [], 0, 0
@@ -669,8 +703,12 @@ def main():
                 fn(page)
                 print(f"PASS {name}", flush=True)
             except AssertionError as e:
-                failed.append(name)
-                print(f"FAIL {name}: {str(e)[:1500]}", flush=True)
+                if own_assertion(e, __file__):  # fix round 6, item 13: only this file's own assertions are findings
+                    failed.append(name)
+                    print(f"FAIL {name}: {str(e)[:1500]}", flush=True)
+                else:
+                    errored.append(name)
+                    print(f"ERROR {name}: assertion inside a helper, not this suite: {str(e)[:600]}", flush=True)
             except Exception as e:  # noqa: BLE001 - a harness error is reported, never counted as a finding
                 errored.append(name)
                 print(f"ERROR {name}: {type(e).__name__}: {str(e)[:600]}", flush=True)

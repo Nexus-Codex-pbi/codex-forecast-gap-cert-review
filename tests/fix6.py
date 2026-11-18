@@ -1,0 +1,453 @@
+"""Fix round 6 browser assertions (independent Claude review 6 of dcaa6e8: items 1, 3, 5-8, 10-12, 14).
+
+Each check is named. A failed `assert` in THIS file prints FAIL and exits 1. Any other exception, and an assertion
+raised inside an imported helper (fix round 6, item 13), prints ERROR and exits 2: a harness error is never a finding.
+An empty selection exits 2. Every expected string is written by hand (or by a few lines of Python that never import
+production code). English locales only (en-US, en-GB, en-AU; plus the region-less "en" for item 5).
+Usage: python3 -B tests/fix6.py [name-substring ...]
+"""
+import re
+import sys
+from fractions import Fraction
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from fix1 import cfg, mount  # noqa: E402
+from fix3 import launch, setup, receipts  # noqa: E402
+from harness_page import own_assertion  # noqa: E402
+
+M = "−"
+LOCALES = ("en-US", "en-GB", "en-AU")
+CHECKS = []
+
+
+def check(name):
+    def wrap(fn):
+        CHECKS.append((name, fn))
+        return fn
+    return wrap
+
+
+# Fixtures, written by hand (REV12, NEG) or by a formula that imports nothing from production (S20, BLANKS).
+REV12 = [dict(category=m, actual=a, forecast=f) for m, a, f in zip(
+    "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
+    [1200, 1350, 980, 1610, 1720, 1100, 1890, 2050, 1500, 1460, 2210, 1980],
+    [1000, 1400, 1200, 1500, 1500, 1500, 1600, 1700, 1800, 1500, 1900, 2300])]
+NEG = [dict(category=f"W{i + 1}", actual=a, forecast=f) for i, (a, f) in enumerate(
+    [(-120, -80), (40, -60), (-15, 25), (210, 160), (-300, -310), (75, -20), (0, 90), (-45, -45), (130, 60), (-220, -90)])]
+
+
+def series(n, seed):
+    out, x = [], seed
+    for i in range(n):
+        x = (x * 1103515245 + 12345) % 2 ** 31
+        a = 400 + x % 900
+        x = (x * 1103515245 + 12345) % 2 ** 31
+        out.append(dict(category=f"P{i + 1}", actual=a, forecast=400 + x % 900))
+    return out
+
+
+S18 = series(18, 11)
+S20 = series(20, 3)
+
+
+def fields(aria):
+    out = {}
+    for part in (aria or "").split(": ", 1)[-1].split("; "):
+        for key in ("Actual", "Forecast", "Gap"):
+            if part.startswith(key + " "):
+                out[key] = part[len(key) + 1:]
+    return out
+
+
+def aria_of(page):
+    return page.evaluate("[...document.querySelectorAll('[role=button][data-i]')].map(e=>e.getAttribute('aria-label'))")
+
+
+def ticks_of(page):
+    return page.evaluate("[...document.querySelectorAll('.fg-tick')].map(t=>[t.getAttribute('data-v'), t.textContent])")
+
+
+# ---------------- Item 1: .NET standard numeric format strings ----------------
+SYM = {"en-US": "$", "en-GB": "£", "en-AU": "$"}
+# (format, Actual text for 1234.5, Forecast text for 1000, tick pattern); {s} = the locale's currency symbol.
+STD = [
+    ("C", "{s}1,234.50", "{s}1,000.00", r"^−?{s}[\d,]+\.\d\d$"),
+    ("C0", "{s}1,235", "{s}1,000", r"^−?{s}[\d,]+$"),
+    ("c2", "{s}1,234.50", "{s}1,000.00", r"^−?{s}[\d,]+\.\d\d$"),
+    ("N2", "1,234.50", "1,000.00", r"^−?[\d,]+\.\d\d$"),
+    ("N0", "1,235", "1,000", r"^−?[\d,]+$"),
+    ("P1", "123,450.0%", "100,000.0%", r"^−?[\d,]+\.\d%$"),
+    ("F2", "1234.50", "1000.00", r"^−?\d+\.\d\d$"),
+    ("E3", "1.235E+003", "1.000E+003", r"^−?\d\.\d{3}E[+−]\d{3}$"),
+    ("G", "1234.5", "1000", r"^−?\d+(\.\d+)?$"),
+    ("D", "1235", "1000", r"^−?\d+$"),
+    ("X", "1,234.5", "3E8", r"^[0-9A-F]+$"),
+]
+
+
+@check("ITEM1-standard-format-strings-every-surface")
+def item1(page):
+    bad, n = [], 0
+    rows = [dict(category="Q1", actual=1234.5, forecast=1000), dict(category="Q2", actual=1500, forecast=1200)]
+    for loc in LOCALES:
+        for fmt, wa, wf, tick in STD:
+            wa, wf, tick = (s.replace("{s}", re.escape(SYM[loc]) if s is tick else SYM[loc]) for s in (wa, wf, tick))
+            for style in ("lines", "columns", "rows"):
+                mount(page, cfg(style, (720, 400), rows=rows, locale=loc, formats={"actual": fmt, "forecast": fmt},
+                                objects={"comparison": {"labelDensity": 100, "displayUnits": "none"}}))
+                n += 1
+                f = fields(aria_of(page)[0])
+                if f.get("Actual") != wa or f.get("Forecast") != wf:
+                    bad.append((loc, fmt, style, "aria", f.get("Actual"), f.get("Forecast"), wa, wf))
+                for v, t in ticks_of(page):
+                    if t and not re.match(tick, t):
+                        bad.append((loc, fmt, style, "tick", v, t))
+                labels = page.evaluate("[...document.querySelectorAll('.fg-gaplabel,.fg-value,.fg-gap,.fg-last')].map(e=>e.textContent)")
+                for t in labels:
+                    if re.search(r"(^|[+−])[CcNnPpFfEeGgDdXx]\d*($|[^0-9A-Fa-f])", t) and fmt not in ("X",):
+                        bad.append((loc, fmt, style, "label prints the format letter", t))
+    print(f"    ITEM1 {n} renders ({len(STD)} standard strings x {len(LOCALES)} locales x 3 styles); wrong {len(bad)}")
+    assert not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+# ---------------- Item 3: Rows text never runs under the column heads or the scale ----------------
+ROWS_GEOM = r"""() => {
+  const plot = document.querySelector('.fg-plot-rows'); if (!plot) return null;
+  const P = plot.getBoundingClientRect(), body = plot.querySelector('.fg-rowbody'), B = body.getBoundingClientRect();
+  const head = plot.querySelector('.fg-rowhead'), foot = plot.querySelector('.fg-rowfoot');
+  const out = { body: [B.top, B.bottom], head: head ? head.getBoundingClientRect().bottom : null, foot: foot ? foot.getBoundingClientRect().top : null,
+    plot: [P.top, P.bottom], texts: [] };
+  for (const t of plot.querySelectorAll('svg text')) {
+    if (!t.textContent) continue;
+    const inBody = body.contains(t), m = t.getScreenCTM(), n = t.getNumberOfChars(), boxes = [];
+    for (let i = 0; i < n; i++) { const e = t.getExtentOfChar(i); if (e.width <= 0) continue;
+      const a = new DOMPoint(e.x, e.y).matrixTransform(m), b = new DOMPoint(e.x + e.width, e.y + e.height).matrixTransform(m);
+      boxes.push([a.x, a.y, b.x, b.y]); }
+    out.texts.push({ inBody, text: t.textContent, cls: t.getAttribute('class'), boxes });
+  }
+  return out; }"""
+
+
+def rows_findings(g, at):
+    """Glyph boxes clipped to what is visible (body glyphs to the body box, everything to the plot box): visible glyphs of
+    different texts must not overlap; a body glyph cut by the clip is a finding at rest (`at` == 'rest')."""
+    bad = []
+    pt, pb = g["plot"]
+    vis = []
+    for t in g["texts"]:
+        top, bottom = (max(pt, g["body"][0]), min(pb, g["body"][1])) if t["inBody"] else (pt, pb)
+        clipped = []
+        for x0, y0, x1, y1 in t["boxes"]:
+            a, b = max(y0, top), min(y1, bottom)
+            if b - a <= .01:
+                continue
+            if at == "rest" and t["inBody"] and (a > y0 + .5 or b < y1 - .5):
+                bad.append(("cut by the clip at rest", t["text"], round(y0, 1), round(y1, 1), round(top, 1), round(bottom, 1)))
+            clipped.append((x0, a, x1, b))
+        if clipped:
+            vis.append((t, clipped))
+    for i in range(len(vis)):
+        for j in range(i + 1, len(vis)):
+            (ta, ba), (tb, bb) = vis[i], vis[j]
+            if ta["inBody"] == tb["inBody"]:
+                continue  # body texts are separated by the row grid; this check is body against heads and scale
+            if any(min(p[2], q[2]) - max(p[0], q[0]) > 0 and min(p[3], q[3]) - max(p[1], q[1]) > 0 for p in ba for q in bb):
+                bad.append(("visible overlap", ta["text"], tb["text"]))
+    if g["head"] is not None and g["body"][0] < g["head"] + 2 - .01:
+        bad.append(("body starts under the heads", round(g["head"], 1), round(g["body"][0], 1)))
+    if g["foot"] is not None and g["body"][1] > g["foot"] - 2 + .01:
+        bad.append(("body ends under the scale", round(g["foot"], 1), round(g["body"][1], 1)))
+    return bad
+
+
+ROW_SIZES = ((200, 110), (200, 120), (200, 150), (240, 130), (300, 130), (300, 200), (440, 300), (720, 400), (1280, 720))
+
+
+@check("ITEM3-rows-text-never-under-heads-or-scale")
+def item3(page):
+    bad, n, scrolled = [], 0, 0
+    for name, rows in (("rev12", REV12), ("s20", S20), ("neg", NEG)):
+        for pad in (0, 16, 32):
+            for size in ROW_SIZES:
+                mount(page, cfg("rows", size, rows=rows, objects={"contentPadding": {"top": pad, "right": pad, "bottom": pad, "left": pad}}))
+                g = page.evaluate(ROWS_GEOM)
+                if g is None:
+                    continue  # a compact summary in place of the plot (fix round 5, item 5)
+                n += 1
+                bad += [(name, pad, size, "rest") + f for f in rows_findings(g, "rest")]
+                # Scrolled to the end, and to an arbitrary offset: still no visible overlap (cuts are expected mid-scroll).
+                for where in ("end", "odd"):
+                    moved = page.evaluate("""w=>{const b=document.querySelector('.fg-rowbody'); const max=b.scrollHeight-b.clientHeight;
+                        if (max<=0) return false; b.scrollTop = w==='end' ? max : Math.min(max, 7.5); return true;}""", where)
+                    if moved:
+                        scrolled += 1
+                        bad += [(name, pad, size, where) + f for f in rows_findings(page.evaluate(ROWS_GEOM), "scrolled") if f[0] != "cut by the clip at rest"]
+                        if where == "end":
+                            bad += [(name, pad, size, "end") + f for f in rows_findings(page.evaluate(ROWS_GEOM), "rest")]
+    print(f"    ITEM3 {n} row cards (3 fixtures x padding 0/16/32 x {len(ROW_SIZES)} sizes), {scrolled} scrolled views; findings {len(bad)}")
+    assert n and scrolled and not bad, f"{len(bad)} findings: {bad[:8]}"
+
+
+# ---------------- Item 5: the currency is the host locale's own region ----------------
+@check("ITEM5-currency-from-the-host-locale-region")
+def item5(page):
+    bad = []
+    rows = [dict(category="Q1", actual=12.5, forecast=10)]
+    # (locale, Actual text, currency-unknown notice expected); "en" names no region, so no currency is guessed for it.
+    for loc, want, unknown in (("en-US", "$12.50", False), ("en-GB", "£12.50", False), ("en-AU", "$12.50", False), ("en", "12.5", True)):
+        for fmt in ("Currency", "C"):
+            mount(page, cfg("lines", (720, 400), rows=rows, locale=loc, formats={"actual": fmt, "forecast": fmt}))
+            got = fields(aria_of(page)[0]).get("Actual")
+            notice = page.evaluate("document.querySelector('.forecast-gap').innerText.includes('currency')")
+            if got != want or notice != unknown:
+                bad.append((loc, fmt, got, want, "notice", notice, unknown))
+    readme = (ROOT / "README.md").read_text()
+    if "host locale" not in readme or "Currency" not in readme:
+        bad.append(("README does not state the currency rule",))
+    assert not bad, bad
+
+
+# ---------------- Item 6: a few rows fill a large card ----------------
+@check("ITEM6-rows-grow-then-centre")
+def item6(page):
+    bad = []
+    for name, rows in (("rev12", REV12), ("five", REV12[:5])):
+        for size in ((1280, 720), (720, 600), (440, 400)):
+            mount(page, cfg("rows", size, rows=rows))
+            g = page.evaluate("""()=>{const p=document.querySelector('.fg-plot-rows').getBoundingClientRect();
+                const kids=[...document.querySelector('.fg-plot-rows').children].map(e=>e.getBoundingClientRect());
+                const svg=document.querySelector('.fg-rowbody svg'); const font=12;
+                return {top:kids[0].top-p.top, bottom:p.bottom-kids[kids.length-1].bottom, rowH:+svg.getAttribute('height')/%d, plotH:p.height};}""" % len(rows))
+            lineH = 16  # ceil(12 * 1.3)
+            unused = g["top"] + g["bottom"]
+            if abs(g["top"] - g["bottom"]) > 1.5:
+                bad.append((name, size, "not centred", round(g["top"], 1), round(g["bottom"], 1)))
+            if unused > 0.2 * g["plotH"] and g["rowH"] < 3 * lineH:
+                bad.append((name, size, "rows stop short of their cap while space is left", round(unused, 1), g["rowH"]))
+    assert not bad, bad
+
+
+# ---------------- Item 7: selection dims labels with their marks ----------------
+@check("ITEM7-selection-dims-labels-with-their-marks")
+def item7(page):
+    bad, n = [], 0
+    for style, rows in (("lines", REV12), ("columns", REV12), ("columns", NEG)):
+        mount(page, cfg(style, (720, 400), rows=rows, objects={"comparison": {"labelDensity": 100}}))
+        labelled = page.evaluate("[...document.querySelectorAll('.fg-plot text[data-row]')].map(e=>+e.getAttribute('data-row'))")
+        if len(labelled) < 2:
+            bad.append((style, "fewer than 2 labels to test", labelled))
+            continue
+        pick = labelled[0]
+        page.evaluate("k=>document.querySelector(`[role=button][data-i='${k}']`).dispatchEvent(new MouseEvent('click',{bubbles:true}))", pick)
+        page.evaluate("TBH.settle()")
+        got = page.evaluate("""()=>[...document.querySelectorAll('.fg-plot [data-row]')].map(e=>[+e.getAttribute('data-row'), e.tagName,
+            +getComputedStyle(e).opacity, +getComputedStyle(document.querySelector(`[role=button][data-i='${e.getAttribute('data-row')}']`)).opacity])""")
+        for row, tag, op, mark_op in got:
+            n += 1
+            want = 1 if row == pick else 0.35
+            if abs(op - want) > 1e-6 or abs(op - mark_op) > 1e-6:
+                bad.append((style, row, tag, "label opacity", op, "mark", mark_op, "want", want))
+    print(f"    ITEM7 {n} labels after a selection; wrong {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+# ---------------- Item 8: one notation per axis; the switch is the stated one ----------------
+def decimals_needed(step):
+    """Independent of production: decimals that state `step` (its binary64 value read as an exact fraction) to 1e-9
+    relative, or 21 when more than 20 are needed."""
+    s = Fraction(step)
+    for d in range(21):
+        x = s * 10 ** d
+        r = round(x)
+        if r >= 1 and abs(x - r) < Fraction(1, 10 ** 9) * x:
+            return d
+    return 21
+
+
+def read_value(t):
+    return float(t.replace(M, "-").replace(",", ""))
+
+
+@check("ITEM8-tiny-domains-one-notation-per-axis")
+def item8(page):
+    bad, n, exp_axes, fixed_axes = [], 0, 0, 0
+    for end in (1.6e-8, 3e-9, 4e-10, 2e-12, 5e-19, 3e-21, 3e-25):
+        for style in ("lines", "columns", "rows"):
+            mount(page, cfg(style, (720, 400), rows=[dict(category="A", actual=end, forecast=end / 4), dict(category="B", actual=end * .6, forecast=end * .9)],
+                            formats={"actual": "0.00", "forecast": "0.00"}, objects={"comparison": {"displayUnits": "none"}}))
+            pairs = [(float(v), t) for v, t in ticks_of(page) if t]
+            if len(pairs) < 3:
+                bad.append((end, style, "fewer than 3 tick labels", pairs))
+                continue
+            n += len(pairs)
+            values = sorted(v for v, _ in pairs)
+            step = min(b - a for a, b in zip(values, values[1:]))
+            expo = [("E" in t) for v, t in pairs if v != 0]
+            if any("e" in t for _, t in pairs):
+                bad.append((end, style, "lowercase e", [t for _, t in pairs]))
+            if any(expo) and not all(expo):
+                bad.append((end, style, "mixed notation", [t for _, t in pairs]))
+            if all(expo):
+                exp_axes += 1
+                if any(t != "0" for v, t in pairs if v == 0):
+                    bad.append((end, style, "zero on an exponent axis is not '0'", [t for _, t in pairs]))
+            else:
+                fixed_axes += 1
+            want_exp = decimals_needed(step) > 20
+            if all(expo) != want_exp:
+                bad.append((end, style, "switch disagrees with the stated threshold (more than 20 decimals)", step, decimals_needed(step), [t for _, t in pairs]))
+            for v, t in pairs:
+                if abs(read_value(t) - v) > max(abs(v) * 1e-9, 1e-320):
+                    bad.append((end, style, "states another value", v, t))
+    print(f"    ITEM8 {n} tick labels; exponent axes {exp_axes}, fixed axes {fixed_axes}; wrong {len(bad)}")
+    assert n and exp_axes and fixed_axes and not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+# ---------------- Item 10: engineering masks; an exponent carries no display units ----------------
+@check("ITEM10-engineering-masks-and-unitless-exponents")
+def item10(page):
+    bad = []
+    for fmt, a, f, wa, wf in (("##0.0E+0", 12345, 12000, "12.3E+3", "12.0E+3"), ("##0.0E+0", 0.0137, 0.002, "13.7E" + M + "3", "2.0E" + M + "3"),
+                              ("##0.00E+00", 1234567, 98765, "1.23E+06", "98.77E+03")):
+        for style in ("lines", "columns", "rows"):
+            mount(page, cfg(style, (720, 400), rows=[dict(category="A", actual=a, forecast=f), dict(category="B", actual=a * .5, forecast=f * 1.5)],
+                            formats={"actual": fmt, "forecast": fmt}))
+            got = fields(aria_of(page)[0])
+            if got.get("Actual") != wa or got.get("Forecast") != wf:
+                bad.append((fmt, style, got.get("Actual"), got.get("Forecast"), wa, wf))
+            for v, t in ticks_of(page):
+                m = re.match(r"^−?(\d+)\.\d+E([+−])(\d+)$", t or "")
+                if t and t != "0" and not t.startswith("0.0") and (not m or int(m.group(3)) % 3 or not 1 <= len(m.group(1)) <= 3):
+                    bad.append((fmt, style, "tick not engineering", v, t))
+    for fmt, units, a, f in (("0.0E+0", "thousands", 88000, 1370), ("Currency", "billions", 8e299, 1e299), ("0.0", "billions", 3e25, 1e25)):
+        for style in ("lines", "columns", "rows"):
+            mount(page, cfg(style, (720, 400), rows=[dict(category="A", actual=a, forecast=f), dict(category="B", actual=a * .5, forecast=f * .4)],
+                            formats={"actual": fmt, "forecast": fmt}, objects={"comparison": {"displayUnits": units, "labelDensity": 100}}))
+            texts = page.evaluate("[...document.querySelectorAll('.fg-plot svg text')].map(t=>t.textContent)")
+            for t in texts:
+                if re.search(r"E[+−]?\d+\s*(K|M|bn)$", t):
+                    bad.append((fmt, units, style, "exponent with a unit suffix", t))
+    assert not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+# ---------------- Item 11: a Columns label beside its bar has a leader ----------------
+BESIDE = r"""() => { const out = []; const svg = document.querySelector('.fg-plot svg'); if (!svg) return out;
+  const groups = [...svg.querySelectorAll('[role=button][data-i]')];
+  for (const t of svg.querySelectorAll('.fg-value')) {
+    const row = t.getAttribute('data-row'), g = groups.find(e => e.getAttribute('data-i') === row), bar = g && g.querySelector('.fg-bar');
+    if (!bar) { out.push({ row, text: t.textContent, nobar: true }); continue; }
+    const tb = t.getBBox(), bb = bar.getBBox();
+    const leader = [...svg.querySelectorAll('.fg-leader')].find(l => l.getAttribute('data-row') === row);
+    out.push({ row, text: t.textContent, t: [tb.x, tb.y, tb.x + tb.width, tb.y + tb.height], bar: [bb.x, bb.y, bb.x + bb.width, bb.y + bb.height],
+      leader: leader ? [+leader.getAttribute('x1'), +leader.getAttribute('y1'), +leader.getAttribute('x2')] : null, neg: +bar.getAttribute('y') > +svg.querySelector('.fg-zero').getAttribute('y1') - .01 });
+  } return out; }"""
+
+
+@check("ITEM11-columns-beside-labels-have-leaders")
+def item11(page):
+    bad, beside, beyond = [], 0, 0
+    for name, rows in (("s18", S18), ("rev12", REV12), ("neg", NEG), ("s20", S20)):
+        for size in ((200, 150), (240, 180), (300, 200), (440, 300), (720, 400)):
+            mount(page, cfg("columns", size, rows=rows, objects={"comparison": {"labelDensity": 100}}))
+            for lab in page.evaluate(BESIDE):
+                if lab.get("nobar"):
+                    bad.append((name, size, "label without a bar", lab))
+                    continue
+                (tl, tt, tr, tbm), (bl, bt, br, bb) = lab["t"], lab["bar"]
+                over = min(tr, br) - max(tl, bl) > 0  # shares the bar's columns: set beyond the bar's end
+                if over:
+                    beyond += 1
+                    continue
+                beside += 1
+                end = bb if lab["neg"] else bt
+                ld = lab["leader"]
+                if not ld:
+                    bad.append((name, size, "beside its bar without a leader", lab["text"]))
+                    continue
+                side = br if tl >= br else bl
+                if not (tt - .5 <= end <= tbm + .5):
+                    bad.append((name, size, "beside label not at its bar end", lab["text"], round(end, 1), round(tt, 1), round(tbm, 1)))
+                if abs(ld[1] - end) > .51 or min(abs(ld[0] - side), abs(ld[2] - side)) > 2 or min(abs(ld[0] - (tl if tl >= br else tr)), abs(ld[2] - (tl if tl >= br else tr))) > 2:
+                    bad.append((name, size, "leader does not join bar end and label", lab["text"], ld, round(side, 1), round(end, 1)))
+    print(f"    ITEM11 labels beyond a bar end {beyond}, beside a bar {beside}; wrong {len(bad)}")
+    assert beside and beyond and not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+# ---------------- Item 12: the period labels' em box stays inside the svg at every font ----------------
+PERIOD_EXTENT = r"""() => { const out = []; for (const t of document.querySelectorAll('.fg-period')) {
+   const svg = t.ownerSVGElement, h = +svg.getAttribute('height'); let bottom = -1;
+   for (let i = 0; i < t.getNumberOfChars(); i++) { const e = t.getExtentOfChar(i); bottom = Math.max(bottom, e.y + e.height); }
+   out.push([t.textContent, bottom, h]); } return out; }"""
+
+
+@check("ITEM12-period-em-box-inside-the-svg")
+def item12(page):
+    bad, n = [], 0
+    for font in (9, 12, 16, 20, 24):
+        for style in ("lines", "columns"):
+            for size in ((200, 150), (200, 167), (320, 149), (300, 200), (440, 300), (720, 400)):
+                mount(page, cfg(style, size, rows=REV12, objects={"comparison": {"fontSize": font}}))
+                for text, bottom, h in page.evaluate(PERIOD_EXTENT):
+                    n += 1
+                    if bottom > h + .01:
+                        bad.append((font, style, size, text, round(bottom - h, 2)))
+    print(f"    ITEM12 {n} period labels over fonts 9-24; past the svg edge {len(bad)}")
+    assert n and not bad, f"{len(bad)} past the edge: {bad[:8]}"
+
+
+# ---------------- Item 14: the reviewer's R8 (a compact summary that does not name the shed title) ----------------
+@check("ITEM14-compact-summary-names-the-shed-title")
+def item14(page):
+    bad = []
+    for style in ("lines", "columns", "rows"):
+        mount(page, cfg(style, (160, 70), rows=REV12, objects={"titleSettings": {"showTitle": True, "titleText": "Revenue vs plan"}}))
+        name = page.evaluate("document.querySelector('.fg-noplot')?.getAttribute('aria-label')")
+        if name is None:
+            bad.append((style, "no compact summary at 160x70"))
+        elif not name.startswith("Revenue vs plan. "):
+            bad.append((style, "compact summary name lacks the shed title", name))
+    assert not bad, bad
+
+
+def main():
+    wanted = sys.argv[1:]
+    selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]
+    if not selected:
+        print(f"ERROR no checks selected by {wanted}")
+        raise SystemExit(2)
+    failed, errored = [], []
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = setup(browser)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        for name, fn in selected:
+            try:
+                fn(page)
+                print(f"PASS {name}", flush=True)
+            except AssertionError as e:
+                if own_assertion(e, __file__):
+                    failed.append(name)
+                    print(f"FAIL {name}: {str(e)[:1500]}", flush=True)
+                else:
+                    errored.append(name)
+                    print(f"ERROR {name}: assertion inside a helper, not this suite: {str(e)[:600]}", flush=True)
+            except Exception as e:  # noqa: BLE001 - a harness error is reported, never counted as a finding
+                errored.append(name)
+                print(f"ERROR {name}: {type(e).__name__}: {str(e)[:600]}", flush=True)
+        if errors:
+            failed.append("page-errors")
+            print("FAIL page-errors:", errors[:3])
+        browser.close()
+    print(f"FIX6 {len(selected) - len([f for f in failed if f != 'page-errors']) - len(errored)}/{len(selected)} checks passed; {len(errored)} harness errors")
+    if errored:
+        raise SystemExit(2)
+    if failed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

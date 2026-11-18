@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
+from harness_page import own_assertion  # noqa: E402
 from fix1 import cfg, mount, texts  # noqa: E402
 from fix3 import launch, setup, receipts, FIVE  # noqa: E402
 from fix4 import fields, marks_aria, tooltip_of, tick_pairs, gap_labels, GLYPHS, SALES18, DENSE48, density_labels  # noqa: E402
@@ -290,9 +291,23 @@ def item4(page):
                         for b in range(a + 1, len(counts)):
                             if counts[b] < counts[a] and (style, name, ladder, d, a, b) not in PROVEN:
                                 bad.append((style, name, ladder, d, LADDERS[ladder][a], counts[a], LADDERS[ladder][b], counts[b]))
+    # Fix round 6, item 2: the guard also runs across the two ladders, over every pair of sizes where both the width
+    # and the height grow (e.g. 480x270 against 560x420), not only along one aspect ratio.
+    by = {}
+    for style, name, ladder, d, counts in report:
+        for size, c in zip(LADDERS[ladder], counts):
+            by.setdefault((style, name, d), {})[size] = c
+    cross = 0
+    for (style, name, d), sizes in by.items():
+        for s1, c1 in sizes.items():
+            for s2, c2 in sizes.items():
+                if s1 != s2 and s2[0] >= s1[0] and s2[1] >= s1[1]:
+                    cross += 1
+                    if c2 < c1:
+                        bad.append((style, name, "both grow", d, s1, c1, s2, c2))
     for r in report:
         print(f"    ITEM4 {r[0]:7s} {r[1]:8s} {r[2]:4s} d{r[3]:<3d} {r[4]}")
-    print(f"    ITEM4 {len(report)} ladders; decreasing pairs {len(bad)}")
+    print(f"    ITEM4 {len(report)} ladders; {cross} grow-both pairs; decreasing pairs {len(bad)}")
     assert not bad, f"{len(bad)} decreasing: {bad[:6]}"
 
 
@@ -620,8 +635,12 @@ def main():
                 fn(page)
                 print(f"PASS {name}", flush=True)
             except AssertionError as e:
-                failed.append(name)
-                print(f"FAIL {name}: {str(e)[:1500]}", flush=True)
+                if own_assertion(e, __file__):  # fix round 6, item 13: only this file's own assertions are findings
+                    failed.append(name)
+                    print(f"FAIL {name}: {str(e)[:1500]}", flush=True)
+                else:
+                    errored.append(name)
+                    print(f"ERROR {name}: assertion inside a helper, not this suite: {str(e)[:600]}", flush=True)
             except Exception as e:  # noqa: BLE001 - a harness error is reported, never counted as a finding
                 errored.append(name)
                 print(f"ERROR {name}: {type(e).__name__}: {str(e)[:600]}", flush=True)
