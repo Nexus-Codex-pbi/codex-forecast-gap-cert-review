@@ -34,6 +34,9 @@ export class Formatters {
         if (x === 0) return true;
         if (!Number.isFinite(x)) return false;
         const d = Math.max(0, Math.min(20, Math.floor(digits)));
+        // Fix round 6, item 4: a value of at least 10^-d rounds to at least 10^-d, never to zero; only smaller values need
+        // Intl's own rounding (this was two Intl calls per gap label at 1,000 rows).
+        if (Math.abs(x) >= Math.pow(10, -d)) return false;
         let format = this.rounding.get(d);
         if (!format) { format = new Intl.NumberFormat("en-US", { maximumFractionDigits: d, useGrouping: false }); this.rounding.set(d, format); }
         return Number(format.format(Math.abs(x))) === 0;
@@ -76,6 +79,9 @@ interface Slot { d?: "0" | "#"; lit?: string }
 export interface Section {
     pre: string; post: string; digits: boolean; empty: boolean;
     intZeros: number; group: boolean; shift: number;
+    /** Fix round 6, item 10: integer placeholders before an exponent ("##0.0E+0" has 3: engineering, the exponent a
+     *  multiple of 3). 1 for a plain mantissa. */
+    intPlaces: number; intHash: boolean;
     fracMin: number; fracMax: number; exp: ExpSpec | null; mask: Slot[] | null;
 }
 export interface TextOptions {
@@ -95,16 +101,20 @@ const GENERAL = "#,0.###";
 // per render by currencyFormat (it was the general number form, which printed no currency at all).
 const NAMED: Record<string, string> = { "general": GENERAL, "general number": "0.###", "standard": "#,0.00", "fixed": "0.00",
     "percent": "0.00%", "scientific": "0.00E+00" };
-// The host culture's region decides the currency (a visual is not told the model's culture). A region missing here is
-// the controlled unsupported path: the general number form, and `currencyKnown` false so the visual says so.
+// The host culture's region decides the currency (a visual is not told the model's culture). Fix round 6, item 5: only a
+// region the host locale itself names counts ("en-GB" is pounds); a locale with no region ("en") is not completed to a
+// guessed one. A region missing here, or none at all, is the controlled unsupported path: the general number form, and
+// `currencyKnown` false so the visual says so. An author who wants one currency for every viewer writes the symbol into
+// the format string ("$"#,0.00 or [$€-407]), which never depends on the viewer.
 const REGION_CURRENCY: Record<string, string> = { US: "USD", GB: "GBP", AU: "AUD", NZ: "NZD", CA: "CAD", IE: "EUR", IN: "INR", ZA: "ZAR",
     SG: "SGD", HK: "HKD", PH: "PHP", MY: "MYR", NG: "NGN", KE: "KES", PK: "PKR", JM: "JMD", MT: "EUR", BE: "EUR", DE: "EUR", NL: "EUR",
     FR: "EUR", ES: "EUR", IT: "EUR", AT: "EUR", FI: "EUR", PT: "EUR", CH: "CHF", SE: "SEK", DK: "DKK", NO: "NOK", JP: "JPY", AE: "AED" };
 /** Named Currency as a custom format in the host culture's currency: its symbol where the culture puts it, grouped,
- *  two decimals (`"$"#,0.00` in en-US and en-AU, `"£"#,0.00` in en-GB); null when the culture names no region we know. */
-export function currencyFormat(locale: string | undefined): string | null {
+ *  `digits` decimals (`"$"#,0.00` in en-US and en-AU, `"£"#,0.00` in en-GB); null when the host locale names no region
+ *  we know (fix round 6, item 5: the region is the one the locale states, never one inferred by maximize()). */
+export function currencyFormat(locale: string | undefined, digits = 2): string | null {
     let region: string | undefined;
-    try { region = locale ? new Intl.Locale(locale).maximize().region : undefined; } catch { region = undefined; }
+    try { region = locale ? new Intl.Locale(locale).region : undefined; } catch { region = undefined; }
     const code = region ? REGION_CURRENCY[region.toUpperCase()] : undefined;
     if (!code) return null;
     const parts = new Intl.NumberFormat(locale, { style: "currency", currency: code, currencyDisplay: "narrowSymbol" }).formatToParts(1);
@@ -112,7 +122,32 @@ export function currencyFormat(locale: string | undefined): string | null {
     if (at < 0 || number < 0) return null;
     const quote = (s: string) => `"${s.replace(/"/g, "")}"`;
     const symbol = parts[at].value, space = parts.some(q => q.type === "literal" && /\s/.test(q.value)) ? " " : "";
-    return at < number ? `${quote(symbol + space)}#,0.00` : `#,0.00${quote(space + symbol)}`;
+    const body = "#,0" + (digits > 0 ? "." + "0".repeat(digits) : "");
+    return at < number ? `${quote(symbol + space)}${body}` : `${body}${quote(space + symbol)}`;
+}
+/** Fix round 6, item 1: a .NET standard numeric format string (one letter, optional precision digits; e.g. C, c2, N0, P1,
+ *  F2, E3, G, D6, X4) read as the named rendering it stands for, instead of printing its letters as literal text
+ *  (https://learn.microsoft.com/en-us/dotnet/standard/base-types/standard-numeric-format-strings). Returns a custom
+ *  format, or a hex spec for X; null when `raw` is not a standard format string. Currency: null format + currency flag
+ *  when the host locale names no region we know. Defaults per .NET: C/N/F/P two decimals, E six, D/X no padding. */
+export interface StandardFormat { format: string | null; hex?: { upper: boolean; width: number }; currency?: boolean }
+export function standardFormat(raw: string, locale: string | undefined): StandardFormat | null {
+    const m = /^([CcDdEeFfGgNnPpXx])(\d{1,2})?$/.exec(raw.trim());
+    if (!m) return null;
+    const letter = m[1].toUpperCase(), given = m[2] !== undefined, n = given ? Math.min(20, Number(m[2])) : -1;
+    const frac = (d: number) => d > 0 ? "." + "0".repeat(d) : "";
+    switch (letter) {
+        case "C": return { format: currencyFormat(locale, given ? n : 2), currency: true };
+        case "D": return { format: "0".repeat(Math.max(1, given ? n : 1)) };
+        case "E": return { format: `0${frac(given ? n : 6)}${m[1]}+000` };
+        case "F": return { format: `0${frac(given ? n : 2)}` };
+        // General: the shortest round-trip form, no grouping (.NET G); precision digits are not significant-digit
+        // counts here (the axis and labels choose their own digits), so Gn reads as G.
+        case "G": return { format: "0.###############" };
+        case "N": return { format: `#,0${frac(given ? n : 2)}` };
+        case "P": return { format: `#,0${frac(given ? n : 2)}%` };
+        default: return { format: null, hex: { upper: m[1] === "X", width: given ? n : 0 } };
+    }
 }
 const COLOUR_TAG = /^(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$/i;
 class Unsupported extends Error {}
@@ -154,7 +189,7 @@ function section(toks: Tok[]): Section {
     const intEnd = dot >= 0 ? dot : expI >= 0 ? expI : toks.length, fracEnd = expI >= 0 ? expI : toks.length;
     const ints = all.filter(i => i < intEnd && isDigit(toks[i]));
     const fracs = dot >= 0 ? all.filter(i => i > dot && i < fracEnd && isDigit(toks[i])) : [];
-    const base = { empty: toks.length === 0, intZeros: 0, group: false, shift: 0, fracMin: 0, fracMax: 0, exp: null, mask: null };
+    const base = { empty: toks.length === 0, intZeros: 0, group: false, shift: 0, fracMin: 0, fracMax: 0, exp: null, mask: null, intPlaces: 1, intHash: false };
     if (!ints.length && !fracs.length) return { ...base, pre: toks.map(t => t.v).join(""), post: "", digits: false };
     const start = Math.min(ints.length ? ints[0] : Infinity, dot >= 0 ? dot : Infinity);
     const end = Math.max(ints.length ? ints[ints.length - 1] : -1, dot, fracs.length ? fracs[fracs.length - 1] : -1, expI);
@@ -177,7 +212,8 @@ function section(toks: Tok[]): Section {
         intZeros: firstZero < 0 ? 0 : ints.length - firstZero,
         group: toks.some((t, i) => t.k === "," && ints.length > 1 && i > ints[0] && i < lastInt),
         shift: toks.reduce((s, t) => s + (t.shift || 0), 0) - 3 * scaling,
-        fracMin, fracMax: fracs.length, exp: expI >= 0 ? toks[expI].exp || null : null, mask
+        fracMin, fracMax: fracs.length, exp: expI >= 0 ? toks[expI].exp || null : null, mask,
+        intPlaces: Math.max(1, ints.length), intHash: ints.some(i => toks[i].k === "#")
     };
 }
 
@@ -199,17 +235,25 @@ export class NumberFormat {
     public readonly supported: boolean;
     /** False only for named Currency in a culture whose currency is unknown (shown as the general number form). */
     public readonly currencyKnown: boolean = true;
+    /** Fix round 6, item 1: X / Xn prints integers in hexadecimal (a non-integer prints the general number form). */
+    public readonly hex: { upper: boolean; width: number } | null = null;
+    private general: Section | null = null;
     constructor(format: string | null | undefined, private F: Formatters) {
         const key = (format || "").trim().toLowerCase();
         let named: string | null | undefined = NAMED[key];
         if (key === "currency") { named = currencyFormat(F.locale); this.currencyKnown = named !== null; named = named ?? GENERAL; }
+        const standard = named === undefined ? standardFormat(format || "", F.locale) : null;
+        if (standard) {
+            if (standard.hex) { this.hex = standard.hex; named = GENERAL; }
+            else { if (standard.currency) this.currencyKnown = standard.format !== null; named = standard.format ?? GENERAL; }
+        }
         const parsed = parse(named ?? (format || GENERAL));
         this.supported = !!parsed;
         this.sections = parsed || (parse(GENERAL) as Section[]);
     }
     public get positive(): Section { return this.sections[0]; }
     /** Display units apply only to a plain number: no percent, per-mille, scaling commas, exponent or text-only section. */
-    public get unitsAllowed(): boolean { const s = this.positive; return s.digits && s.shift === 0 && !s.exp; }
+    public get unitsAllowed(): boolean { const s = this.positive; return s.digits && s.shift === 0 && !s.exp && !this.hex; }
     /** The power of ten the positive section multiplies by (2 for %, 3 for ‰, -3 per scaling comma). */
     public get shift(): number { return this.positive.shift; }
 
@@ -225,22 +269,27 @@ export class NumberFormat {
         const [s, zero] = this.sectionFor(n);
         return s.digits || zero;
     }
+    /** Zero in the locale's plain digits ("0"), for an exponent axis's zero tick. */
+    public zeroPlain(): string { return this.F.nf(0, 0).format(0); }
     public text(n: number, o: TextOptions = {}): string {
         const mode = o.mode ?? "plain";
         const [pos, negative, zeroSection] = this.sections;
         const useNeg = n < 0 && !!negative && !negative.empty;
         const s = useNeg ? negative : pos;
         const zero = zeroSection && !zeroSection.empty ? zeroSection : null;
-        if (n === 0 || Number.isNaN(n)) return this.zeroText(zero || pos, o);
+        if (n === 0 || Number.isNaN(n)) return this.hex ? this.hexText(0) : this.zeroText(zero || pos, o);
         // Fix round 5, item 3 (Codex review 5 ruling): a section with no digit placeholders prints its own literal text,
         // with no invented sign; a sign the author wrote inside the literal stays.
         if (!s.digits) return s.pre;
         const lead = n < 0 && !useNeg ? MINUS : o.signed && n > 0 ? "+" : "";
         const a = Math.abs(n);
+        if (this.hex && Number.isInteger(n)) return lead + this.hexText(a);
         const shift = s.shift - Math.round(Math.log10(o.divisor || 1));
         const [min, max] = this.range(s, o);
         const lg = Math.log10(a) + shift;
-        if (s.exp || o.forceExp || !(lg < 15)) return lead + this.wrap(s, this.expBody(s, a, shift, min, max, o), o);
+        // Fix round 6, item 10: an exponent states the magnitude itself, so it never carries display units: no divisor,
+        // no unit suffix (a huge currency printed "+$8.000e+290bn").
+        if (s.exp || o.forceExp || !(lg < 15)) return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), { ...o, unit: "" });
         const v = a * Math.pow(10, shift);
         if (this.F.roundsToZero(v, max)) {
             if (mode === "less") return lead + this.wrap(s, "<" + this.fixed(s, Math.pow(10, -max), max, max), o);
@@ -253,6 +302,11 @@ export class NumberFormat {
         }
         return lead + this.wrap(s, this.fixed(s, v, min, max), o);
     }
+    private hexText(a: number): string {
+        const h = this.hex as { upper: boolean; width: number };
+        const body = a.toString(16).padStart(h.width, "0");
+        return h.upper ? body.toUpperCase() : body;
+    }
     private range(s: Section, o: TextOptions): [number, number] {
         const [min, max] = o.digits ?? [s.fracMin, s.fracMax];
         const lo = Math.max(0, Math.min(20, Math.floor(min)));
@@ -261,7 +315,7 @@ export class NumberFormat {
     private zeroText(s: Section, o: TextOptions): string {
         if (!s.digits) return s.pre;
         const [min, max] = this.range(s, o);
-        return this.wrap(s, s.exp ? this.expBody(s, 0, 0, min, max, o) : this.fixed(s, 0, min, max), o);
+        return this.wrap(s, s.exp ? this.expBody(s, 0, 0, min, max, o) : this.fixed(s, 0, min, max), s.exp ? { ...o, unit: "" } : o);
     }
     private wrap(s: Section, body: string, o: TextOptions): string { return `${s.pre}${body}${o.unit || ""}${s.post}`; }
     /** Fixed-point digits (v >= 0, already scaled), honouring zero padding, grouping and an integer mask. */
@@ -285,9 +339,21 @@ export class NumberFormat {
         // Fix round 5, item 2: an explicit exponent mask honours the axis's mantissa digits too (it used to take the
         // fixed-point decimals of the tick step, so tick 25 printed 3E+01).
         const p = o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) : spec ? max : Math.max(0, Math.min(20, o.expDigits ?? 3));
-        const [m, exponent] = expParts(a, shift, p);
-        const mantissa = this.F.fixed(1, o.mantissa !== undefined ? p : spec ? min : p, p, false).format(Number(m));
-        if (!spec) return `${mantissa}e${exponent < 0 ? MINUS : "+"}${Math.abs(exponent)}`;
+        let [m, exponent] = expParts(a, shift, p);
+        // Fix round 6, item 10: engineering masks. With k > 1 integer placeholders including a '#' ("##0.0E+0") the
+        // exponent is a multiple of k and the mantissa carries 1..k integer digits (12345 -> 12.3E+3); with k zeros only
+        // ("00.0E+0") the mantissa always has k integer digits.
+        const k = spec && s.intPlaces > 1 ? s.intPlaces : 1;
+        if (k > 1 && a !== 0) {
+            const [mm, e0] = expParts(a, shift, 16);
+            let e = s.intHash ? Math.floor(e0 / k) * k : e0 - (k - 1);
+            let v = Number(mm) * Math.pow(10, e0 - e);
+            if (Number(v.toFixed(p)) >= Math.pow(10, k)) { e += s.intHash ? k : 1; v /= s.intHash ? Math.pow(10, k) : 10; }
+            m = v.toFixed(p); exponent = e;
+        }
+        const mantissa = this.F.fixed(k > 1 && !s.intHash ? k : 1, o.mantissa !== undefined ? p : spec ? min : p, p, false).format(Number(m));
+        // Fix round 6, item 8: one exponent letter, the uppercase E Scientific prints.
+        if (!spec) return `${mantissa}E${exponent < 0 ? MINUS : "+"}${Math.abs(exponent)}`;
         return `${mantissa}${spec.ch}${exponent < 0 ? MINUS : spec.plus ? "+" : ""}${String(Math.abs(exponent)).padStart(spec.zeros, "0")}`;
     }
 }
@@ -314,6 +380,8 @@ function expStates(t: number, p: number): boolean {
  *  growing from the mask's own until every tick is stated exactly (item 2); a tick whose section prints only literal
  *  text ("Confidential") has no label (item 3). */
 export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Units, minDigits: number): string[] {
+    // Fix round 6, item 1: a hex axis labels its integer ticks only (a fractional tick has no hex form).
+    if (nf.hex) return dedupe(ticks.map(t => Number.isInteger(t) ? nf.text(t) : ""));
     const scale = Math.pow(10, nf.shift) / u.divisor;
     const d = Math.max(decimalsFor(step * scale), minDigits);
     const base = { divisor: u.divisor, unit: u.suffix, mode: "plain" as const };
@@ -333,8 +401,14 @@ export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Un
             if (states && !exact) exact = labels;
         }
         if (!found) labels = !explicit && d <= 20 && !huge ? fixed : exact ?? labels;
+        // Fix round 6, item 8: one notation per axis. On a forced exponent axis zero prints "0", not the fixed-point
+        // zero ("0.00") beside "5.0E-10" labels; an explicit mask keeps its own zero form (it is already an exponent).
+        if (labels !== fixed && !explicit) labels = labels.map((l, i) => ticks[i] === 0 && nf.statesNumber(0) ? nf.zeroPlain() : l);
     }
     labels = labels.map((l, i) => nf.statesNumber(ticks[i]) ? l : "");
+    return dedupe(labels);
+}
+function dedupe(labels: string[]): string[] {
     const count = new Map<string, number>();
     labels.forEach(l => count.set(l, (count.get(l) || 0) + 1));
     return labels.map(l => l && (count.get(l) || 0) > 1 ? "" : l);
@@ -350,10 +424,15 @@ export function modelNumber(format: string | null | undefined, F: Formatters): N
     return n => nf.text(n);
 }
 
-/** Decimal places needed to print a tick step exactly (0..20; 21 = more than 20). */
+/** Decimal places needed to print a tick step exactly (0..20; 21 = more than 20). Fix round 6, item 8: the test is
+ *  relative and a step never "fits" in digits that print it as zero; the old absolute 1e-9 tolerance said a 5e-10 step
+ *  needed 0 decimals, so axes below about 1e-9 switched to an exponent although the stated threshold is 20 decimals. */
 export function decimalsFor(step: number): number {
     if (!(step > 0) || !Number.isFinite(step)) return 0;
-    for (let d = 0; d <= 20; d++) if (Math.abs(step * Math.pow(10, d) - Math.round(step * Math.pow(10, d))) < 1e-9 * Math.max(1, step * Math.pow(10, d))) return d;
+    for (let d = 0; d <= 20; d++) {
+        const x = step * Math.pow(10, d), r = Math.round(x);
+        if (r >= 1 && Math.abs(x - r) < 1e-9 * x) return d;
+    }
     return 21;
 }
 
@@ -386,7 +465,7 @@ export function percentFn(F: Formatters, digits: number, unavailable: string, si
         if (n === null || !Number.isFinite(n)) return unavailable;
         const a = Math.abs(n);
         if (a === 0) return `${F.nf(0, 0).format(0)}%`;
-        if (a >= 1e6) return `${signed && n > 0 ? "+" : ""}${uminus(n.toExponential(2).replace("e+", "e"))}%`;
+        if (a >= 1e6) return `${signed && n > 0 ? "+" : ""}${uminus(n.toExponential(2).replace("e+", "E").replace("e-", "E-"))}%`;
         if (a < floor) return signed ? `${n > 0 ? "+" : MINUS}${floorText}` : floorText;
         return `${uminus(nf.format(n))}%`;
     };

@@ -14,6 +14,7 @@ from pathlib import Path
 CHROME = os.environ.get("FG_CHROME") or None  # fix round 4: the browser executable under test
 from playwright.sync_api import sync_playwright
 from harness_page import page_html, assert_mode, bundle_path  # noqa: E402
+from harness_page import own_assertion  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tests/out"
@@ -435,7 +436,7 @@ def mut2_exp(page):
         mount(page, cfg(style, rows=rows, objects={"comparison": {"displayUnits": "none"}}))
         ticks = texts(page, ".fg-tick")
         nonzero = [t for t in ticks if t != "0"]
-        assert nonzero and all("e" in t and len(t) <= 12 for t in nonzero), (style, ticks)
+        assert nonzero and all("E" in t and "e" not in t and len(t) <= 12 for t in nonzero), (style, ticks)  # fix round 6, item 8: uppercase E
 
 
 @check("MUT2-row-separators-only-in-two-line-layout")
@@ -468,8 +469,12 @@ def main():
                 fn(page)
                 print(f"PASS {name}", flush=True)
             except AssertionError as e:
-                failed.append(name)
-                print(f"FAIL {name}: {type(e).__name__}: {str(e)[:700]}", flush=True)
+                if own_assertion(e, __file__):  # fix round 6, item 13: only this file's own assertions are findings
+                    failed.append(name)
+                    print(f"FAIL {name}: {type(e).__name__}: {str(e)[:700]}", flush=True)
+                else:
+                    errored.append(name)
+                    print(f"ERROR {name}: assertion inside a helper, not this suite: {str(e)[:600]}", flush=True)
             except Exception as e:  # noqa: BLE001 - fix round 3: a harness error is reported, never counted as a finding
                 errored.append(name)
                 print(f"ERROR {name}: {type(e).__name__}: {str(e)[:700]}", flush=True)

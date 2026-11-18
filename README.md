@@ -8,6 +8,14 @@ Forecast bias = (sum of forecast - sum of actual) / |sum of actual| over complet
 
 Known design choice: every style's value axis always includes zero (Shaded gap lines too), so the shaded area and the bars are drawn to honest proportion. When actual and forecast are large and close together, the Lines gap is therefore thin; Gap columns and Dumbbell rows are the styles for reading small gaps. A Lines option to fit the axis to the data instead of zero was reviewed and is not built.
 
+## Number formats
+
+Currency: when the model's format names Currency (or a .NET standard `C`/`C0`/`c2` string) without a symbol of its own, the symbol comes from the host locale Power BI passes to the visual, by that locale's stated region only (en-US and en-AU pay dollars, en-GB pays pounds). A locale with no region (plain `en`) is never guessed into a country: the value prints as a general number and the visual shows a notice that the currency is unknown. For a fixed currency regardless of the viewer, write the symbol into the format string (for example `"£"#,0.00`).
+
+Standard .NET format strings (`C`, `D`, `E`, `F`, `G`, `N`, `P`, `X`, each with optional precision digits) render through the same paths as the named formats. `X` (hexadecimal) applies to integers; an axis in `X` labels its integer ticks only.
+
+Exponent form: a value axis switches to exponent notation (an uppercase `E`, as Scientific) only when its tick step needs more than 20 decimals, or the values reach 1e15. One axis never mixes notations; zero prints as `0` on an exponent axis. Display units (K, M, bn) are dropped from any value printed in exponent form, and an engineering mask such as `##0.0E+0` keeps the exponent a multiple of three.
+
 See [BUILD_SCOPE.md](BUILD_SCOPE.md) for field bindings, formulas, handling of missing and extreme values, style adaptations and the remaining owner decisions. See [tests/README.md](tests/README.md) for reproducible local gates and evidence.
 
 ## Build

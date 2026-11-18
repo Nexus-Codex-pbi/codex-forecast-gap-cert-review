@@ -138,7 +138,8 @@ check("U5-percent-extreme-finite-text", () => {
         const text = fn(v);
         if (/Infinity|∞|NaN/.test(text) || !/%/.test(text)) { bad.push([label, v, text]); continue; }
         // Value check: mantissa x 10^exp, or a plain number, must equal |v| * 100 to 2 significant digits.
-        const m = text.replace(/[,\s]/g, "").match(/([0-9.]+)(?:e\+?(-?\d+))?%/);
+        // Fix round 6, item 8: the exponent letter is now the uppercase E (the reader took only "e" and read 1.0E+310% as 1.0).
+        const m = text.replace(/[,\s]/g, "").match(/([0-9.]+)(?:E\+?(-?\d+))?%/);
         const got = m ? Number(m[1]) * Math.pow(10, Number(m[2] || 0) - 300) : NaN;
         const want = Math.abs(v) * 1e-298;
         if (!(Math.abs(got - want) <= Math.abs(want) * 0.06)) bad.push([label, v, text, `value ${got} != ${want} (x1e300)`]);

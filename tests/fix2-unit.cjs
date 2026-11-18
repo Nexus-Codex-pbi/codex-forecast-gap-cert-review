@@ -46,11 +46,74 @@ ok(Fm.dateFn("MMM yy", F)(d) === "Jan 26", `yy: ${Fm.dateFn("MMM yy", F)(d)}`);
 ok(Fm.dateFn("dd/MM/yyyy", F)(d) === "15/01/2026", `yyyy: ${Fm.dateFn("dd/MM/yyyy", F)(d)}`);
 const none = { divisor: 1, suffix: "" };
 const big = Fm.scaledNumber("0", F, none, 0, 0)(2e16);
-ok(/e/.test(big) && big.length <= 10, `1e15 threshold: 2e16 printed ${big}`);
+// Fix round 6, item 8: one exponent letter, the uppercase E that Scientific prints.
+ok(/E/.test(big) && !/e/.test(big) && big.length <= 10, `1e15 threshold: 2e16 printed ${big}`);
 const under = Fm.scaledNumber("0", F, none, 0, 0)(9e14);
 ok(!/e/.test(under), `under 1e15 stays plain: ${under}`);
 ok(Fm.scaledNumber("0", F, none, 0, 0, true)(-36) === "−36", "signed gap -36");
 ok(Fm.scaledNumber("0", F, none, 0, 0, true)(141) === "+141", "signed gap +141");
+
+// ---- fix round 6, item 1: .NET standard numeric format strings, a hand-written table per English locale ----
+// (format, value, expected text with {s} for the locale's currency symbol). Written by hand from the .NET standard
+// numeric format strings page; negatives use U+2212 (the visual's one minus sign), exponent signs likewise.
+const SYM = { "en-US": "$", "en-GB": "£", "en-AU": "$" };
+const STD = [
+    ["C", 1234.5, "{s}1,234.50"], ["C0", 1234.5, "{s}1,235"], ["c2", 1234.5, "{s}1,234.50"], ["C", -1234.5, "−{s}1,234.50"],
+    ["C3", 0.5, "{s}0.500"],
+    ["N2", 1234.5, "1,234.50"], ["N0", 1234.5, "1,235"], ["N", 1234567.891, "1,234,567.89"], ["n1", -1234.56, "−1,234.6"],
+    ["F2", 1234.5, "1234.50"], ["F", 0.125, "0.13"], ["F0", 2.5, "3"], ["f3", 1234567.5, "1234567.500"],
+    ["P1", 0.25, "25.0%"], ["P", 0.1234, "12.34%"], ["P0", 0.5, "50%"], ["p2", 12.5, "1,250.00%"],
+    ["E3", 1234.5, "1.235E+003"], ["e3", 1234.5, "1.235e+003"], ["E", 1234.5, "1.234500E+003"], ["E2", 0.000123, "1.23E−004"],
+    ["G", 1234.5, "1234.5"], ["G", 0.25, "0.25"], ["g", -1234.5, "−1234.5"], ["G5", 1234567, "1234567"],
+    ["D", 1234, "1234"], ["D6", 1234, "001234"], ["d", -42, "−42"],
+    ["X", 255, "FF"], ["x4", 255, "00ff"], ["X", 3054, "BEE"], ["X8", 0, "00000000"],
+];
+for (const loc of Object.keys(SYM)) {
+    const FL = new Fm.Formatters(loc);
+    for (const [fmt, v, want0] of STD) {
+        const want = want0.replace("{s}", SYM[loc]);
+        const got = new Fm.NumberFormat(fmt, FL).text(v);
+        ok(got === want, `std ${loc} ${fmt} ${v}: got ${got}, want ${want}`);
+    }
+    // Ticks: the named rendering, never the letters ("C0, C200" before this round).
+    const tk = (fmt, ticks, step) => Fm.tickTexts(new Fm.NumberFormat(fmt, FL), ticks, step, none, 0).join("|");
+    ok(tk("C0", [0, 200, 400], 200) === `${SYM[loc]}0|${SYM[loc]}200|${SYM[loc]}400`, `std ticks ${loc} C0: ${tk("C0", [0, 200, 400], 200)}`);
+    ok(tk("N0", [0, 2000, 4000], 2000) === "0|2,000|4,000", `std ticks ${loc} N0: ${tk("N0", [0, 2000, 4000], 2000)}`);
+    ok(tk("P0", [0, 0.5, 1], 0.5) === "0%|50%|100%", `std ticks ${loc} P0: ${tk("P0", [0, 0.5, 1], 0.5)}`);
+    ok(tk("X", [0, 0.5, 1, 1.5, 2], 0.5) === "0||1||2", `std ticks ${loc} X: ${tk("X", [0, 0.5, 1, 1.5, 2], 0.5)}`);
+    ok(tk("X", [0, 100, 200], 100) === "0|64|C8", `std ticks ${loc} X: ${tk("X", [0, 100, 200], 100)}`);
+    // Display units: a percent, exponent or hex format takes none; currency and number formats do.
+    for (const [fmt, allowed] of [["C", true], ["N0", true], ["F2", true], ["P1", false], ["E3", false], ["X", false], ["D", true]]) {
+        ok(new Fm.NumberFormat(fmt, FL).unitsAllowed === allowed, `std units ${loc} ${fmt}: ${!allowed}`);
+    }
+    ok(new Fm.NumberFormat("C", FL).currencyKnown, `std ${loc} C currency known`);
+}
+// Item 5: the currency is the host locale's own region, never a guessed one: "en" has none, so C and Currency say so.
+ok(!new Fm.NumberFormat("C", new Fm.Formatters("en")).currencyKnown, "std en C: no region, currency unknown");
+ok(!new Fm.NumberFormat("Currency", new Fm.Formatters("en")).currencyKnown, "named en Currency: no region, currency unknown");
+ok(new Fm.NumberFormat("Currency", new Fm.Formatters("en")).text(12.5) === "12.5", `named en Currency prints the general form: ${new Fm.NumberFormat("Currency", new Fm.Formatters("en")).text(12.5)}`);
+ok(new Fm.NumberFormat("Currency", new Fm.Formatters("en-GB")).text(12.5) === "£12.50", "named en-GB Currency: pounds");
+// Not standard strings: two letters, a letter with three digits, a custom mask.
+for (const [fmt, v, want] of [["CC", 5, "CC"], ["N123", 5, "N123"], ["0.0", 5, "5.0"]]) {
+    const got = new Fm.NumberFormat(fmt, F).text(v);
+    ok(got === want, `not standard ${fmt}: got ${got}, want ${want}`);
+}
+
+// ---- fix round 6, item 8: the fixed-point/exponent switch is the stated one (more than 20 decimals) ----
+ok(Fm.decimalsFor(5e-10) === 10 && Fm.decimalsFor(2e-9) === 9 && Fm.decimalsFor(5e-21) === 21 && Fm.decimalsFor(0.25) === 2,
+    `decimalsFor: 5e-10 ${Fm.decimalsFor(5e-10)}, 2e-9 ${Fm.decimalsFor(2e-9)}, 5e-21 ${Fm.decimalsFor(5e-21)}, 0.25 ${Fm.decimalsFor(0.25)}`);
+const t8 = (ticks, step) => Fm.tickTexts(new Fm.NumberFormat("0.00", F), ticks, step, none, 2).join("|");
+ok(t8([0, 5e-10, 1e-9], 5e-10) === "0.0000000000|0.0000000005|0.0000000010", `3e-9 axis fixed: ${t8([0, 5e-10, 1e-9], 5e-10)}`);
+ok(t8([0, 5e-22, 1e-21], 5e-22) === "0|5.0E−22|1.0E−21", `exponent axis: zero is 0, uppercase E: ${t8([0, 5e-22, 1e-21], 5e-22)}`);
+
+// ---- fix round 6, item 10: engineering masks; an exponent carries no display units ----
+for (const [fmt, v, o, want] of [["##0.0E+0", 12345, {}, "12.3E+3"], ["##0.0E+0", 12000, {}, "12.0E+3"], ["##0.0E+0", 0.0137, {}, "13.7E−3"],
+    ["##0.0E+0", 999999, {}, "1.0E+6"], ["##0.0E+0", 1234567, {}, "1.2E+6"], ["00.0E+0", 12345, {}, "12.3E+3"], ["00.0E+0", 1234, {}, "12.3E+2"],
+    ["0.0E+0", 88000, { divisor: 1e3, unit: "K" }, "8.8E+4"], ["Currency", 8e299, { divisor: 1e9, unit: "bn", signed: true, digits: [0, 3] }, "+$8.000E+299"],
+    ["0.0", 2e25, { divisor: 1e9, unit: "bn" }, "2.000E+25"]]) {
+    const got = new Fm.NumberFormat(fmt, F).text(v, o);
+    ok(got === want, `item 10 ${fmt} ${v} ${JSON.stringify(o)}: got ${got}, want ${want}`);
+}
 
 // ---- minus-zero fuzz (equivalence evidence for the removed strip) ----
 let fuzzed = 0;
