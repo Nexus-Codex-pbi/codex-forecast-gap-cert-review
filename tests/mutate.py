@@ -199,7 +199,7 @@ MUTANTS = [
     ("I5R4-fixed-side-offset", R, "const offsets = [6, cell * .3, cell * .4, cell * .5]", "const offsets = [6]", ("fix5", ["ITEM4"])),
     ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix4", ["ITEM6R6"])),
     # Fix round 6: arrangements compare the labels they show (capped at the quota), not the labels they stand.
-    ("R6I9-no-position-arrangement", R, "        const packed = solve(start, byPosition);\n", "        const packed = best;\n", ("fix5", ["ITEM6-columns"])),
+    ("R6I9-no-position-arrangement", R, "        const packed = solve(start, byPosition);\n", "        const packed = best;\n", ("fix5", ["ITEM9-lines-largest"])),
     ("R6I4-ceiling-follows-density", R, "    const full = Math.min(ceiling, order.length);", "    const full = Math.min(quota, order.length);", ("fix4", ["ITEM6-density-monotone"])),
     ("R6I9-ties-go-to-position", R, "return packed.size > best.size ? packed : best;", "return packed.size >= best.size ? packed : best;", ("fix5", ["ITEM6-columns"])),
     ("I4P-arrangement-ignores-labels", R, "if (!sp || !room.free(sp[0].box)) continue;", "if (!sp) continue;", ("fix5", ["ITEM6-columns", "ITEM4"])),

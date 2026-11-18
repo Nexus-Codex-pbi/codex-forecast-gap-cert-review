@@ -535,6 +535,35 @@ def item6_columns(page):
     assert not bad, bad[:6]
 
 
+# Fix round 6 follow-up: Lines, largest first when every label fits. Oracle independent of the solver: at 780x585 the
+# reviewer's s20 series is drawn with all 20 gap labels at density 100 and no glyph overlap, which proves every label
+# can stand at once; any subset of a clash-free set is clash-free, so at a density that draws k labels the k largest
+# |gaps| (computed here from the fixture data) can all stand, and they are what largest first must draw. A differential
+# render found the largest-first-only arrangement drawing +463 in place of +571 (row 0, the left edge) on this card.
+@check("ITEM9-lines-largest-gaps-when-every-label-fits")
+def item9_lines_largest(page):
+    rows, size, bad = lcg_rows(20, 3), (780, 585), []
+    gaps = {i: r["actual"] - r["forecast"] for i, r in enumerate(rows)}
+    order = sorted(gaps, key=lambda i: -abs(gaps[i]))
+    assert len({abs(g) for g in gaps.values()}) == len(gaps), "fixture gaps must be distinct in size"
+    mount(page, dens("lines", size, rows, 100))
+    witness = sorted(i for i, _ in density_labels(page))
+    g = page.evaluate(GLYPHS)
+    clean = not any(g[k] for k in ("overlap", "hit", "half", "zero"))
+    if witness != sorted(gaps) or not clean:
+        bad.append((size, 100, "no witness that every label fits", len(witness), {k: g[k][:2] for k in ("overlap", "hit", "half", "zero") if g[k]}))
+    for d in (25, 50, 75):
+        mount(page, dens("lines", size, rows, d))
+        got = sorted(i for i, _ in density_labels(page))
+        want = sorted(order[:len(got)])
+        print(f"    ITEM9 lines s20 780x585 d{d}: {len(got)} labels; missing from the largest {len(got)}: "
+              f"{[gaps[i] for i in want if i not in got]}; drawn instead: {[gaps[i] for i in got if i not in want]}")
+        if got != want:
+            bad.append((size, d, "a smaller gap labelled over a larger one", [gaps[i] for i in want if i not in got], [gaps[i] for i in got if i not in want]))
+    print(f"    ITEM9 witness at d100: {len(witness)}/{len(gaps)} labels, glyph-clean {clean}")
+    assert not bad, bad
+
+
 # ---------------- Item 8: contracts behind Codex review 5's two non-format survivors ----------------
 # Codex review 5 ran "density ceil becomes floor" and "tick precision capped at six digits" and both survived; it ruled
 # neither is automatically a defect. Each check below states the contract the visual already documents, so the
