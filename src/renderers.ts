@@ -696,7 +696,9 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
         } else node(svg, "line", { x1: sx(t), x2: sx(t), y1: 0, y2: n * rowH, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
         if (foot && tickLabels[k]) label(foot, tickLabels[k], sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] })?.setAttribute("data-v", String(t));
     });
-    const headY = headH - 5;
+    // Fix round 6, item 3: the head's baseline clears the font's descent as the scale's does (a fixed 5 px left the
+    // descent of a 24 px head flush with its strip's bottom edge, against the 1 px every label keeps inside its svg).
+    const headY = headH - Math.ceil(font * .32) - 1;
     if (head) {
         if (L.showGap) label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
         label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });

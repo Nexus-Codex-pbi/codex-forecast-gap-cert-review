@@ -200,8 +200,9 @@ CHROME_EXTENT = r"""() => { const out = []; for (const sel of ['.fg-rowhead', '.
 
 @check("ITEM3-rows-heads-and-scale-inside-their-strips")
 def item3_strips(page):
-    """The column heads and the scale keep their glyphs' em boxes inside their own strips at every font (the body now
-    starts and ends 2 px clear of them, so a glyph past its strip would run into the gap or the rows)."""
+    """The column heads and the scale keep their glyphs' em boxes 1 px inside their own strips at every font (the body
+    now starts and ends 2 px clear of them, so a glyph past its strip would run into the gap or the rows; the 1 px is
+    the margin every other label keeps inside its svg)."""
     bad, n, seen = [], 0, set()
     for font in (9, 12, 16, 20, 24):
         for size in ((300, 260), (440, 300), (720, 400), (1280, 720)):
@@ -209,9 +210,9 @@ def item3_strips(page):
             for sel, text, top, bottom, h in page.evaluate(CHROME_EXTENT):
                 n += 1
                 seen.add(sel)
-                if top < -.01 or bottom > h + .01:
+                if top < 1 - .01 or bottom > h - 1 + .01:
                     bad.append((font, size, sel, text, round(top, 2), round(bottom, 2), h))
-    print(f"    ITEM3 {n} head and scale labels over fonts 9-24; strips seen {sorted(seen)}; outside {len(bad)}")
+    print(f"    ITEM3 {n} head and scale labels over fonts 9-24; strips seen {sorted(seen)}; outside the 1 px margin {len(bad)}")
     assert len(seen) == 2 and not bad, f"{len(bad)} outside: {bad[:8]}"
 
 

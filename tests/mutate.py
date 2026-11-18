@@ -64,7 +64,7 @@ MUTANTS = [
     # Fix round 2: gate ("fix2", [check substrings]) runs tests/fix2.py; ("unit", None) runs tests/fix2-unit.cjs.
     ("ITEM1-keep-default-true", "src/settings.ts", "        value: false\n    });", "        value: true\n    });", ("fix2", ["ITEM1"])),
     # Fix round 6, item 4: gap labels take the mark test in the solve (layout() keeps it for every other label).
-    ("ITEM2-avoid-off", R, "if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));", "if (cs[k] === undefined) cs[k] = true;", ("fix2", ["ITEM2"])),
+    ("ITEM2-avoid-off", R, "if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));", "if (cs[k] === undefined) cs[k] = true;", ("fix4", ["ITEM6-glyph"])),
     ("ITEM2-segments-ignored", R, "return segIndex.some(q.l, q.r, sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||", "return false ||", ("fix2", ["ITEM2"])),
     ("ITEM3-none-fallback-restored", V, "const u = chooseUnits(units, maxAbs,", "const u = chooseUnits(units === \"none\" && maxAbs >= 1e6 ? \"auto\" : units, maxAbs,", ("fix2", ["ITEM3"])),
     ("ITEM4-fold-off", V, "if (compact && notices) {", "if (false && notices) {", ("fix2", ["ITEM4"])),
@@ -76,6 +76,7 @@ MUTANTS = [
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
     # scale's baseline is pinned by fix6's strip check at fonts 9-24 on cards that keep it.
+    ("R6I3-head-baseline-fixed", R, "    const headY = headH - Math.ceil(font * .32) - 1;\n", "    const headY = headH - 5;\n", ("fix6", ["ITEM3-rows-heads"])),
     ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix6", ["ITEM3-rows-heads"])),
     ("ITEM6-full-height-grid", R, "        if (L.twoLine) {\n            let d", "        if (false) {\n            let d", ("fix2", ["ITEM6"])),
     ("ITEM6-band-ignores-text", R, ", trackY - (base + font * .3) - .5));", "));", ("fix2", ["ITEM6"])),
