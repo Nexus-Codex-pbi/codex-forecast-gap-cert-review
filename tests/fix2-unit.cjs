@@ -102,6 +102,10 @@ for (const [fmt, v, want] of [["CC", 5, "CC"], ["N123", 5, "N123"], ["0.0", 5, "
 // ---- fix round 6, item 8: the fixed-point/exponent switch is the stated one (more than 20 decimals) ----
 ok(Fm.decimalsFor(5e-10) === 10 && Fm.decimalsFor(2e-9) === 9 && Fm.decimalsFor(5e-21) === 21 && Fm.decimalsFor(0.25) === 2,
     `decimalsFor: 5e-10 ${Fm.decimalsFor(5e-10)}, 2e-9 ${Fm.decimalsFor(2e-9)}, 5e-21 ${Fm.decimalsFor(5e-21)}, 0.25 ${Fm.decimalsFor(0.25)}`);
+// The tolerance is relative: a large step formed as step x 10^shift / divisor carries a rounding error far above 1e-9
+// in absolute terms (0.07 x 1e11 = 7000000000.000001) and still needs no decimals.
+ok(Fm.decimalsFor(0.07 * 1e11) === 0 && Fm.decimalsFor(0.1 * 3 * 1e9) === 0,
+    `decimalsFor large inexact: 0.07e11 ${Fm.decimalsFor(0.07 * 1e11)}, 0.3e9 ${Fm.decimalsFor(0.1 * 3 * 1e9)}`);
 const t8 = (ticks, step) => Fm.tickTexts(new Fm.NumberFormat("0.00", F), ticks, step, none, 2).join("|");
 ok(t8([0, 5e-10, 1e-9], 5e-10) === "0.0000000000|0.0000000005|0.0000000010", `3e-9 axis fixed: ${t8([0, 5e-10, 1e-9], 5e-10)}`);
 ok(t8([0, 5e-22, 1e-21], 5e-22) === "0|5.0E−22|1.0E−21", `exponent axis: zero is 0, uppercase E: ${t8([0, 5e-22, 1e-21], 5e-22)}`);

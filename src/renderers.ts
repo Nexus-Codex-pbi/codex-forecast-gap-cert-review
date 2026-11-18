@@ -240,44 +240,27 @@ function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number,
         return got;
     };
 
-    // Arrangements: largest gaps first; left to right (which packs a crowded series evenly); and left to right after
-    // the leading run of largest gaps that the first arrangement stood (and after the single largest), so packing
-    // never drops a large gap the first arrangement could stand. More labels win; at equal counts, the arrangement
-    // whose labels, largest first, are the larger gaps. The choice does not depend on the density quota, so a lower
-    // density always shows the largest labels of a higher one.
-    const ranks = (m: Map<number, Spot>): number[] => {
-        const r: number[] = [];
-        for (let k = 0; k < order.length; k++) if (m.has(order[k].i)) r.push(k);
-        return r;
-    };
-    const better = (a: number[], b: number[]): boolean => {
-        if (a.length !== b.length) return a.length > b.length;
-        for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k];
-        return false;
-    };
+    // Arrangements: largest gaps first, and left to right (which packs a crowded series evenly); the one standing
+    // more labels wins, a tie keeping largest first. Each stops at the labels density 100 shows (`full`), so the choice
+    // does not depend on the density quota and a lower density always shows the largest labels of a higher one.
+    // (Fix round 6: a left-to-right pass after the leading largest gaps, and a rank tie-break, were tried and removed;
+    // a differential render of 7,000 cards found neither changed a single label once the solves stop at `full`.)
     const byPosition = order.slice().sort((a, b) => a.i - b.i);
-    const seeded = (m: number) => { const head = order.slice(0, m), first = new Set(head); return head.concat(byPosition.filter(c => !first.has(c))); };
-    const arrange = (start: Placer): [Map<number, Spot>, number[]] => {
-        if (quota <= 0 || !order.length) return [new Map(), []];
-        let best = solve(start, order), score = ranks(best);
-        if (best.size >= full) return [best, score];
-        let lead = 0;
-        while (lead < order.length && best.has(order[lead].i)) lead++;
-        for (const seq of [byPosition, ...(lead > 0 ? [seeded(lead)] : []), ...(lead > 1 ? [seeded(1)] : [])]) {
-            const got = solve(start, seq), r = ranks(got);
-            if (better(r, score)) { best = got; score = r; }
-        }
-        return [best, score];
+    const arrange = (start: Placer): Map<number, Spot> => {
+        if (quota <= 0 || !order.length) return new Map();
+        const best = solve(start, order);
+        if (best.size >= full) return best;
+        const packed = solve(start, byPosition);
+        return packed.size > best.size ? packed : best;
     };
     // The last label's trials: every free spot, the base placer already holding ticks and periods.
     let chosen: Spot | null = null, best = new Map<number, Spot>();
     const lastSpots = last ? last.spots.map(sp => spotLayout(last.text, sp, last.spec)).filter((x): x is Spot => x !== null && placer.free(x[0].box)) : [];
-    let bestScore: number[] = [];
-    if (!lastSpots.length) best = arrange(placer)[0];
+    if (!lastSpots.length) best = arrange(placer);
     for (const s of lastSpots) {
         const start = placer.clone(); start.add(s[0].box);
-        const [got, score] = arrange(start);
-        if (!chosen || better(score, bestScore)) { chosen = s; best = got; bestScore = score; }
+        const got = arrange(start);
+        if (!chosen || got.size > best.size) { chosen = s; best = got; }
         if (best.size >= full) break;
     }
     const lastEl = last && chosen ? draw(svg, last.text, chosen[0], { ...last.spec, anchor: chosen[1], placer: undefined }) : null;

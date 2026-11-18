@@ -197,11 +197,11 @@ MUTANTS = [
     ("I5R3-unknown-currency-silent", V, 'if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");', "", ("fix5", ["ITEM3-currency"])),
     # Item 4: a larger card never shows fewer labels.
     ("I5R4-fixed-side-offset", R, "const offsets = [6, cell * .3, cell * .4, cell * .5]", "const offsets = [6]", ("fix5", ["ITEM4"])),
-    ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix5", ["ITEM4"])),
+    ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix4", ["ITEM6R6"])),
     # Fix round 6: arrangements compare the labels they show (capped at the quota), not the labels they stand.
-    ("R6I9-no-seeded-arrangements", R, "for (const seq of [byPosition, ...(lead > 0 ? [seeded(lead)] : []), ...(lead > 1 ? [seeded(1)] : [])]) {", "for (const seq of [byPosition]) {", ("fix5", ["ITEM6-columns"])),
-    ("R6I4-ceiling-ignored", R, "            if (got.size >= full) break;\n", "            if (got.size >= 1) break;\n", ("fix4", ["ITEM6-density-monotone"])),
-    ("R6I9-ties-ignore-gap-size", R, "        for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k];\n", "", ("fix4", ["ITEM6-density-monotone"])),
+    ("R6I9-no-position-arrangement", R, "        const packed = solve(start, byPosition);\n", "        const packed = best;\n", ("fix5", ["ITEM6-columns"])),
+    ("R6I4-ceiling-follows-density", R, "    const full = Math.min(ceiling, order.length);", "    const full = Math.min(quota, order.length);", ("fix4", ["ITEM6-density-monotone"])),
+    ("R6I9-ties-go-to-position", R, "return packed.size > best.size ? packed : best;", "return packed.size >= best.size ? packed : best;", ("fix5", ["ITEM6-columns"])),
     ("I4P-arrangement-ignores-labels", R, "if (!sp || !room.free(sp[0].box)) continue;", "if (!sp) continue;", ("fix5", ["ITEM6-columns", "ITEM4"])),
     # Item 5: short cards shed the title, then the axis labels, then the plot.
     # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
@@ -240,7 +240,7 @@ MUTANTS = [
     # Item 7: labels take their mark's opacity.
     ("R6I7-labels-not-dimmed", V, '            el.style.opacity = dim[k] ? ".35" : "";\n', "", ("fix6", ["ITEM7"])),
     # Item 8: one notation per axis, zero "0", the stated switch, uppercase E.
-    ("R6I8-absolute-step-tolerance", F, "if (r >= 1 && Math.abs(x - r) < 1e-9 * x) return d;", "if (r >= 1 && Math.abs(x - r) < 1e-9) return d;", ("fix6", ["ITEM8"])),
+    ("R6I8-absolute-step-tolerance", F, "if (r >= 1 && Math.abs(x - r) < 1e-9 * x) return d;", "if (r >= 1 && Math.abs(x - r) < 1e-9) return d;", ("unit", None)),
     ("R6I8-zero-in-exponent", F, "        if (labels !== fixed && !explicit) labels = labels.map((l, i) => ticks[i] === 0 && nf.statesNumber(0) ? nf.zeroPlain() : l);\n", "", ("fix6", ["ITEM8"])),
     ("R6I8-lowercase-e", F, "        if (!spec) return `${mantissa}E${exponent < 0 ? MINUS : \"+\"}${Math.abs(exponent)}`;", "        if (!spec) return `${mantissa}e${exponent < 0 ? MINUS : \"+\"}${Math.abs(exponent)}`;", ("fix6", ["ITEM8"])),
     # Item 10: engineering masks; exponents carry no display unit.

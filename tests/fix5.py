@@ -38,6 +38,17 @@ def codex_rows(n):
     return [dict(category=f"M{i + 1}", actual=50 + (i * 37) % 113, forecast=80 + (i * 19) % 59) for i in range(n)]
 
 
+def lcg_rows(n, seed):
+    """The fix round 6 reviewer's series fixture: Actual and Forecast 400..1299 from a linear congruential sequence."""
+    out, x = [], seed
+    for i in range(n):
+        x = (x * 1103515245 + 12345) % 2**31
+        a = 400 + (x % 900)
+        x = (x * 1103515245 + 12345) % 2**31
+        out.append(dict(category=f"P{i + 1}", actual=a, forecast=400 + (x % 900)))
+    return out
+
+
 def dens(style, size, rows, d, **extra):
     return cfg(style, size, rows=rows, objects={"comparison": {"labelDensity": d}}, **extra)
 
@@ -468,14 +479,22 @@ FITS = """([row, s, positive]) => {
 def item6_columns(page):
     bad, report, proven, empty_proven = [], [], [], []
     fixtures = {"sales18": SALES18, "codex18": codex_rows(18), "codex24": codex_rows(24), "codex31": codex_rows(31), "sample": ROWS}
-    for name, rows in fixtures.items():
+    # Fix round 6, item 11: cards where the largest gap's label stands only flush against its bar end (no room for a
+    # leader beside a neighbouring bar): a differential render found the label lost there without that fallback.
+    # A tie between the two arrangements keeps largest first: the same render found "huge" at 160x120 labelling
+    # +1.5bn in place of +2.2bn when a tie went to the left-to-right arrangement.
+    huge = [dict(category=f"Y{2015 + i}", actual=a * 1e9, forecast=f * 1e9)
+            for i, (a, f) in enumerate([(3.2, 2.9), (4.1, 4.4), (5.5, 4.0), (6.0, 6.7), (7.3, 5.1), (8.8, 9.9), (9.1, 7.0)])]
+    extra = {"lcg20": (lcg_rows(20, 3), ((160, 120), (200, 150))), "lcg31": (lcg_rows(31, 5), ((360, 270), (440, 300))),
+             "huge": (huge, ((160, 120), (200, 150)))}
+    for name, rows in list(fixtures.items()) + [(k, v[0]) for k, v in extra.items()]:
         gaps = {i: r["actual"] - r["forecast"] for i, r in enumerate(rows)}
         # The label strings, read where they are drawn at the largest size; a row never drawn there is proven with the
         # narrowest drawn string (a lower bound, so a "cannot fit" proof stays sound).
         mount(page, dens("columns", (720, 400), rows, 100))
         strings = dict(density_labels(page))
         narrow = min(strings.values(), key=len)
-        for size in SMALL_COLUMNS:
+        for size in (extra[name][1] if name in extra else SMALL_COLUMNS):
             counts = []
             for d in (0, 50, 100):
                 mount(page, dens("columns", size, rows, d))
