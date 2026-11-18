@@ -191,6 +191,30 @@ def item3(page):
     assert n and scrolled and not bad, f"{len(bad)} findings: {bad[:8]}"
 
 
+CHROME_EXTENT = r"""() => { const out = []; for (const sel of ['.fg-rowhead', '.fg-rowfoot']) { const s = document.querySelector(sel); if (!s) continue;
+   const h = +s.getAttribute('height');
+   for (const t of s.querySelectorAll('text')) { let top = 1e9, bottom = -1e9; const m = t.getCTM();
+     for (let i = 0; i < t.getNumberOfChars(); i++) { const e = t.getExtentOfChar(i); top = Math.min(top, e.y); bottom = Math.max(bottom, e.y + e.height); }
+     if (t.textContent) out.push([sel, t.textContent, top, bottom, h]); } } return out; }"""
+
+
+@check("ITEM3-rows-heads-and-scale-inside-their-strips")
+def item3_strips(page):
+    """The column heads and the scale keep their glyphs' em boxes inside their own strips at every font (the body now
+    starts and ends 2 px clear of them, so a glyph past its strip would run into the gap or the rows)."""
+    bad, n, seen = [], 0, set()
+    for font in (9, 12, 16, 20, 24):
+        for size in ((300, 260), (440, 300), (720, 400), (1280, 720)):
+            mount(page, cfg("rows", size, rows=REV12, objects={"comparison": {"fontSize": font}}))
+            for sel, text, top, bottom, h in page.evaluate(CHROME_EXTENT):
+                n += 1
+                seen.add(sel)
+                if top < -.01 or bottom > h + .01:
+                    bad.append((font, size, sel, text, round(top, 2), round(bottom, 2), h))
+    print(f"    ITEM3 {n} head and scale labels over fonts 9-24; strips seen {sorted(seen)}; outside {len(bad)}")
+    assert len(seen) == 2 and not bad, f"{len(bad)} outside: {bad[:8]}"
+
+
 # ---------------- Item 5: the currency is the host locale's own region ----------------
 @check("ITEM5-currency-from-the-host-locale-region")
 def item5(page):
@@ -348,7 +372,7 @@ BESIDE = r"""() => { const out = []; const svg = document.querySelector('.fg-plo
 
 @check("ITEM11-columns-beside-labels-have-leaders")
 def item11(page):
-    bad, beside, beyond = [], 0, 0
+    bad, beside, beyond, attached = [], 0, 0, 0
     for name, rows in (("s18", S18), ("rev12", REV12), ("neg", NEG), ("s20", S20)):
         for size in ((200, 150), (240, 180), (300, 200), (440, 300), (720, 400)):
             mount(page, cfg("columns", size, rows=rows, objects={"comparison": {"labelDensity": 100}}))
@@ -364,15 +388,20 @@ def item11(page):
                 beside += 1
                 end = bb if lab["neg"] else bt
                 ld = lab["leader"]
-                if not ld:
-                    bad.append((name, size, "beside its bar without a leader", lab["text"]))
-                    continue
                 side = br if tl >= br else bl
                 if not (tt - .5 <= end <= tbm + .5):
                     bad.append((name, size, "beside label not at its bar end", lab["text"], round(end, 1), round(tt, 1), round(tbm, 1)))
+                if not ld:
+                    # Attached instead: flush against the bar's side (within 3.5 px of it) at the bar end.
+                    gap = tl - br if tl >= br else bl - tr
+                    if gap > 3.5:
+                        bad.append((name, size, "beside its bar, not attached, without a leader", lab["text"], round(gap, 1)))
+                    else:
+                        attached += 1
+                    continue
                 if abs(ld[1] - end) > .51 or min(abs(ld[0] - side), abs(ld[2] - side)) > 2 or min(abs(ld[0] - (tl if tl >= br else tr)), abs(ld[2] - (tl if tl >= br else tr))) > 2:
                     bad.append((name, size, "leader does not join bar end and label", lab["text"], ld, round(side, 1), round(end, 1)))
-    print(f"    ITEM11 labels beyond a bar end {beyond}, beside a bar {beside}; wrong {len(bad)}")
+    print(f"    ITEM11 labels beyond a bar end {beyond}, beside a bar {beside} ({beside - attached} with a leader, {attached} attached); wrong {len(bad)}")
     assert beside and beyond and not bad, f"{len(bad)} wrong: {bad[:8]}"
 
 

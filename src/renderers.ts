@@ -205,45 +205,80 @@ function spotLayout(text: string, sp: SpotSpec, spec: LabelSpec): Spot | null {
  *  Fix round 6, item 4: each candidate's spots are laid out only when a solve first reaches it, and shared by both
  *  orders and every last-label trial. */
 function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec, placer: Placer,
-    last: LastCandidate | null): { gaps: SVGTextElement[]; last: SVGTextElement | null } {
+    last: LastCandidate | null, ceiling = Infinity): { gaps: SVGTextElement[]; last: SVGTextElement | null } {
     const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
+    // `ceiling`: an arrangement stops once it stands as many labels as the highest density shows.
+    const full = Math.min(ceiling, order.length);
     // Per candidate, per spot: the layout (null = cannot stand) and, worked out only when the spot is free of labels,
     // whether it clears the marks. A crowded series rejects most spots on the cheap label test first.
     const places = new Map<number, (Spot | null)[]>(), clear = new Map<number, (boolean | undefined)[]>();
+    // Per candidate: its spec and label width, and per spot the layout, each worked out on first use (on 1,000 dense
+    // bars most candidates are never reached past their first few spots).
+    const specs = new Map<number, [LabelSpec, number]>();
     const solve = (start: Placer, seq: GapCandidate[]): Map<number, Spot> => {
         const room = start.clone(), got = new Map<number, Spot>();
         for (const c of seq) {
-            let ps = places.get(c.i), cs = clear.get(c.i);
-            const s = spec(c);
-            if (!ps || !cs) {
-                const w = measure(c.text, s.font, s.bold);
-                ps = c.spots.map(sp => spotPlace(c.text, sp, s, w)); cs = []; places.set(c.i, ps); clear.set(c.i, cs);
+            let ps = places.get(c.i), cs = clear.get(c.i), sw = specs.get(c.i);
+            if (!ps || !cs || !sw) {
+                const s = spec(c);
+                sw = [s, measure(c.text, s.font, s.bold)]; ps = new Array(c.spots.length); cs = [];
+                specs.set(c.i, sw); places.set(c.i, ps); clear.set(c.i, cs);
             }
+            const [s, w] = sw;
             for (let k = 0; k < ps.length; k++) {
-                const sp = ps[k];
+                if (cs[k] === false) continue;
+                let sp = ps[k];
+                if (sp === undefined) sp = ps[k] = spotPlace(c.text, c.spots[k], s, w);
+                // A spot already known to hit a mark is skipped before the label test (later arrangements re-walk
+                // every candidate; on 1,000 dense bars most spots hit a bar).
                 if (!sp || !room.free(sp[0].box)) continue;
                 if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));
                 if (cs[k]) { room.add(sp[0].box); got.set(c.i, sp); break; }
             }
+            if (got.size >= full) break;
         }
         return got;
     };
-    const arrange = (start: Placer): Map<number, Spot> => {
-        if (quota <= 0 || !order.length) return new Map();
-        const best = solve(start, order);
-        if (best.size === order.length) return best;
-        const even = solve(start, order.slice().sort((a, b) => a.i - b.i));
-        return even.size > best.size ? even : best;
+
+    // Arrangements: largest gaps first; left to right (which packs a crowded series evenly); and left to right after
+    // the leading run of largest gaps that the first arrangement stood (and after the single largest), so packing
+    // never drops a large gap the first arrangement could stand. More labels win; at equal counts, the arrangement
+    // whose labels, largest first, are the larger gaps. The choice does not depend on the density quota, so a lower
+    // density always shows the largest labels of a higher one.
+    const ranks = (m: Map<number, Spot>): number[] => {
+        const r: number[] = [];
+        for (let k = 0; k < order.length; k++) if (m.has(order[k].i)) r.push(k);
+        return r;
+    };
+    const better = (a: number[], b: number[]): boolean => {
+        if (a.length !== b.length) return a.length > b.length;
+        for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k];
+        return false;
+    };
+    const byPosition = order.slice().sort((a, b) => a.i - b.i);
+    const seeded = (m: number) => { const head = order.slice(0, m), first = new Set(head); return head.concat(byPosition.filter(c => !first.has(c))); };
+    const arrange = (start: Placer): [Map<number, Spot>, number[]] => {
+        if (quota <= 0 || !order.length) return [new Map(), []];
+        let best = solve(start, order), score = ranks(best);
+        if (best.size >= full) return [best, score];
+        let lead = 0;
+        while (lead < order.length && best.has(order[lead].i)) lead++;
+        for (const seq of [byPosition, ...(lead > 0 ? [seeded(lead)] : []), ...(lead > 1 ? [seeded(1)] : [])]) {
+            const got = solve(start, seq), r = ranks(got);
+            if (better(r, score)) { best = got; score = r; }
+        }
+        return [best, score];
     };
     // The last label's trials: every free spot, the base placer already holding ticks and periods.
     let chosen: Spot | null = null, best = new Map<number, Spot>();
     const lastSpots = last ? last.spots.map(sp => spotLayout(last.text, sp, last.spec)).filter((x): x is Spot => x !== null && placer.free(x[0].box)) : [];
-    if (!lastSpots.length) best = arrange(placer);
+    let bestScore: number[] = [];
+    if (!lastSpots.length) best = arrange(placer)[0];
     for (const s of lastSpots) {
         const start = placer.clone(); start.add(s[0].box);
-        const got = arrange(start);
-        if (!chosen || got.size > best.size) { chosen = s; best = got; }
-        if (best.size === order.length) break;
+        const [got, score] = arrange(start);
+        if (!chosen || better(score, bestScore)) { chosen = s; best = got; bestScore = score; }
+        if (best.size >= full) break;
     }
     const lastEl = last && chosen ? draw(svg, last.text, chosen[0], { ...last.spec, anchor: chosen[1], placer: undefined }) : null;
     if (chosen) placer.add(chosen[0].box);
@@ -513,10 +548,12 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             // as the neighbouring bar's label.
             const inside = (yb: number) => yb - font * .95 - 1.2 >= 0 && yb + font * .3 + 1.2 <= height;
             // The bar end stays within the label's own glyph height (its ink runs .8 em above the baseline, .2 below).
-            for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) {
-                if (!inside(yb)) continue;
-                spots.push([x(i) + barWidth / 2 + 7, yb, "start", x(i) + barWidth / 2, end], [x(i) - barWidth / 2 - 7, yb, "end", x(i) - barWidth / 2, end]);
-            }
+            const ybs: number[] = [];
+            for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) if (inside(yb)) ybs.push(yb);
+            for (const yb of ybs) spots.push([x(i) + barWidth / 2 + 7, yb, "start", x(i) + barWidth / 2, end], [x(i) - barWidth / 2 - 7, yb, "end", x(i) - barWidth / 2, end]);
+            // Last, flush against the bar's side at its end (2.5 px, no room for a leader): where a neighbouring bar
+            // leaves no room for the leader, the label still reads as this bar's by touching its end.
+            for (const yb of ybs) spots.push([x(i) + barWidth / 2 + 2.5, yb, "start"], [x(i) - barWidth / 2 - 2.5, yb, "end"]);
             gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots });
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
@@ -559,7 +596,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     for (const o of bars) barIndex.add(o, o.l, o.r);
     const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, placer, bounds: [chartLeft - 2, width],
         avoid: (b: Box) => b.t < 0 || b.b > height || barIndex.some(b.l - 1, b.r + 1, o => Math.min(o.r, b.r + 1) - Math.max(o.l, b.l - 1) > 0 && Math.min(o.b, b.b + 1) - Math.max(o.t, b.t - 1) > 0) });
-    const { gaps: placed, last: lastText } = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap, placer, lastCandidate);
+    // Fix round 6, item 4: arrangements stop at the labels density 100 would show (the same at every density, so a
+    // lower density still shows the largest labels of a higher one).
+    const ceiling = labelQuota(100, chartRight - chartLeft, widestGap, gapCandidates.length);
+    const { gaps: placed, last: lastText } = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap, placer, lastCandidate, ceiling);
     if (lastText) lastText.setAttribute("data-row", String(n - 1));
     // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
     if (lastText) labelTarget(svg, lastText, n - 1, p.surface);

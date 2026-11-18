@@ -63,7 +63,8 @@ MUTANTS = [
     ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : connect ? .3 :', '"fill-opacity": p.hc ? 0 : connect ? .08 :', ["DRAWN-shading"]),
     # Fix round 2: gate ("fix2", [check substrings]) runs tests/fix2.py; ("unit", None) runs tests/fix2-unit.cjs.
     ("ITEM1-keep-default-true", "src/settings.ts", "        value: false\n    });", "        value: true\n    });", ("fix2", ["ITEM1"])),
-    ("ITEM2-avoid-off", R, "if (s.avoid && s.avoid(box)) return null;", "", ("fix2", ["ITEM2"])),
+    # Fix round 6, item 4: gap labels take the mark test in the solve (layout() keeps it for every other label).
+    ("ITEM2-avoid-off", R, "if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));", "if (cs[k] === undefined) cs[k] = true;", ("fix2", ["ITEM2"])),
     ("ITEM2-segments-ignored", R, "return segIndex.some(q.l, q.r, sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||", "return false ||", ("fix2", ["ITEM2"])),
     ("ITEM3-none-fallback-restored", V, "const u = chooseUnits(units, maxAbs,", "const u = chooseUnits(units === \"none\" && maxAbs >= 1e6 ? \"auto\" : units, maxAbs,", ("fix2", ["ITEM3"])),
     ("ITEM4-fold-off", V, "if (compact && notices) {", "if (false && notices) {", ("fix2", ["ITEM4"])),
@@ -73,7 +74,9 @@ MUTANTS = [
     ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix5", ["ITEM5"])),
     ("ITEM5-head-never-yields", R, "if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
-    ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix2", ["ITEM5"])),
+    # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
+    # scale's baseline is pinned by fix6's strip check at fonts 9-24 on cards that keep it.
+    ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix6", ["ITEM3-rows-heads"])),
     ("ITEM6-full-height-grid", R, "        if (L.twoLine) {\n            let d", "        if (false) {\n            let d", ("fix2", ["ITEM6"])),
     ("ITEM6-band-ignores-text", R, ", trackY - (base + font * .3) - .5));", "));", ("fix2", ["ITEM6"])),
     ("ITEM7-browser-hides-scrollbars", "tests/browser.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
@@ -194,6 +197,10 @@ MUTANTS = [
     # Item 4: a larger card never shows fewer labels.
     ("I5R4-fixed-side-offset", R, "const offsets = [6, cell * .3, cell * .4, cell * .5]", "const offsets = [6]", ("fix5", ["ITEM4"])),
     ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix5", ["ITEM4"])),
+    # Fix round 6: arrangements compare the labels they show (capped at the quota), not the labels they stand.
+    ("R6I9-no-seeded-arrangements", R, "for (const seq of [byPosition, ...(lead > 0 ? [seeded(lead)] : []), ...(lead > 1 ? [seeded(1)] : [])]) {", "for (const seq of [byPosition]) {", ("fix5", ["ITEM6-columns"])),
+    ("R6I4-ceiling-ignored", R, "            if (got.size >= full) break;\n", "            if (got.size >= 1) break;\n", ("fix4", ["ITEM6-density-monotone"])),
+    ("R6I9-ties-ignore-gap-size", R, "        for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k];\n", "", ("fix4", ["ITEM6-density-monotone"])),
     ("I4P-arrangement-ignores-labels", R, "if (!sp || !room.free(sp[0].box)) continue;", "if (!sp) continue;", ("fix5", ["ITEM6-columns", "ITEM4"])),
     # Item 5: short cards shed the title, then the axis labels, then the plot.
     # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
@@ -207,7 +214,7 @@ MUTANTS = [
     ("I5R6-density-shown-in-rows", V, '            s.comparison.labelDensity.visible = style !== "rows";\n', "", ("fix5", ["ITEM6-rows"])),
     ("I5R6-columns-cell-width-cap", R, 'const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, placer,', 'const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer,', ("fix5", ["ITEM6-columns"])),
     ("I5R6-columns-bars-ignored", R, "avoid: (b: Box) => b.t < 0 || b.b > height || barIndex.some(", "avoid: (b: Box) => b.t < 0 || b.b > height || false && barIndex.some(", ("fix4", ["ITEM6-glyph"])),
-    ("I5R6-columns-beyond-only", R, "            for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) {", "            for (let yb = 0; yb < 0; yb += 1) {", ("fix5", ["ITEM6-columns"])),
+    ("I5R6-columns-beyond-only", R, "for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) if (inside(yb)) ybs.push(yb);", "for (let yb = 0; yb < 0; yb += 1) if (inside(yb)) ybs.push(yb);", ("fix5", ["ITEM6-columns"])),
     # Codex review 5's other two survivors, each now pinned by a named contract check in tests/fix5.py (item 8).
     ("own-density-rounds-down", R, "Math.ceil(capacity * density / 100)", "Math.floor(capacity * density / 100)", ("fix5", ["ITEM8-density-ends"])),
     ("own-microtick-six-digits", F, "const d = Math.max(decimalsFor(step * scale), minDigits);", "const d = Math.min(6, Math.max(decimalsFor(step * scale), minDigits));", ("fix5", ["ITEM8-micro-ticks"])),
@@ -218,7 +225,7 @@ MUTANTS = [
     ("R6I1-precision-ignored", F, 'case "C": return { format: currencyFormat(locale, given ? n : 2), currency: true };', 'case "C": return { format: currencyFormat(locale, 2), currency: true };', ("fix6", ["ITEM1"])),
     ("R6I1-hex-lowercase-only", F, 'default: return { format: null, hex: { upper: m[1] === "X", width: given ? n : 0 } };', 'default: return { format: null, hex: { upper: false, width: given ? n : 0 } };', ("fix6", ["ITEM1"])),
     # Item 2: the last-actual label shares the gap labels' solve.
-    ("R6I2-last-label-first-free-spot", R, "        if (best.size === order.length) break;\n    }\n    const lastEl", "        break;\n    }\n    const lastEl", ("fix4", ["ITEM6R6"])),
+    ("R6I2-last-label-first-free-spot", R, "        if (best.size >= full) break;\n    }\n    const lastEl", "        break;\n    }\n    const lastEl", ("fix4", ["ITEM6R6"])),
     ("R6I2-no-lower-connector-spots", R, "            ...side(mid + font * .75), ...side(mid - font * .75)] });", "            ] });", ("fix4", ["ITEM6R6"])),
     # Item 3: Rows body below the heads, whole rows, two-line height after the scrollbar.
     ("R6I3-no-row-gap", R, "    const ROW_GAP = 2;\n", "    const ROW_GAP = 0;\n", ("fix6", ["ITEM3"])),
@@ -239,8 +246,9 @@ MUTANTS = [
     ("R6I10-engineering-off", F, "const k = spec && s.intPlaces > 1 ? s.intPlaces : 1;", "const k = 1;", ("fix6", ["ITEM10"])),
     ("R6I10-exponent-keeps-unit", F, 'return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), { ...o, unit: "" });', "return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), o);", ("fix6", ["ITEM10"])),
     # Item 11: a label beside its bar has a leader and stays on the bar end.
+    ("R6I11-no-attached-fallback", R, '            for (const yb of ybs) spots.push([x(i) + barWidth / 2 + 2.5, yb, "start"], [x(i) - barWidth / 2 - 2.5, yb, "end"]);\n', "", ("fix5", ["ITEM6-columns"])),
     ("R6I11-no-leader", R, "    if (lead) leaders.set(el, lead);\n", "    if (lead) { leaders.set(el, lead); lead.remove(); }\n", ("fix6", ["ITEM11"])),
-    ("R6I11-beside-off-the-end", R, "            for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) {", "            for (let yb = end - font * .3; yb <= end + font * .95; yb += 1) {", ("fix6", ["ITEM11"])),
+    ("R6I11-beside-off-the-end", R, "for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) if (inside(yb)) ybs.push(yb);", "for (let yb = end - font * .3; yb <= end + font * .95; yb += 1) if (inside(yb)) ybs.push(yb);", ("fix6", ["ITEM11"])),
     # Item 12: the period labels' em box is in the fit.
     ("R6I12-period-em-box-ignored", R, "const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3))", "const periodY = height - (tight ? 4 : 6)", ("fix6", ["ITEM12"])),
     # Item 14: the reviewer's R4-R8 as permanent mutants (R6, the give-up pass, is gone with the pass: item 9).
