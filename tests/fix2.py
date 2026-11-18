@@ -153,10 +153,12 @@ NOTICE_PAIRS[4] = (0, -12)
 FIT = """() => {
  const root=document.querySelector('.forecast-gap'), c=root.querySelector('.fg-content'), cs=getComputedStyle(c), cr=c.getBoundingClientRect();
  const inner={l:cr.left+parseFloat(cs.paddingLeft),t:cr.top+parseFloat(cs.paddingTop),r:cr.right-parseFloat(cs.paddingRight),b:cr.bottom-parseFloat(cs.paddingBottom)};
- const plot=root.querySelector('.fg-plot'), pr=plot.getBoundingClientRect(), out=[];
+ // Fix round 5: a card too short for any plot sheds it (item 5); a missing plot is a 0 px plot, a finding, not a crash.
+ const plot=root.querySelector('.fg-plot'), pr=plot?plot.getBoundingClientRect():{top:0,bottom:0,left:0,right:0,height:0}, out=[];
+ if(!plot) out.push('no plot drawn');
  for(const el of c.children){const r=el.getBoundingClientRect(); if(r.height<1)continue;
   if(r.bottom>inner.b+.5||r.top<inner.t-.5||r.right>inner.r+.5||r.left<inner.l-.5) out.push('outside content box: '+el.className);}
- for(const el of plot.querySelectorAll('svg text, svg circle, svg rect:not(.fg-hit), svg path, svg polygon')){
+ for(const el of plot?plot.querySelectorAll('svg text, svg circle, svg rect:not(.fg-hit), svg path, svg polygon'):[]){
   if(el.closest('.fg-rowbody'))continue; const r=el.getBoundingClientRect(); if(r.width<=0&&r.height<=0)continue;
   if(r.bottom>pr.bottom+.5||r.top<pr.top-.5||r.right>pr.right+.5||r.left<pr.left-.5) out.push('clipped by plot: '+(el.getAttribute('class')||el.tagName)+' '+(el.textContent||'').slice(0,20));}
  const n=root.querySelector('.fg-notices');

@@ -46,7 +46,9 @@ MUTANTS = [
     ("F2-sign-text-guard-off", V, "contrastRatio(c, surface) >= 4.5 ? c : ink", "true ? c : ink", ["F2"]),
     ("F2-mark-guard-off", V, "contrastRatio(user, surface) >= 1.3 ? user", "true ? user", ["F2"]),
     ("F3-bias-signed-denominator", M, "100n, aSum < 0n ? -aSum : aSum)", "100n, aSum)", "model"),
-    ("F4-numbers-ellipsised", R, "if (s.numeric) return null;", "", ["F4-no-ellipsis"]),
+    # Fix round 5 retired F4-numbers-ellipsised as equivalent: item 6 removed the Columns cell-width cap, the last
+    # numeric label with a maxWidth, so `if (s.numeric) return null;` is unreachable (grep: no numeric: true spec
+    # carries maxWidth). Survived the 9a81296 catalogue run with FIX1 1/1.
     ("F4-auto-units-off", F, "maxAbs >= 1e9 ? 1e9 : maxAbs >= 1e6 ? 1e6 : maxAbs >= 1e4 ? 1e3 : 1", "1", ["F4-auto-display-units"]),
     ("F6-rows-always-scroll", R, "const scroll = n * rowMin > bodyH + .5;", "const scroll = n > 1;", ["F6-rows-compress"]),
     ("F6-rows-never-compress", R, "const rowH = scroll ? rowMin : Math.max(rowMin, Math.min(rowMax, Math.floor(bodyH / Math.max(1, n))));", "const rowH = rowMax;", ["F6-rows-compress"]),
@@ -68,7 +70,7 @@ MUTANTS = [
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),
-    ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix4", ["ITEM5-short-plot"])),
+    ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix5", ["ITEM5"])),
     ("ITEM5-head-never-yields", R, "if (height - headH - footH < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix2", ["ITEM5"])),
@@ -89,7 +91,9 @@ MUTANTS = [
     ("ITEM9-plural-always", V, 'model.skipped === 1 ? "skippedOne" : "skipped"', '"skipped"', ("fix2", ["ITEM9"])),
     ("ITEM10-bars-never-hollow", R, "const hollow = p.hollowBelow && r.gap < 0;", "const hollow = false;", ("fix2", ["ITEM10"])),
     ("ITEM10-legend-twin-off", V, 'svg => el(svg, "rect", twin ? {', 'svg => el(svg, "rect", false ? {', ("fix2", ["ITEM10"])),
-    ("DEV-text-pointer-events-back", S, ".fg-value, .fg-gaplabel, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }", "", ("fix2", ["DEV-labels"])),
+    # Fix round 5 retired DEV-text-pointer-events-back as equivalent: item 1 paints a pointer target over every data
+    # label, so restoring text pointer events changes no hit. Probe (scratch fg_fix5_ptr.py): pointer events forced on
+    # for every plot text, 3 styles x 6 fixtures x 8 sizes x density 50/100: 4194 texts, 0 topmost over a mark.
     # Reviewer's fix-1 survivors, each now with a non-timing catcher. Retired: none-units-fallback-removed (its
     # edit IS the item-3 fix; ITEM3-none-fallback-restored is the inverse) and minus-zero-strip-gone (the branch
     # was unreachable and is removed; tests/receipts/fix2/minus-zero-equivalence.txt).
@@ -171,7 +175,8 @@ MUTANTS = [
     ("I6D-top-edge-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => avoid(b) });", ("fix4", ["ITEM6-glyph"])),
     ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < 0) continue;\n", "", ("fix4", ["ITEM6-glyph"])),
     ("I6D-first-period-off", R, "    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);\n", "", ("fix4", ["ITEM6-period"])),
-    ("I6D-gaplabel-takes-clicks", S, ".fg-value, .fg-gaplabel, .fg-last,", ".fg-value, .fg-last,", ("fix2", ["DEV-labels"])),
+    # Fix round 5 retired I6D-gaplabel-takes-clicks as equivalent, for the same reason as DEV-text-pointer-events-back:
+    # a gap label lies under its own item 1 pointer target, so its own pointer events reach nothing.
     # Fix round 5. Item 1: a data label acts on its own period.
     ("I5R1-label-target-ignored", V, '        const proxy = (target as Element | null)?.closest?.("[data-hit-row]");\n', '        const proxy = null as Element | null;\n', ("fix5", ["ITEM1"])),
     ("I5R1-no-label-targets", R, "    for (const el of placed) labelTarget(svg, el, Number(el.getAttribute(\"data-row\")), p.surface);\n", "", ("fix5", ["ITEM1"])),
