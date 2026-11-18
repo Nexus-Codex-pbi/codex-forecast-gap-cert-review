@@ -326,6 +326,7 @@ SHORT = """() => {
 @check("ITEM5-short-cards-shed-in-order-never-half-draw")
 def item5(page):
     bad, n, seen = [], 0, {"title": 0, "notitle-axis": 0, "noaxis": 0, "noplot": 0}
+    ladders = {}
     for style in STYLES:
         for title in (LONG_TITLE, None):
             for w in (200, 260):
@@ -362,6 +363,8 @@ def item5(page):
                             items = shows[-1]["items"] if shows else []
                         if not any(title in str(v) for pair in items for v in pair):
                             bad.append(key + ("shed title missing from the tooltip", items[:2]))
+                    # Fix round 5, item 8: the shed order per ladder (0 all shown, 1 title shed, 2 axis labels shed, 3 summary).
+                    ladders.setdefault((style, bool(title), w), []).append((h, 3 if r["compact"] else 2 if not axis else 1 if title and not r["title"] else 0))
                     if r["compact"]:
                         seen["noplot"] += 1
                     elif not axis:
@@ -370,6 +373,15 @@ def item5(page):
                         seen["notitle-axis"] += 1
                     elif r["title"]:
                         seen["title"] += 1
+    # A taller card never sheds more than a shorter one, and the ladder reaches every step of the order, the compact
+    # summary included (item 8: the summary step is a contract, not only "never half-draw").
+    for key, steps in ladders.items():
+        ranks = [k for _, k in sorted(steps)]
+        if any(b > a for a, b in zip(ranks, ranks[1:])):
+            bad.append(key + ("a taller card shed more", sorted(steps)))
+    missing = [s for s, c in seen.items() if not c]
+    if missing:
+        bad.append(("ladder never reached", missing))
     print(f"    ITEM5 {n} short renders; states seen {seen}; failing {len(bad)}")
     assert not bad, f"{len(bad)} failing: {bad[:6]}"
 
@@ -401,12 +413,14 @@ def item6_rows(page):
     assert not bad, bad
 
 
-SMALL_COLUMNS = ((200, 150), (300, 200), (360, 240), (440, 300))
+# Fix round 5 (item 8 follow-up): 200x110 and 200x130 added after the contact sheet showed a 200x110 card labelling
+# +18 and +28 but not +141; the brief's sheet ladder starts at 200x110.
+SMALL_COLUMNS = ((200, 110), (200, 130), (200, 150), (300, 200), (360, 240), (440, 300))
 # Independent exhaustive check (not the renderer's spots): can the text `s` of bar `row` sit anywhere next to its bar?
 # A box the label's measured size, at 0.5 px steps, either just beyond the bar's end (within 4 px, overlapping the bar's
 # x range widened by 4 px) or beside the end (box spans the end, within 4 px of the bar's side); inside the svg; at
 # least 1 px clear of every bar, every drawn non-gap text (ticks, periods, caption) and the svg's edges.
-FITS = """([row, s]) => {
+FITS = """([row, s, positive]) => {
   const svg = document.querySelector('.fg-plot svg'), o = svg.getBoundingClientRect(), W = +svg.getAttribute('width'), H = +svg.getAttribute('height');
   const rel = e => { const r = e.getBoundingClientRect(); return {l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top}; };
   const bars = [...svg.querySelectorAll('g[data-i]')].map(g => [+g.dataset.i, g.querySelector('rect.fg-bar')]).filter(x => x[1]).map(([i, e]) => [i, rel(e)]);
@@ -422,7 +436,9 @@ FITS = """([row, s]) => {
   const clear = q => q.l >= 1 && q.t >= 1 && q.r <= W - 1 && q.b <= H - 1 &&
      !bars.some(([, r]) => Math.min(r.r, q.r + 1) - Math.max(r.l, q.l - 1) > 0 && Math.min(r.b, q.b + 1) - Math.max(r.t, q.t - 1) > 0) &&
      !texts.some(r => Math.min(r.r, q.r) - Math.max(r.l, q.l) > -1 && Math.min(r.b, q.b) - Math.max(r.t, q.t) > -1);
-  const ends = [b.t, b.b];
+  // Fix round 5: a value label belongs at the bar's value end (top of a positive bar, bottom of a negative one), not
+  // at its base on the zero line, where a negative value would read as standing above zero.
+  const ends = [positive ? b.t : b.b];
   for (const end of ends) for (let y0 = end - h - 4; y0 <= end + 4; y0 += .5) for (let x0 = b.l - 4 - w; x0 <= b.r + 4; x0 += .5) {
     const q = {l: x0, t: y0, r: x0 + w, b: y0 + h};
     const beyond = (q.b <= b.t && b.t - q.b <= 4 || q.t >= b.b && q.t - b.b <= 4) && q.r >= b.l - 4 && q.l <= b.r + 4;
@@ -436,7 +452,7 @@ FITS = """([row, s]) => {
 @check("ITEM6-columns-small-cards-label-largest-gaps")
 def item6_columns(page):
     bad, report, proven, empty_proven = [], [], [], []
-    fixtures = {"sales18": SALES18, "codex18": codex_rows(18), "codex24": codex_rows(24), "codex31": codex_rows(31)}
+    fixtures = {"sales18": SALES18, "codex18": codex_rows(18), "codex24": codex_rows(24), "codex31": codex_rows(31), "sample": ROWS}
     for name, rows in fixtures.items():
         gaps = {i: r["actual"] - r["forecast"] for i, r in enumerate(rows)}
         # The label strings, read where they are drawn at the largest size; a row never drawn there is proven with the
@@ -463,7 +479,7 @@ def item6_columns(page):
                 for i in order:
                     if i in got:
                         break
-                    f = page.evaluate(FITS, [i, strings.get(i, narrow)])
+                    f = page.evaluate(FITS, [i, strings.get(i, narrow), gaps[i] >= 0])
                     if f["fits"]:
                         first_fit = (i, f)
                         break
@@ -479,6 +495,112 @@ def item6_columns(page):
     print(f"    ITEM6 columns: larger gaps proven unable to hold a label (independent scan): {len(proven)} over {sizes_proven}")
     print(f"    ITEM6 columns: cards with no label, proven (no bar can hold one): {empty_proven}")
     assert not bad, bad[:6]
+
+
+# ---------------- Item 8: contracts behind Codex review 5's two non-format survivors ----------------
+# Codex review 5 ran "density ceil becomes floor" and "tick precision capped at six digits" and both survived; it ruled
+# neither is automatically a defect. Each check below states the contract the visual already documents, so the
+# mutants are killed by a rule a customer would notice, not by an assertion written to kill them.
+
+
+@check("ITEM8-density-ends")
+def item8_density(page):
+    """Label density's description: 0 is none, 100 as many as fit. So 0 shows no gap label, any setting above 0 shows
+    at least one whenever 100 shows one (renderers.ts labelQuota rounds up for exactly this), and 1 shows fewer than
+    100 whenever 100 shows two or more (the setting is not ignored)."""
+    bad, n = [], 0
+    for style in ("lines", "columns"):
+        for name, rows in (("codex18", codex_rows(18)), ("sales18", SALES18), ("codex31", codex_rows(31))):
+            for size in ((440, 300), (720, 400), (1280, 720)):
+                counts = {}
+                for d in (0, 1, 100):
+                    mount(page, dens(style, size, rows, d))
+                    counts[d] = page.evaluate("document.querySelectorAll('.fg-gaplabel, .fg-value').length")
+                n += 1
+                # ... and the setting does something: 1 shows fewer than 100 whenever 100 shows two or more.
+                if counts[0] or (counts[100] and not counts[1]) or (counts[100] >= 2 and counts[1] >= counts[100]):
+                    bad.append((style, name, size, counts))
+    print(f"    ITEM8 density 0 / 1 / 100 over {n} cards; 0 showing labels, 1 showing none while 100 shows some, or 1 not fewer than 100: {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:6]}"
+
+
+# Domains whose tick step is at least 1e-8 and that draw three or more ticks: 2.6e-7 (step 5e-8, 8 decimals) on every
+# style, 1.6e-8 (step 2e-9 / 5e-9, 9 decimals) on Lines and Rows. Outside it (measured at this head, not changed by
+# this round): steps under 1e-9 read as 0 decimals in decimalsFor (absolute 1e-9 tolerance) and take the exponent
+# fallback, and the two-tick Columns 1.6e-8 domain prints 1.2e-8 as an exponent; both still state their ticks exactly.
+MICRO_CASES = [(end, style) for end in (2.6e-7,) for style in STYLES] + [(1.6e-8, "lines"), (1.6e-8, "rows")]
+MICRO_FORMATS = ("0.00", "#,0.00", "0")
+
+
+@check("ITEM8-micro-ticks-keep-the-mask-notation")
+def item8_micro(page):
+    """format.ts tickTexts (item 2, fix round 4): a fixed-point mask keeps fixed point, at the step's own decimals,
+    whenever 20 decimals or fewer state every tick; only past 20 does the axis switch to an exponent. So a fixed-point
+    mask on micro values must print fixed-point ticks that read back as their own value."""
+    bad, n = [], 0
+    for fmt in MICRO_FORMATS:
+        for end, style in MICRO_CASES:
+            mount(page, cfg(style, (720, 400), rows=[dict(category="Only", actual=end, forecast=end / 4)], formats={"actual": fmt, "forecast": fmt},
+                            objects={"comparison": {"displayUnits": "none"}}))
+            pairs = [(float(v), t) for v, t in tick_pairs(page) if t]
+            if len(pairs) < 3:
+                bad.append((fmt, end, style, "fewer than 3 tick labels", pairs))
+                continue
+            for v, t in pairs:
+                n += 1
+                if re.search("[Ee]", t):
+                    bad.append((fmt, end, style, "switched to an exponent", v, t))
+                elif abs(read_sci(t) - v) > max(abs(v) * 1e-9, 1e-300):
+                    bad.append((fmt, end, style, "states another value", v, t))
+    print(f"    ITEM8 {n} micro tick labels over {len(MICRO_FORMATS)} masks x {len(MICRO_CASES)} domain/style cases; wrong {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+SIGNLESS = ("0;0", "#,0;#,0", "0.0;0.0")
+
+
+@check("ITEM8-signless-sections-never-share-a-label")
+def item8_signless(page):
+    """A negative section without a sign ("0;0") prints 50 and -50 alike. format.ts tickTexts: distinct ticks never
+    share a label (a shared label is dropped), and a fixed-point mask keeps fixed point when it states every tick, so
+    every label left reads back as its tick's magnitude, in the mask's notation."""
+    bad, n = [], 0
+    rows = [dict(category="A", actual=135, forecast=-120), dict(category="B", actual=-90, forecast=60)]
+    for fmt in SIGNLESS:
+        for style in STYLES:
+            mount(page, cfg(style, (720, 400), rows=rows, formats={"actual": fmt, "forecast": fmt}, objects={"comparison": {"displayUnits": "none"}}))
+            pairs = [(float(v), t) for v, t in tick_pairs(page) if t]
+            shown = [t for _, t in pairs]
+            if len(set(shown)) != len(shown):
+                bad.append((fmt, style, "distinct ticks share a label", pairs))
+            for v, t in pairs:
+                n += 1
+                if re.search("[Ee]", t):
+                    bad.append((fmt, style, "switched to an exponent", v, t))
+                elif abs(read_sci(t) - abs(v)) > 1e-9 * max(1, abs(v)):
+                    bad.append((fmt, style, "states another value", v, t))
+    print(f"    ITEM8 {n} tick labels over {len(SIGNLESS)} sign-less masks x 3 styles; wrong {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
+
+
+@check("ITEM8-literal-section-ticks-have-no-label")
+def item8_literal(page):
+    """format.ts tickTexts (item 3): a tick whose section prints only literal text has no label, even when it is the
+    only such tick (a mixed mask '0;"Confidential"' with one negative tick); numeric ticks keep theirs."""
+    bad, n = [], 0
+    for fmt in ('0;"Confidential"', '#,0.00;"Withheld"'):
+        for style in STYLES:
+            mount(page, cfg(style, (720, 400), rows=[dict(category="A", actual=135, forecast=-30)], formats={"actual": fmt, "forecast": fmt},
+                            objects={"comparison": {"displayUnits": "none"}}))
+            pairs = [(float(v), t) for v, t in tick_pairs(page)]
+            if not any(t for v, t in pairs if v > 0):
+                bad.append((fmt, style, "no numeric tick labels", pairs))
+            for v, t in pairs:
+                n += 1
+                if v < 0 and t:
+                    bad.append((fmt, style, "literal-only tick labelled", v, t))
+    print(f"    ITEM8 {n} ticks over 2 mixed literal masks x 3 styles; wrong {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
 
 
 def main():

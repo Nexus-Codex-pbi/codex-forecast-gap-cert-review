@@ -1,4 +1,4 @@
-"""Mutation runner (fix rounds 1-4).
+"""Mutation runner (fix rounds 1-5).
 
 Each mutant: copy the repository (node_modules symlinked) to scratch, apply ONE exact source edit
 (the anchor must occur exactly once), rebuild the harness bundle and run only the named check(s)
@@ -10,6 +10,8 @@ an `ERROR` line (harness exception), exit 2, a missing summary, an empty or unkn
 unexplained nonzero exit is a HARNESS ERROR: it never counts as a kill and makes the run exit nonzero.
 The control (no edit) always runs, even under a name filter, and must survive with its checks passing.
 Fix round 4 (item 5): the run exits 2 when any mutant is a harness error, 1 on a survivor, 0 when all are killed.
+Fix round 5 (item 8): a mutant of a TypeScript file is type-checked (`tsc --noEmit`) before it is built; a type error
+is a HARNESS ERROR (the bundler strips types, so a type-only error used to build and could be scored on behaviour).
 
     python3 -B tests/mutate.py [name-substring ...]   run mutants (control always included)
     python3 -B tests/mutate.py --anchors              every anchor occurs exactly once (no build)
@@ -63,7 +65,9 @@ MUTANTS = [
     ("ITEM2-segments-ignored", R, "return segs.some(sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||", "return false ||", ("fix2", ["ITEM2"])),
     ("ITEM3-none-fallback-restored", V, "const u = chooseUnits(units, maxAbs,", "const u = chooseUnits(units === \"none\" && maxAbs >= 1e6 ? \"auto\" : units, maxAbs,", ("fix2", ["ITEM3"])),
     ("ITEM4-fold-off", V, "if (compact && notices) {", "if (false && notices) {", ("fix2", ["ITEM4"])),
-    ("ITEM4-svg-min-60", R, "height = Math.max(24, Math.floor(p.height));", "height = Math.max(60, Math.floor(p.height));", ("fix2", ["ITEM4"])),
+    # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
+    # fix5 ITEM5's 216 short renders do.
+    ("ITEM4-svg-min-60", R, "Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),
     ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix4", ["ITEM5-short-plot"])),
     ("ITEM5-head-never-yields", R, "if (height - headH - footH < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
@@ -97,7 +101,7 @@ MUTANTS = [
     ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
     # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
     ("MUT3-meta-select-gone", V, "this.select(i, e.ctrlKey || e.metaKey);\n        });", "this.select(i, e.ctrlKey);\n        });", ("fix3", ["MUT3-meta"])),
-    ("MUT3-blur-tooltip-noop", V, 'on("focusout", () => this.hideTooltip());', 'on("focusout", () => undefined);', ("fix3", ["MUT3-blur"])),
+    ("MUT3-blur-tooltip-noop", V, '        on("focusout", () => this.hideTooltip());\n', '        on("focusout", () => undefined);\n', ("fix3", ["MUT3-blur"])),
     ("MUT3-menu-coordinate-zero", V, "{ x: event.clientX, y: event.clientY }", "{ x: 0, y: 0 }", ("fix3", ["MUT3-context-menu"])),
     ("MUT3-home-to-last", V, 'else if (e.key === "Home") this.moveFocus(0);', 'else if (e.key === "Home") this.moveFocus(this.marks.length - 1);', ("fix3", ["MUT3-home"])),
     ("MUT3-forecast-tooltip-actual", V, "value: forecastText(row.forecast) }", "value: actualText(row.actual) }", ("fix3", ["MUT3-tooltip"])),
@@ -111,9 +115,10 @@ MUTANTS = [
     # Item 4: the last dot is part of its row's mark.
     ("I4-last-dot-outside-group", R, 'if (lastLabel && i === n - 1) node(group, "circle"', 'if (lastLabel && i === n - 1) node(svg, "circle"', ("fix3", ["ITEM4"])),
     # Item 5: finite percent values never print Infinity.
-    ("I5-scaled-percent-overflows", F, 'const [m, e] = a === 0 ? ["0", "0"] : a.toExponential(p).split("e");\n        const exponent = Number(e) + (a === 0 ? 0 : shift);', 'const [m, e] = a === 0 ? ["0", "0"] : (a * Math.pow(10, shift)).toExponential(p).split("e");\n        const exponent = Number(e);', ("unit3", ["U5"])),
+    # Fix round 5: re-anchored on expParts, now the one source of mantissa and exponent digits.
+    ("I5-scaled-percent-overflows", F, 'const [m, e] = a.toExponential(p).split("e");\n    return [m, Number(e) + shift];', 'const [m, e] = (a * Math.pow(10, shift)).toExponential(p).split("e");\n    return [m, Number(e)];', ("unit3", ["U5"])),
     ("I5-single-percent-overflows", F, "if (s.exp || o.forceExp || !(lg < 15))", "if (s.exp || o.forceExp)", ("unit3", ["U5"])),
-    ("I5-scaled-percent-overflows-browser", F, 'const [m, e] = a === 0 ? ["0", "0"] : a.toExponential(p).split("e");\n        const exponent = Number(e) + (a === 0 ? 0 : shift);', 'const [m, e] = a === 0 ? ["0", "0"] : (a * Math.pow(10, shift)).toExponential(p).split("e");\n        const exponent = Number(e);', ("fix3", ["ITEM5"])),
+    ("I5-scaled-percent-overflows-browser", F, 'const [m, e] = a.toExponential(p).split("e");\n    return [m, Number(e) + shift];', 'const [m, e] = (a * Math.pow(10, shift)).toExponential(p).split("e");\n    return [m, Number(e)];', ("fix3", ["ITEM5"])),
     # Item 6: an isolated Forecast value has a point mark in Lines.
     ("I6-forecast-ring-gone", R, 'if (!columns && r.forecast !== null && isolated(i, "forecast"))', "if (false)", ("fix3", ["ITEM6"])),
     ("I6-isolated-means-first-only", R, '(i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null)', "n === 1", ("fix3", ["ITEM6"])),
@@ -126,7 +131,7 @@ MUTANTS = [
     ("I8-authored-alpha-adapts", V, "shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)]", "shadeAlpha: r => shade[sign(r)]", ("fix3", ["ITEM8"])),
     ("I8-alpha-target-2", V, "contrastRatio(mix(surface, c, a), surface) >= 3.05", "contrastRatio(mix(surface, c, a), surface) >= 2", ("fix3", ["ITEM8"])),
     ("ROOM-tight-gap-off", R, "const tight = height < 120, gap = tight ? 6 : 12;", "const tight = false, gap = tight ? 6 : 12;", ("fix3", ["ROOM"])),
-    ("I2-tiny-tick-exponent-off", F, "    if (d > 20 || huge || !unique(ticks, labels)) {", "    if (false) {", ("fix4", ["ITEM2"])),
+    ("I2-tiny-tick-exponent-off", F, "    if (explicit || d > 20 || huge || !unique(ticks, labels)) {", "    if (explicit) {", ("fix4", ["ITEM2"])),
     # Fix round 4, item 5: Codex review 4's five survivors, each pinned by a named check in tests/fix4.py.
     ("MUT4-tooltip-coordinates-zero", V, "coordinates: point,", "coordinates: [0, 0],", ("fix4", ["MUT4-tooltip-coordinates"])),
     ("MUT4-keyboard-select-single", V, "e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey); }", "e.stopPropagation(); this.select(i, false); }", ("fix4", ["MUT4-keyboard"])),
@@ -141,7 +146,10 @@ MUTANTS = [
     ("I1F-currency-tag-dropped", F, 'if (symbol) out.push({ k: "lit", v: symbol });', "", ("fix4", ["ITEM1-custom"])),
     ("I1F-fraction-form-accepted", F, 'else if (c === "?" || c === "/" || c === "@") throw new Unsupported(c);', 'else if (c === "@") throw new Unsupported(c);', ("fix4", ["ITEM1-scaled"])),
     ("I1F-huge-drops-unit", F, "return lead + this.wrap(s, this.expBody(s, a, shift, min, max, o), o);", "return lead + this.expBody(s, a, shift, min, max, o);", ("fix4", ["ITEM1-scaled"])),
-    ("I2F-shared-labels-kept", F, 'return labels.map(l => (count.get(l) || 0) > 1 ? "" : l);', "return labels;", ("fix4", ["ITEM1-custom"])),
+    # Fix round 5: literal-only ticks are now blank before this line, so fix4's Confidential case no longer reaches it;
+    # a sign-less negative section does.
+    ("I2F-shared-labels-kept", F, 'return labels.map(l => l && (count.get(l) || 0) > 1 ? "" : l);', "return labels;", ("fix5", ["ITEM8-signless"])),
+    ("I5R8-exponent-search-last-try-kept", F, "        if (!found) labels = !explicit && d <= 20 && !huge ? fixed : exact ?? labels;\n", "", ("fix5", ["ITEM8-signless"])),
     ("I3F-blend-off", V, "if (bgOn || hc) return c;", "if (true) return c;", ("fix4", ["ITEM3-default"])),
     ("I3F-paint-opacity-ignored", V, "contrastRatio(mix(pageBg, m, alpha), pageBg) >= target", "contrastRatio(mix(pageBg, m, 1 + alpha * 0), pageBg) >= target", ("fix4", ["ITEM3-default"])),
     ("I3F-ink-fallback-off", V, 'contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff")', "pageInk", ("fix4", ["ITEM3-default"])),
@@ -149,11 +157,14 @@ MUTANTS = [
     ("I3F-fill-on-blended", V, "if (bgOn || hc) return c;", "if (hc) return c;", ("fix4", ["ITEM3-fill-on"])),
     ("I4F-less-form-off", F, '            if (mode === "less") return lead + this.wrap(s, "<" + this.fixed(s, Math.pow(10, -max), max, max), o);\n', "", ("fix4", ["ITEM4"])),
     # Fix round 4, item 6: one mutant per new density / placement / axis guard.
-    ("I6D-quota-ignored", R, "        if (placed >= quota) break;\n", "", ("fix4", ["ITEM6-density-monotone"])),
+    # Fix round 5: density now draws the largest `quota` of one arrangement, so ignoring the quota keeps every count
+    # monotone; "0 shows none" (fix5 ITEM8-density-ends) is the contract that kills it.
+    ("I6D-quota-ignored", R, "        if (out.length >= quota) break;\n", "", ("fix5", ["ITEM8-density-ends"])),
     ("I6D-largest-first-off", R, "const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = candidates.slice();", ("fix4", ["ITEM6-density-monotone"])),
     ("I6D-setting-unbounded", V, "density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)),", "density: Number(s.comparison.labelDensity.value),", ("fix4", ["ITEM6-density-setting"])),
     ("I6D-line-avoid-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => b.t < 0 });", ("fix4", ["ITEM6-glyph"])),
-    ("I6D-gap-placer-off", R, "font, bold: true, numeric: true,\n        placer, bounds: [chartLeft, chartRight],", "font, bold: true, numeric: true,\n        bounds: [chartLeft, chartRight],", ("fix4", ["ITEM6-glyph"])),
+    # Fix round 5 retired I6D-gap-placer-off as equivalent: gap labels are arranged against a copy of the shared
+    # placer passed to placeGapLabels, not the placer in their spec. I4P-arrangement-ignores-labels replaces it.
     # Retired as equivalent before commit (fix round 4): labelQuota's own density > 0 and <= 100 guards repeated the
     # visual's clamp (I6D-setting-unbounded kills that clamp) and were removed; so was a "below the plot" guard
     # that could not fire (a below spot always ends above the period labels the placer already holds).
@@ -161,6 +172,40 @@ MUTANTS = [
     ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < 0) continue;\n", "", ("fix4", ["ITEM6-glyph"])),
     ("I6D-first-period-off", R, "    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);\n", "", ("fix4", ["ITEM6-period"])),
     ("I6D-gaplabel-takes-clicks", S, ".fg-value, .fg-gaplabel, .fg-last,", ".fg-value, .fg-last,", ("fix2", ["DEV-labels"])),
+    # Fix round 5. Item 1: a data label acts on its own period.
+    ("I5R1-label-target-ignored", V, '        const proxy = (target as Element | null)?.closest?.("[data-hit-row]");\n', '        const proxy = null as Element | null;\n', ("fix5", ["ITEM1"])),
+    ("I5R1-no-label-targets", R, "    for (const el of placed) labelTarget(svg, el, Number(el.getAttribute(\"data-row\")), p.surface);\n", "", ("fix5", ["ITEM1"])),
+    # Item 2: scientific ticks state their own value.
+    ("I5R2-mask-digits-win", F, "o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) : spec ? max :", "spec ? max : o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) :", ("fix5", ["ITEM2"])),
+    ("I5R2-explicit-fixed-point", F, "    const explicit = nf.sections.some(s => !!s.exp);\n", "    const explicit = false;\n", ("fix5", ["ITEM2"])),
+    # Item 3: named formats (Codex review 5's two named-format survivors, now killed by the hand-written table).
+    ("own-named-scientific-fixed", F, '"scientific": "0.00E+00"', '"scientific": "0.00"', ("fix5", ["ITEM3-named"])),
+    ("own-named-fixed-three-digits", F, '"fixed": "0.00"', '"fixed": "0.000"', ("fix5", ["ITEM3-named"])),
+    ("I5R3-general-number-grouped", F, '"general number": "0.###"', '"general number": GENERAL', ("fix5", ["ITEM3-named"])),
+    ("I5R3-currency-general", F, 'if (key === "currency") { named = currencyFormat(F.locale);', 'if (key === "currency") { named = null;', ("fix5", ["ITEM3-named"])),
+    ("I5R3-literal-sign-back", F, "        if (!s.digits) return s.pre;\n        const lead", "        if (!s.digits) return (n < 0 && !useNeg ? MINUS : o.signed && n > 0 ? \"+\" : \"\") + s.pre;\n        const lead", ("fix5", ["ITEM3-named"])),
+    ("I5R3-literal-ticks-kept", F, '    labels = labels.map((l, i) => nf.statesNumber(ticks[i]) ? l : "");\n', "", ("fix5", ["ITEM8-literal-section"])),
+    ("I5R3-unknown-currency-silent", V, 'if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");', "", ("fix5", ["ITEM3-currency"])),
+    # Item 4: a larger card never shows fewer labels.
+    ("I5R4-fixed-side-offset", R, "const offsets = [6, cell * .3, cell * .4, cell * .5]", "const offsets = [6]", ("fix5", ["ITEM4"])),
+    ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix5", ["ITEM4"])),
+    ("I4P-arrangement-ignores-labels", R, "if (room.free(s[0].box)) { room.add(s[0].box); got.set(c.i, s); break; }", "{ got.set(c.i, s); break; }", ("fix5", ["ITEM6-columns", "ITEM4"])),
+    # Item 5: short cards shed the title, then the axis labels, then the plot.
+    # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
+    # is equivalent at the default 12 px font (plotNeeds().any is 24 px, so no painted plot is shorter), and "re-arrange
+    # per quota" changes which labels stand without breaking any stated contract.
+    ("I5R5-title-never-shed", V, "if (titleEl && plot.clientHeight < needs.axis)", "if (false && titleEl)", ("fix5", ["ITEM5"])),
+    ("I5R5-plot-always-drawn", V, "            if (plot.clientHeight < needs.any) {\n", "            if (false) {\n", ("fix5", ["ITEM5"])),
+    ("I5R5-shed-title-not-named", V, "const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;", "const titled = (text: string) => text;", ("fix5", ["ITEM5"])),
+    ("I5R5-shed-title-not-in-tooltip", V, "                ...(shedTitle ? [{ displayName: this.t(\"titleShed\"), value: shedTitle }] : []),\n                { displayName: category.source.displayName, value: row.label },", "                { displayName: category.source.displayName, value: row.label },", ("fix5", ["ITEM5"])),
+    # Item 6: Rows hides Label density; small Columns cards label their largest gaps.
+    ("I5R6-density-shown-in-rows", V, '            s.comparison.labelDensity.visible = style !== "rows";\n', "", ("fix5", ["ITEM6-rows"])),
+    ("I5R6-columns-cell-width-cap", R, 'const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, placer,', 'const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer,', ("fix5", ["ITEM6-columns"])),
+    ("I5R6-columns-bars-ignored", R, "avoid: (b: Box) => b.t < 0 || b.b > height || bars.some(", "avoid: (b: Box) => b.t < 0 || b.b > height || false && bars.some(", ("fix4", ["ITEM6-glyph"])),
+    ("I5R6-columns-beyond-only", R, "            for (let yb = end - font * .3; yb <= end + font * .95; yb += 1) {", "            for (let yb = 0; yb < 0; yb += 1) {", ("fix5", ["ITEM6-columns"])),
+    # Codex review 5's other two survivors, each now pinned by a named contract check in tests/fix5.py (item 8).
+    ("own-density-rounds-down", R, "Math.ceil(capacity * density / 100)", "Math.floor(capacity * density / 100)", ("fix5", ["ITEM8-density-ends"])),
+    ("own-microtick-six-digits", F, "const d = Math.max(decimalsFor(step * scale), minDigits);", "const d = Math.min(6, Math.max(decimalsFor(step * scale), minDigits));", ("fix5", ["ITEM8-micro-ticks"])),
     ("I1-negative-zero-back", F, "            return this.zeroText(zero || pos, o);\n        }\n        return lead +", "            return lead + this.zeroText(zero || pos, o);\n        }\n        return lead +", ("unit3", ["U1"])),
 ]
 
@@ -174,7 +219,7 @@ def run(cmd, cwd):
 
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
-           "fix4": r"^FIX4 \d+/(\d+) "}
+           "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -188,7 +233,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4"):
+    if kind in ("fix2", "fix3", "fix4", "fix5"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 
@@ -230,6 +275,12 @@ def run_one(name, rel, anchor, repl, gate, scratch):
             kind, needs_build, cmd, selectors = gate_command(gate)
         except ValueError as e:
             return dict(name=name, status="error", why=[str(e)], secs=0)
+        if rel.endswith(".ts"):
+            # Fix round 5, item 8: a type error is a harness error, never a behaviour to score (the bundler strips types).
+            tc = run(["node", "node_modules/typescript/bin/tsc", "--noEmit", "-p", "tsconfig.json"], d)
+            if tc.returncode != 0:
+                tail = [l for l in (tc.stdout + tc.stderr).splitlines() if l.strip()][:2]
+                return dict(name=name, status="error", why=["type check failed"] + [l[:200] for l in tail], secs=round(time.time() - t0), legacy="caught")
         if needs_build:
             b = run(["node", "tests/build.cjs"], d)
             if b.returncode != 0:
@@ -311,6 +362,14 @@ SELF_TEST = [
     ("st-real-kill", V, "value: forecastText(row.forecast) }", "value: actualText(row.actual) }", ("fix3", ["MUT3-tooltip-fields"]), "killed"),
     ("st-model-real-kill", M, "if (a > f)", "if (a < f)", "model", "killed"),
     ("st-equivalent-survives", *NOOP, ("fix3", ["MUT3-tooltip-fields"]), "survived"),
+    # Fix round 5, item 8 (Codex review 5's honesty probes): a type-only error, a checker exception inside a sub-tool
+    # the suites import, and a dead anchor are each a harness error; plus the fix5 runner's own controls.
+    ("st-type-only-error", F, NOOP[1], NOOP[1] + '\nexport const codexType: number = "42";', ("fix5", ["ITEM2"]), "error"),
+    ("st-codex-ts-only", F, NOOP[1], NOOP[1] + "\nconst codexType: = 42;", ("fix4", ["ITEM4"]), "error"),
+    ("st-subtool-exception", "tests/harness_page.py", "def assert_mode(page):\n", "def assert_mode(page):\n    raise RuntimeError('SELF-TEST SUB-TOOL FAILURE')\n", ("fix5", ["ITEM2"]), "error"),
+    ("st-fix5-harness-exception", "tests/fix5.py", "def item2(page):\n", "def item2(page):\n    raise RuntimeError('SELF-TEST HARNESS FAILURE')\n", ("fix5", ["ITEM2"]), "error"),
+    ("st-dead-anchor-fix5", F, "this is not an anchor either", "", ("fix5", ["ITEM2"]), "error"),
+    ("st-fix5-real-kill", F, '"fixed": "0.00"', '"fixed": "0.000"', ("fix5", ["ITEM3-named"]), "killed"),
 ]
 
 

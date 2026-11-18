@@ -321,11 +321,18 @@ export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Un
     const explicit = nf.sections.some(s => !!s.exp);
     let labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d] }));
     if (explicit || d > 20 || huge || !unique(ticks, labels)) {
-        const from = explicit ? Math.min(20, nf.positive.exp ? nf.positive.fracMin : 0) : 1;
+        // Fix round 5, item 8: when no mantissa length makes the labels distinct (a sign-less negative section such as
+        // "0;0" prints 50 and -50 alike in any notation), the search no longer leaves its 16-digit last try: fixed
+        // point stays when it states every tick, else the shortest exponent that does; shared labels are dropped below.
+        const fixed = labels, from = explicit ? Math.min(20, nf.positive.exp ? nf.positive.fracMin : 0) : 1;
+        let exact: string[] | null = null, found = false;
         for (let k = from; k <= 16; k++) {
             labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d], forceExp: !explicit && t !== 0, mantissa: k }));
-            if (ticks.every(t => expStates(t, k)) && unique(ticks, labels)) break;
+            const states = ticks.every(t => expStates(t, k));
+            if (states && unique(ticks, labels)) { found = true; break; }
+            if (states && !exact) exact = labels;
         }
+        if (!found) labels = !explicit && d <= 20 && !huge ? fixed : exact ?? labels;
     }
     labels = labels.map((l, i) => nf.statesNumber(ticks[i]) ? l : "");
     const count = new Map<string, number>();

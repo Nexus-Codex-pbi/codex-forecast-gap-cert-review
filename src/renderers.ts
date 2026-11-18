@@ -418,13 +418,20 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
             // Fix round 5, item 6: a bar's value is a candidate at every size (it used to need the value lane, so a
             // small card labelled nothing). Beyond the bar's end (centred, then flush with either bar edge), then beside
-            // its end, right then left. Each spot must clear every bar and stay inside the svg (columnGap), so a label
-            // wider than its cell sits only where the neighbouring bars leave room. Beyond the end the box clears the
-            // bar by 1.2 px (the bar test pads 1 px; the old baseline put a positive label's box 0.4 px into its bar).
-            const end = r.gap >= 0 ? Math.min(yy, zy) : Math.max(yy, zy), side = r.gap >= 0 ? end + font * .95 : end - font * .3;
+            // the bar straddling its end, right then left, at every box position on the end in 1 px steps (the contact
+            // sheet showed a bar running to the svg edge, with no room beyond it, left unlabelled while room stood
+            // beside it). Each spot must clear every bar and stay 1 px inside the svg (columnGap), so a label wider than
+            // its cell sits only where the neighbouring bars leave room. Beyond the end the box clears the bar by 1.2 px
+            // (the bar test pads 1 px; the old baseline put a positive label's box 0.4 px into its bar).
+            const end = r.gap >= 0 ? Math.min(yy, zy) : Math.max(yy, zy);
             const beyond = r.gap >= 0 ? end - font * .3 - 1.2 : end + font * .95 + 1.2;
-            gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [[x(i), beyond, "middle"], [x(i) - barWidth / 2, beyond, "start"],
-                [x(i) + barWidth / 2, beyond, "end"], [x(i) + barWidth / 2 + 3, side, "start"], [x(i) - barWidth / 2 - 3, side, "end"]] });
+            const spots: GapCandidate["spots"] = [[x(i), beyond, "middle"], [x(i) - barWidth / 2, beyond, "start"],
+                [x(i) + barWidth / 2, beyond, "end"]];
+            const fit = (yb: number) => Math.min(height - font * .3 - 1.2, Math.max(font * .95 + 1.2, yb));
+            for (let yb = end - font * .3; yb <= end + font * .95; yb += 1) {
+                spots.push([x(i) + barWidth / 2 + 2.5, fit(yb), "start"], [x(i) - barWidth / 2 - 2.5, fit(yb), "end"]);
+            }
+            gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots });
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
         if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
