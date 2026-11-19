@@ -353,8 +353,10 @@ export function plotNeeds(style: string, font: number): { axis: number; any: num
     return { axis: Math.ceil(topPad + lineH * 2.5 + 6), any: topPad + font + 4 };
 }
 
-export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
-    if (p.style === "rows") { paintRows(parent, rows, p); return; }
+/** Returns the width (px) the plot lacks to show every row's Miss whole beside its category (Rows only; 0 otherwise):
+ *  fix round 8, finding 1, the visual lets the saved side padding give way by that much and paints again. */
+export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
+    if (p.style === "rows") return paintRows(parent, rows, p);
     // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
     const width = Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
@@ -611,9 +613,10 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
     if (lastText) labelTarget(svg, lastText, n - 1, p.surface);
     for (const el of placed) labelTarget(svg, el, Number(el.getAttribute("data-row")), p.surface);
+    return 0;
 }
 
-function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): void {
+function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
     const font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const total = Math.max(40, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const gapText: string[] = rows.map(r => r.gap === null ? NONE : "");
@@ -628,20 +631,34 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     const missW = Math.max(measure(p.text("miss"), font), ...missText.map(t => measure(t, font, true)));
     const gapW = Math.max(measure(p.text("gap"), font), ...gapText.map(t => measure(t, font)));
     const maxLabel = Math.max(...rows.map(r => measure(r.label, font)));
-    const layout = (w: number) => {
+    // Fix round 8, finding 1: the narrowest a category may get beside Miss: its first character and an ellipsis (or the
+    // whole label when shorter), the widest such stub over the rows.
+    const catMin = Math.min(maxLabel, Math.max(...rows.map(r => Math.min(measure(r.label, font), measure(`${Array.from(r.label)[0] ?? ""}…`, font)))));
+    type MissAt = "same" | "own" | "none";
+    const rowMinOf = (twoLine: boolean, miss: MissAt) => !twoLine ? Math.max(14, Math.ceil(font * 1.25)) : miss === "own" ? 2 * lineH + 10 : lineH + 10;
+    const layout = (w: number, room: number) => {
         const missR = w - 2, gapR = missR - missW - 14;
         const labelW = Math.min(maxLabel, w * .28);
         const x0 = labelW + 12, x1 = gapR - gapW - 16;
         const twoLine = w < 400 || x1 - x0 < 60;
-        if (!twoLine) return { twoLine, showGap: true, missR, gapR, labelW, x0, x1 };
+        if (!twoLine) return { twoLine, showGap: true, missR, gapR, labelW, x0, x1, miss: "same" as MissAt, need: 0 };
         // Item 5: when the period label would be cut to a stub, the Gap column yields (it stays in the
         // tooltip and aria-label); the period label and Miss keep the first line.
         const withGap = gapR - gapW - 10, want = Math.min(maxLabel, font * 4);
         const showGap = withGap >= want;
-        return { twoLine, showGap, missR, gapR, labelW: Math.max(20, showGap ? withGap : missR - missW - 10), x0: 8, x1: w - 8 };
+        if (showGap) return { twoLine, showGap, missR, gapR, labelW: withGap, x0: 8, x1: w - 8, miss: "same" as MissAt, need: 0 };
+        // Fix round 8, finding 1: a number is whole or absent, never cut. With Gap gone, the category and Miss share the
+        // first line only when the measured widths both fit (10 px apart). Otherwise the visual's side padding gives way
+        // first (`need`), then Miss takes a line of its own under the category, and only when even that line cannot hold
+        // the whole percentage is it left out (it stays in each row's tooltip and accessible name).
+        const beside = missR - missW - 10;
+        if (beside >= catMin) return { twoLine, showGap, missR, gapR, labelW: beside, x0: 8, x1: w - 8, miss: "same" as MissAt, need: 0 };
+        const need = Math.ceil(catMin + 10 + missW + 2 - w);
+        const miss: MissAt = missW <= w - 4 && rowMinOf(true, "own") <= room ? "own" : "none";
+        return { twoLine, showGap, missR, gapR, labelW: w - 2, x0: 8, x1: w - 8, miss, need };
     };
-    let L = layout(total);
-    let rowMin = L.twoLine ? lineH + 10 : Math.max(14, Math.ceil(font * 1.25));
+    let L = layout(total, height);
+    let rowMin = rowMinOf(L.twoLine, L.miss);
     // Item 5: at least one whole row before chrome. The column heads go first, then the scale footer; the
     // body is never taller than what is left, so nothing is clipped at the plot edge.
     // Fix round 6, item 3: the body starts ROW_GAP below the column heads (and ends ROW_GAP above the scale), never
@@ -667,14 +684,17 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     const svg = node(body as unknown as Element, "svg", { width: total, height: n * rowH, role: "group", "aria-label": p.text("accessible") });
     let w = total;
     if (scroll) {
-        w = Math.max(40, body.clientWidth);
+        // Fix round 8, finding 1: the rows are exactly as wide as the body beside its scrollbar (a 40 px floor made the
+        // svg wider than the body on a narrow card, so its right column ran under the scrollbar).
+        w = Math.max(1, body.clientWidth);
         svg.setAttribute("width", String(w));
-        const wasTwo = L.twoLine;
-        L = layout(w);
-        if (L.twoLine !== wasTwo) {
+        const was = rowMin;
+        L = layout(w, bodyH);
+        if (rowMinOf(L.twoLine, L.miss) !== was) {
             // Fix round 6, item 3: the scrollbar's width can tip the layout into two lines; the rows then take the
-            // two-line height (they kept the one-line height, so the last whole row's text ran past the clip).
-            rowMin = rowH = L.twoLine ? lineH + 10 : Math.max(14, Math.ceil(font * 1.25));
+            // two-line height (they kept the one-line height, so the last whole row's text ran past the clip). Fix round
+            // 8, finding 1: likewise when it moves Miss onto a line of its own.
+            rowMin = rowH = rowMinOf(L.twoLine, L.miss);
             body.style.height = `${Math.max(rowH, Math.floor(bodyH / rowH) * rowH)}px`;
             svg.setAttribute("height", String(n * rowH));
         }
@@ -693,8 +713,10 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     // Item 6: in the two-line layout the text shares the track's width, so the grid is drawn only inside
     // each row's track band (one path per tick); the one-line layout keeps full-height lines.
     const base = L.twoLine ? Math.ceil(font * .95) + 2 : rowH / 2 + font * .35;
-    const trackY = L.twoLine ? Math.min(rowH - 5, base + 8) : rowH / 2;
-    const band = Math.max(1, Math.min(6, rowH - trackY - .5, trackY - (base + font * .3) - .5));
+    // Fix round 8, finding 1: Miss on its own line sits one line under the category; the track follows the lower text.
+    const missY = L.miss === "own" ? base + lineH : base, textY = missY;
+    const trackY = L.twoLine ? Math.min(rowH - 5, textY + 8) : rowH / 2;
+    const band = Math.max(1, Math.min(6, rowH - trackY - .5, trackY - (textY + font * .3) - .5));
     ticks.forEach((t, k) => {
         if (L.twoLine) {
             let d = "";
@@ -708,14 +730,14 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
     const headY = headH - Math.ceil(font * .32) - 1;
     if (head) {
         if (L.showGap) label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
-        label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
+        if (L.miss !== "none") label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
     }
     rows.forEach((r, i) => {
         const group = node(svg, "g", { transform: `translate(0,${i * rowH})` });
         node(group, "rect", { width: w, height: rowH, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
         label(group, r.label, 0, base, { cls: "fg-label", color: p.ink, font, maxWidth: L.labelW });
         if (L.showGap) label(group, gapText[i], L.gapR, base, { cls: "fg-gap", color: r.gap === null ? p.muted : p.textColor(r), font, anchor: "end" });
-        label(group, missText[i], L.missR, base, { cls: "fg-miss", color: p.ink, font, bold: true, anchor: "end" });
+        if (L.miss !== "none") label(group, missText[i], L.missR, missY, { cls: "fg-miss", color: p.ink, font, bold: true, anchor: "end" });
         if (L.twoLine && i < n - 1) node(group, "line", { x1: 0, x2: w, y1: rowH - .5, y2: rowH - .5, stroke: p.grid, class: "fg-sep" });
         if (r.actual !== null && r.forecast !== null) {
             const xa = sx(r.actual), xf = sx(r.forecast), c = p.color(r);
@@ -725,4 +747,5 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): vo
         }
         p.bind(group, r);
     });
+    return L.need;
 }

@@ -542,11 +542,23 @@ export class Visual implements IVisual {
                 on("mouseleave", () => this.hideTooltip()); on("focusout", () => this.hideTooltip());
                 return;
             }
-            paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
+            const draw = () => paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)), hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
                 axis, percent: n => pct1(n), text: key => this.t(key), bind });
+            // Fix round 8, finding 1: Rows lacks `need` px to show Miss whole beside the category. The saved side padding
+            // gives way first (split right and left, never under the 2 px bracket stroke) and the plot is painted again at
+            // the wider width (again while it still lacks room: a scrollbar can appear at the new width); what is still
+            // short moves Miss to its own line, or leaves it out (paint decides).
+            for (let need = draw(), k = 0; k < 4 && need > 0 && (pads[1] > 2 || pads[3] > 2); k++) {
+                const give = Math.min(need, pads[1] - 2 + pads[3] - 2);
+                const right = Math.min(pads[1] - 2, Math.ceil(give / 2)), left = Math.min(pads[3] - 2, give - right);
+                pads[1] -= right + Math.min(pads[1] - 2 - right, give - right - left); pads[3] -= left;
+                content.style.padding = pads.map(v => `${v}px`).join(" ");
+                plot.replaceChildren(); this.marks = [];
+                need = draw();
+            }
             this.wire(plot);
             if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);
             this.applySelection();
