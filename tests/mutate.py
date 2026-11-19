@@ -262,13 +262,14 @@ MUTANTS = [
     ("R6R8-noplot-no-title", V, 'plot.setAttribute("aria-label", titled(this.t("plotHidden"', 'plot.setAttribute("aria-label", ((x: string) => x)(this.t("plotHidden"', ("fix6", ["ITEM14"])),
     ("I1-negative-zero-back", F, "            return this.zeroText(zero || pos, o);\n        }\n        return lead +", "            return lead + this.zeroText(zero || pos, o);\n        }\n        return lead +", ("unit3", ["U1"])),
     # Fix round 7 (Codex review 7). Finding 1: the header fits whole or sheds; finding 2: the last label keeps its descent.
-    ("R7F1-fit-off", V, "if (this.headerOverflow(content, pads)) {\n                content.classList", "if (false) {\n                content.classList", ("fix7", ["F1-reviewer"])),
+    ("R7F1-fit-off", V, "if (this.headerOverflow(content, [0, 0, 0, 0])) {", "if (false) {", ("fix7", ["F1-reviewer"])),
     ("R7F1-no-one-line", V, 'content.classList.add("fg-fit-line");', "", ("fix7", ["F1-reviewer", "F1-fit-order"])),
     ("R7F1-ellipsis-no-tooltip", V, 'else if (!el.title && !el.closest("[title]")) el.title = el.textContent || "";', 'else if (false) el.title = "";', ("fix7", ["F1-fit-order"])),
     ("R7F1-no-smaller-step", V, '() => { content.classList.add("fg-fit-small"); return true; },', "() => true,", ("fix7", ["F1-fit-order"])),
     ("R7F1-padding-never-yields", V, "() => this.yieldPadding(content, pads),", "() => false,", ("fix7", ["F1-reviewer", "F1-fit-order"])),
-    ("R7F1-padding-uncapped", V, "capPads(0, 2, vh); capPads(1, 3, vw);", "", ("fix7", ["F1-fit-order"])),
-    ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-reviewer", "F1-fit-order"])),
+    # Retired with its code: "padding uncapped" survived F1-fit-order (FIX7 1/1, 592 s) because the fit's padding yield
+    # already caps saved padding at the box (a padding the box cannot hold leaves the header no room, so it gives way).
+    ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-marker"])),
     ("R7F1-shed-marker-loses-notes", V, "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines];", ("fix7", ["F1-fit-order"])),
     ("R7F1-bias-tooltip-lacks-text", V, 'if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\\n${biasDef}`;', 'if (el.classList.contains("fg-bias")) el.title = biasDef;', ("fix7", ["F1-fit-order"])),
     ("R7F2-last-descent-ignored", R, " || ay + Math.ceil(font * .3) > height)).map(", ")).map(", ("fix7", ["F2"])),

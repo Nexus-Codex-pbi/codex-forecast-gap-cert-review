@@ -197,6 +197,26 @@ def f1_order(page):
     assert not bad and not reversals, f"{len(bad)} findings, {len(reversals)} reversals: {(bad + reversals)[:6]}"
 
 
+@check("F1-marker-whole-beside-the-bias-on-a-short-card")
+def f1_marker(page):
+    """Small-size polish: at 120x40 and 120x44 (padding 0) the fitted summary has room for two lines (12 px lead at
+    1.25 = 15 px, 2 px gap, 11 px bias at 1.3 = 14.3 px: 31.3 px of the 36/40 px inside the bracket stroke) but not three
+    (47.6 px). The notes marker rides whole on the bias line, so MAPE, bias and marker are all drawn."""
+    bad, n = [], 0
+    data = rows(17, "gate")
+    for style in ("lines", "columns", "rows"):
+        for h in (40, 44):
+            show(page, card(style, (120, h), data, 0, False), (120, h))
+            n += 1
+            g = page.evaluate(FIT, expected_notices(data))
+            lines = page.evaluate(STATE)["lines"]
+            bad += [(style, h) + tuple(f) for f in g["bad"]]
+            if lines != [".fg-lead-value", ".fg-bias", ".fg-notice-marker"]:
+                bad.append((style, h, "summary lines drawn", lines))
+    print(f"    F1-marker {n} cards; findings {len(bad)} {bad[:4]}")
+    assert not bad, bad
+
+
 # ---------------- Finding 2: the Lines last-value label keeps its descender ----------------
 LAST = """() => { const t = document.querySelector('.fg-last'); if (!t) return null; const svg = t.ownerSVGElement;
   let bottom = -1; for (let i = 0; i < t.getNumberOfChars(); i++) { const e = t.getExtentOfChar(i); bottom = Math.max(bottom, e.y + e.height); }
