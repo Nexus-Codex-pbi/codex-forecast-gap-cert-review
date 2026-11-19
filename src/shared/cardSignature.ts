@@ -89,6 +89,7 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
     el.style.top = el.style.right = el.style.bottom = el.style.left = "";
     el.style.width = `${opts.size}px`;
     el.style.height = `${opts.size}px`;
+    el.style.maxWidth = el.style.maxHeight = "";
     el.style.opacity = opts.muted && !hc ? "0.4" : "1";
     el.style.filter = opts.muted || hc ? "none" : glowFilter(color, opts.glowMix);
     el.style.borderRadius = "0";
@@ -105,8 +106,11 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
         el.style.left = "0";
         el.style.height = "auto";
         el.style.width = `${opts.thickness}px`;
+        capToRoot(el, opts.thickness, 0, "100%");
         el.style.background = hc ? color : accentBarGradient(color);
         el.style.borderRadius = `${opts.cardRadius}px 0 0 ${opts.cardRadius}px`;
+        // The bar runs the card's full height, so only its width can be too small.
+        hideIfNoRoom(el, opts.thickness, true);
         return;
     }
 
@@ -121,6 +125,7 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
         if (corner === "tl") { el.style.top = "0"; el.style.left = "0"; }
         else { el.style.bottom = "0"; el.style.right = "0"; }
         const tubeW = opts.thickness + 3;
+        capToRoot(el, opts.size, opts.size, "100%");
         const glow = opts.muted || hc || opts.glowMix === 0 ? "none" : `0 0 8px color-mix(in srgb, ${color} ${Math.max(opts.glowMix, 35)}%, transparent)`;
         const mkArm = (horizontal: boolean): HTMLElement => {
             const arm = document.createElement("div");
@@ -169,8 +174,21 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
         el.appendChild(mkArm(true));
         el.appendChild(mkArm(false));
         el.style.filter = "none"; // glow lives on the arms' box-shadow
+        hideIfNoRoom(el, tubeW);
         return;
     }
+
+    // The L's stroke is a border, so a content-box accent is size + thickness
+    // across; a visual whose stylesheet makes it border-box (KPI Card,
+    // Progress Bar Card) keeps the stroke inside `size`. Either way the
+    // painted box is capped at the root's inner box: it shrinks instead of
+    // overflowing (shared-code round 1: Zone Gauge 90 x 60 with an 8 px border
+    // scrolled the document 15/19 px). An accent that already fits is
+    // unchanged, inline style included: the cap is written only on an axis
+    // where the accent is larger than the root's inner box, so saved reports
+    // whose accent fitted keep an identical DOM.
+    const stroke = isBorderBox(el) ? 0 : opts.thickness;
+    capToRoot(el, opts.size + stroke, opts.size + stroke, stroke ? `calc(100% - ${stroke}px)` : "100%");
 
     if (corner === "tl") {
         el.style.top = "0";
@@ -185,6 +203,34 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
         el.style.borderRight = `${opts.thickness}px solid ${color}`;
         el.style.borderRadius = `0 0 ${opts.cardRadius}px 0`;
     }
+    hideIfNoRoom(el, opts.thickness);
+}
+
+/** Writes max-width / max-height only on an axis where the accent's painted
+ *  footprint exceeds the laid-out root's inner box. A footprint of 0 skips
+ *  that axis. Nothing is written for an accent that fits. */
+function capToRoot(el: HTMLElement, footprintW: number, footprintH: number, cap: string): void {
+    const parent = el.parentElement;
+    if (!parent) return;
+    const w = parent.clientWidth;
+    const h = parent.clientHeight;
+    if (w > 0 && footprintW > w) el.style.maxWidth = cap;
+    if (h > 0 && footprintH > h) el.style.maxHeight = cap;
+}
+
+function isBorderBox(el: HTMLElement): boolean {
+    return el.isConnected && window.getComputedStyle(el).boxSizing === "border-box";
+}
+
+/** Shrinking stops at the stroke itself: below that the accent is not drawn.
+ *  Only a laid-out parent (non-zero inner box) is judged, so an update that
+ *  runs before the visual sizes its root never hides a fitting accent. */
+function hideIfNoRoom(el: HTMLElement, minimum: number, widthOnly = false): void {
+    const parent = el.parentElement;
+    if (!parent) return;
+    const w = parent.clientWidth;
+    const h = parent.clientHeight;
+    if (w > 0 && h > 0 && (w < minimum || (!widthOnly && h < minimum))) el.style.display = "none";
 }
 
 /**
