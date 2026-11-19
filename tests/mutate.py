@@ -79,7 +79,7 @@ MUTANTS = [
     ("R6I3-head-baseline-fixed", R, "    const headY = headH - Math.ceil(font * .32) - 1;\n", "    const headY = headH - 5;\n", ("fix6", ["ITEM3-rows-heads"])),
     ("ITEM5-foot-baseline-back", R, "footH - Math.ceil(font * .32) - 1,", "footH - 5,", ("fix6", ["ITEM3-rows-heads"])),
     ("ITEM6-full-height-grid", R, "        if (L.twoLine) {\n            let d", "        if (false) {\n            let d", ("fix2", ["ITEM6"])),
-    ("ITEM6-band-ignores-text", R, ", trackY - (base + font * .3) - .5));", "));", ("fix2", ["ITEM6"])),
+    ("ITEM6-band-ignores-text", R, ", trackY - (textY + font * .3) - .5));", "));", ("fix2", ["ITEM6"])),
     ("ITEM7-browser-hides-scrollbars", "tests/browser.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM7-fix1-hides-scrollbars", "tests/fix1.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM8-end-anchors-back", R, 'periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle",', 'periodY, { cls: "fg-period", color: p.muted, font, anchor: i === n - 1 && !columns ? "end" : "middle",', ("fix2", ["ITEM8"])),
@@ -231,7 +231,7 @@ MUTANTS = [
     # Item 3: Rows body below the heads, whole rows, two-line height after the scrollbar.
     ("R6I3-no-row-gap", R, "    const ROW_GAP = 2;\n", "    const ROW_GAP = 0;\n", ("fix6", ["ITEM3"])),
     ("R6I3-partial-rows", R, "body.style.height = `${scroll ? Math.max(rowH, Math.floor(bodyH / rowH) * rowH) : Math.min(bodyH, n * rowH)}px`;", "body.style.height = `${scroll ? bodyH : Math.min(bodyH, n * rowH)}px`;", ("fix6", ["ITEM3"])),
-    ("R6I3-scrollbar-relayout-height-kept", R, "        if (L.twoLine !== wasTwo) {\n", "        if (false) {\n", ("fix6", ["ITEM3"])),
+    ("R6I3-scrollbar-relayout-height-kept", R, "        if (rowMinOf(L.twoLine, L.miss) !== was) {\n", "        if (false) {\n", ("fix6", ["ITEM3"])),
     # Item 5: the currency is the host locale's stated region.
     ("R6I5-region-inferred", F, "try { region = locale ? new Intl.Locale(locale).region : undefined; }", "try { region = locale ? new Intl.Locale(locale).maximize().region : undefined; }", ("fix6", ["ITEM5"])),
     # Item 6: few rows grow, then centre.
@@ -272,7 +272,15 @@ MUTANTS = [
     ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-marker"])),
     ("R7F1-shed-marker-loses-notes", V, "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines];", ("fix7", ["F1-fit-order"])),
     ("R7F1-bias-tooltip-lacks-text", V, 'if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\\n${biasDef}`;', 'if (el.classList.contains("fg-bias")) el.title = biasDef;', ("fix7", ["F1-fit-order"])),
-    ("R7F2-last-descent-ignored", R, " || ay + Math.ceil(font * .3) > height)).map(", ")).map(", ("fix7", ["F2"])),
+    ("R7F2-last-descent-ignored", R, " || ay + vm.descent > height)).map(", ")).map(", ("fix7", ["F2"])),
+    # Fix round 8 (Codex review 8). Finding 1: Rows Miss is whole beside, on its own line, or absent; padding gives way
+    # first. Finding 3: the last label's measured extent decides its spot.
+    ("R8F1-category-stub-ignored", R, "if (beside >= catMin) return", "if (beside >= 0) return", ("fix8", ["F8-1"])),
+    ("R8F1-padding-never-yields", V, "k < 4 && need > 0 && (pads[1] > 2 || pads[3] > 2)", "k < 4 && need < 0", ("fix8", ["F8-1"])),
+    ("R8F1-no-own-line", R, 'missW <= w - 4 && rowMinOf(true, "own") <= room ? "own" : "none"', '"none"', ("fix8", ["F8-1"])),
+    ("R8F1-own-line-same-baseline", R, 'const missY = L.miss === "own" ? base + lineH : base', "const missY = base", ("fix8", ["F8-1"])),
+    ("R8F1-miss-always-beside", R, "const need = Math.ceil(catMin + 10 + missW + 2 - w);", "return { twoLine, showGap, missR, gapR, labelW: Math.max(20, beside), x0: 8, x1: w - 8, miss: \"same\" as MissAt, need: 0 };\n        const need = 0;", ("fix8", ["F8-1"])),
+    ("R8F3-rounded-descent-back", R, " || ay + vm.descent > height)).map(", " || ay + Math.ceil(font * .3) > height)).map(", ("fix8", ["F8-3-lines-last-label-160"])),
 ]
 
 
@@ -285,7 +293,8 @@ def run(cmd, cwd):
 
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
-           "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) "}
+           "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) ",
+           "fix8": r"^FIX8 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -299,7 +308,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 

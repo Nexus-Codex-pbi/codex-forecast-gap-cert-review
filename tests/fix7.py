@@ -344,6 +344,11 @@ def main():
         print(f"ERROR no checks selected by {wanted}")
         raise SystemExit(2)
     failed, errored = [], []
+    # Fix round 8: name the bundle under test (a stale tests/out bundle once failed a check its own commit passes).
+    import hashlib
+    from harness_page import bundle_path
+    bp = Path(bundle_path())
+    print(f"BUNDLE {bp} sha256 {hashlib.sha256(bp.read_bytes()).hexdigest()[:16]} identity {' '.join((bp.parent / 'identity.json').read_text().split())}", flush=True)
     with sync_playwright() as pw:
         browser = launch(pw)
         page = setup(browser)
