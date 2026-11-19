@@ -67,7 +67,7 @@ MUTANTS = [
     ("ITEM2-avoid-off", R, "if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));", "if (cs[k] === undefined) cs[k] = true;", ("fix4", ["ITEM6-glyph"])),
     ("ITEM2-segments-ignored", R, "return segIndex.some(q.l, q.r, sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||", "return false ||", ("fix2", ["ITEM2"])),
     ("ITEM3-none-fallback-restored", V, "const u = chooseUnits(units, maxAbs,", "const u = chooseUnits(units === \"none\" && maxAbs >= 1e6 ? \"auto\" : units, maxAbs,", ("fix2", ["ITEM3"])),
-    ("ITEM4-fold-off", V, "if (compact && notices) {", "if (false && notices) {", ("fix2", ["ITEM4"])),
+    ("ITEM4-fold-off", V, "if (compact && notices) fold(notices);", "if (false && notices) fold(notices);", ("fix2", ["ITEM4"])),
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),
@@ -261,6 +261,17 @@ MUTANTS = [
     ("R6R7-no-last-label-target", R, "    if (lastText) labelTarget(svg, lastText, n - 1, p.surface);\n", "", ("fix5", ["ITEM1"])),
     ("R6R8-noplot-no-title", V, 'plot.setAttribute("aria-label", titled(this.t("plotHidden"', 'plot.setAttribute("aria-label", ((x: string) => x)(this.t("plotHidden"', ("fix6", ["ITEM14"])),
     ("I1-negative-zero-back", F, "            return this.zeroText(zero || pos, o);\n        }\n        return lead +", "            return lead + this.zeroText(zero || pos, o);\n        }\n        return lead +", ("unit3", ["U1"])),
+    # Fix round 7 (Codex review 7). Finding 1: the header fits whole or sheds; finding 2: the last label keeps its descent.
+    ("R7F1-fit-off", V, "if (this.headerOverflow(content, pads)) {\n                content.classList", "if (false) {\n                content.classList", ("fix7", ["F1-reviewer"])),
+    ("R7F1-no-one-line", V, 'content.classList.add("fg-fit-line");', "", ("fix7", ["F1-reviewer", "F1-fit-order"])),
+    ("R7F1-ellipsis-no-tooltip", V, 'else if (!el.title && !el.closest("[title]")) el.title = el.textContent || "";', 'else if (false) el.title = "";', ("fix7", ["F1-fit-order"])),
+    ("R7F1-no-smaller-step", V, '() => { content.classList.add("fg-fit-small"); return true; },', "() => true,", ("fix7", ["F1-fit-order"])),
+    ("R7F1-padding-never-yields", V, "() => this.yieldPadding(content, pads),", "() => false,", ("fix7", ["F1-reviewer", "F1-fit-order"])),
+    ("R7F1-padding-uncapped", V, "capPads(0, 2, vh); capPads(1, 3, vw);", "", ("fix7", ["F1-fit-order"])),
+    ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-reviewer", "F1-fit-order"])),
+    ("R7F1-shed-marker-loses-notes", V, "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines];", ("fix7", ["F1-fit-order"])),
+    ("R7F1-bias-tooltip-lacks-text", V, 'if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\\n${biasDef}`;', 'if (el.classList.contains("fg-bias")) el.title = biasDef;', ("fix7", ["F1-fit-order"])),
+    ("R7F2-last-descent-ignored", R, " || ay + Math.ceil(font * .3) > height)).map(", ")).map(", ("fix7", ["F2"])),
 ]
 
 
@@ -273,7 +284,7 @@ def run(cmd, cwd):
 
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
-           "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) "}
+           "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -287,7 +298,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 
