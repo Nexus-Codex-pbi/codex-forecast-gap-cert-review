@@ -458,6 +458,34 @@ SCROLL_SIZES = ((120, 80), (140, 90), (160, 100), (160, 120), (200, 110), (200, 
 SCROLL_MODES = {"auto": {}, "light": {"mode": "light"}, "dark": {"mode": "dark"}, "neon": {"mode": "dark", "neon": True}, "high contrast": None}
 
 
+# Owner decision: the Rows list keeps its own scroller. Where it shows (a real scrollbar), it must (1) scroll only
+# because the rows exceed it, (2) end on a whole row at rest and scrolled to the end (no row or row text half drawn at
+# either edge), and (3) paint inside the card (the scroller's box, scrollbar included, inside the visual root and the
+# viewport). Every Rows card is read: a scrollbar on a list that fits breaks rule 1 just as much.
+ROWSCROLL = """() => { const root = document.querySelector('.forecast-gap'), b = document.querySelector('.fg-rowbody');
+  if (!b) return null; const out = [], R = root.getBoundingClientRect();
+  const bar = b.offsetWidth - b.clientWidth, svg = b.querySelector('svg'), rowsH = svg ? svg.getBoundingClientRect().height : 0;
+  const hits = [...b.querySelectorAll('rect.fg-hit')];
+  const rowH = hits.length ? hits[0].getBoundingClientRect().height : 0;
+  if (bar > 0 && !(rowsH > b.clientHeight + .5)) out.push(['scrollbar on a list that fits', rowsH, b.clientHeight]);
+  if (bar <= 0 && b.scrollHeight > b.clientHeight + .5 && getComputedStyle(b).overflowY !== 'hidden') out.push(['rows exceed with no scrollbar', b.scrollHeight, b.clientHeight]);
+  const B = b.getBoundingClientRect();
+  if (B.left < R.left - .5 || B.right > R.right + .5 || B.top < R.top - .5 || B.bottom > R.bottom + .5 ||
+      B.right > innerWidth + .5 || B.bottom > innerHeight + .5 || B.left < -.5 || B.top < -.5)
+    out.push(['scroller paints outside the card', [B.left, B.top, B.right, B.bottom].map(Math.round), [R.left, R.top, R.right, R.bottom].map(Math.round)]);
+  const edges = where => { const C = b.getBoundingClientRect(), top = C.top + b.clientTop, bot = top + b.clientHeight;
+    for (const h of hits) { const r = h.getBoundingClientRect();
+      const cut = (r.top < top - .5 && r.bottom > top + .5) || (r.top < bot - .5 && r.bottom > bot + .5);
+      if (cut) { out.push(['row half drawn at the edge', where, Math.round(r.top - top), Math.round(r.bottom - top), b.clientHeight, rowH]); return; } }
+    for (const t of b.querySelectorAll('text')) { const r = t.getBoundingClientRect(); if (!r.height) continue;
+      if ((r.top < top - .5 && r.bottom > top + .5) || (r.top < bot - .5 && r.bottom > bot + .5)) {
+        out.push(['row text half drawn at the edge', where, t.textContent, Math.round(r.top - top), Math.round(r.bottom - top), b.clientHeight]); return; } } };
+  if (bar > 0) { edges('at rest'); b.scrollTop = b.scrollHeight; edges('at the end');
+    if (Math.abs(b.scrollTop - (b.scrollHeight - b.clientHeight)) > .5) out.push(['did not scroll to the end', b.scrollTop, b.scrollHeight - b.clientHeight]);
+    b.scrollTop = 0; }
+  return {bar, rowH, out}; }"""
+
+
 def overflow_findings(page):
     g = page.evaluate(OVERFLOW)
     return [c for c in g["chain"] if c[1] > c[2] or c[3] > c[4]], g["rowbar"], len(g["chain"])
@@ -468,7 +496,7 @@ def owner_scrollbars(page):
     bar = page.evaluate("""()=>{const d=document.createElement('div');d.style.cssText='width:100px;height:50px;overflow:scroll';
       document.body.appendChild(d);const w=d.offsetWidth-d.clientWidth;d.remove();return w;}""")
     assert bar > 0, f"this run hides scrollbars (scrollbar width {bar})"
-    bad, n, chain, rowbars = [], 0, set(), 0
+    bad, n, chain, rowbars, row_bad, scrolled = [], 0, set(), 0, [], 0
     for style in ("lines", "columns", "rows"):
         for mode, theme in SCROLL_MODES.items():
             for title in (False, True):
@@ -487,6 +515,12 @@ def owner_scrollbars(page):
                         chain.add(depth)
                         rowbars += rb > 0
                         bad += [(style, mode, title, pad, size) + tuple(f) for f in found]
+                        if style == "rows":
+                            s = page.evaluate(ROWSCROLL)
+                            if s is None:
+                                continue
+                            scrolled += s["bar"] > 0
+                            row_bad += [(mode, title, pad, size) + tuple(f) for f in s["out"]]
     # Controls in the same run: a planted overflow inside the root and a root taller than its host box are caught.
     page.set_viewport_size({"width": 300, "height": 200})
     mount(page, cfg("lines", (300, 200), rows=REV12))
@@ -495,12 +529,27 @@ def owner_scrollbars(page):
     mount(page, cfg("lines", (300, 200), rows=REV12))
     page.evaluate("()=>{document.querySelector('.forecast-gap').style.height='240px';}")
     planted_root = overflow_findings(page)[0]
+    # Row-scroller controls, each planted on a card that scrolls (or, for rule 1, one that fits) and each must be caught.
+    planted = {}
+    for name, size, js in (
+            ("half row", (300, 200), "b.style.height=(b.clientHeight+7)+'px'"),
+            ("bar on a list that fits", (1280, 720), "b.style.overflowY='scroll'"),
+            ("paints outside", (300, 200),
+             "b.style.marginLeft=(document.querySelector('.forecast-gap').getBoundingClientRect().left-b.getBoundingClientRect().left-6)+'px'")):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        mount(page, cfg("rows", size, rows=REV12))
+        page.evaluate("()=>{const b=document.querySelector('.fg-rowbody');" + js + ";}")
+        planted[name] = [f[0] for f in page.evaluate(ROWSCROLL)["out"]]
     page.set_viewport_size({"width": 1400, "height": 800})
+    print(f"    OWNER row scroller: Rows cards read {n // 3}; with a scrollbar {scrolled}; rule breaks {len(row_bad)}; "
+          f"planted {planted}")
     print(f"    OWNER scrollbars: {n} cards (3 styles x {len(SCROLL_MODES)} modes x title off/on x padding 0/16/32 x "
           f"{len(SCROLL_SIZES)} sizes 120x80..1280x720); ancestor chain lengths {sorted(chain)}; overflowing boxes {len(bad)}; "
           f"Rows cards whose row list scrolls inside the plot {rowbars}; planted child caught {len(planted_child)}, planted root caught {len(planted_root)}")
     assert planted_child and planted_root, f"the planted overflows were not caught: {planted_child} {planted_root}"
     assert not bad, f"{len(bad)} overflowing: {bad[:8]}"
+    assert all(planted.values()), f"a planted row-scroller break was not caught: {planted}"
+    assert not row_bad, f"{len(row_bad)} row-scroller breaks: {row_bad[:8]}"
 
 
 def main():

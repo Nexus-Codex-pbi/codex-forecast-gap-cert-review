@@ -236,6 +236,8 @@ MUTANTS = [
     ("R6I5-region-inferred", F, "try { region = locale ? new Intl.Locale(locale).region : undefined; }", "try { region = locale ? new Intl.Locale(locale).maximize().region : undefined; }", ("fix6", ["ITEM5"])),
     # Item 6: few rows grow, then centre.
     ("R6I6-old-row-cap", R, "const rowMax = L.twoLine ? Math.ceil(lineH * 3) : Math.max(28, Math.ceil(lineH * 3));", "const rowMax = L.twoLine ? Math.ceil(lineH * 2.2) : Math.max(28, Math.ceil(lineH * 1.9));", ("fix6", ["ITEM6"])),
+    ("OWNER-row-scroller-cuts-a-row", R, "body.style.height = `${scroll ? Math.max(rowH, Math.floor(bodyH / rowH) * rowH) : Math.min(bodyH, n * rowH)}px`;",
+     "body.style.height = `${scroll ? bodyH : Math.min(bodyH, n * rowH)}px`;", ("fix6", ["OWNER"])),
     ("OWNER-content-box-overflows", S, ".fg-content {\n        box-sizing: border-box;", ".fg-content {\n        box-sizing: content-box;", ("fix6", ["OWNER"])),
     ("R6I6-not-centred", "style/visual.less", "justify-content: center;", "justify-content: flex-start;", ("fix6", ["ITEM6"])),
     # Item 7: labels take their mark's opacity.
