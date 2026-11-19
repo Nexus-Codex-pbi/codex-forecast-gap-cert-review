@@ -47,6 +47,25 @@ function measure(value: string, font: number, bold = false): number {
     }
     return w;
 }
+/** Fix round 8, finding 3: a text's measured extent above and below its baseline, the larger of the font's em box and
+ *  the glyphs' own ink (the em box is what getExtentOfChar reports; it contains the ink). Falls back to .95/.3 em. */
+const extents = new Map<string, [number, number]>();
+function vmetrics(value: string, font: number, bold = false): { ascent: number; descent: number } {
+    const key = `${font}|${bold ? 1 : 0}|${value}`;
+    let e = extents.get(key);
+    if (e === undefined) {
+        e = [font * .95, font * .3];
+        if (ctx) {
+            ctx.font = `${bold ? "700 " : ""}${font}px "Segoe UI", sans-serif`;
+            const m = ctx.measureText(value);
+            const a = Math.max(m.fontBoundingBoxAscent || 0, m.actualBoundingBoxAscent || 0), d = Math.max(m.fontBoundingBoxDescent || 0, m.actualBoundingBoxDescent || 0);
+            if (a > 0 && d > 0) e = [a, d];
+        }
+        if (extents.size > 20000) extents.clear();
+        extents.set(key, e);
+    }
+    return { ascent: e[0], descent: e[1] };
+}
 /** Text (never a number) shortened with an ellipsis to fit `width`. */
 function fit(value: string, width: number, font: number): string {
     if (measure(value, font) <= width) return value;
@@ -444,12 +463,15 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             // in the tooltip and the mark's aria-label). Fix round 6, item 2: placed in the gap labels' solve below.
             // Fix round 6, item 2: then further above and below (three quarters and one and a half label heights out), so
             // the solve can move the label off a gap label's only free spot.
+            // Fix round 7, finding 2: a spot whose em box would end past the svg's bottom edge is no spot: a descender ("kg",
+            // "p", "y") lost its last pixel row there. Fix round 8, finding 3: judged by this label's measured extent at the
+            // spot (the font's em box and the text's ink, whichever is larger), not a rounded-up .3 em, which dropped a
+            // label whose whole em box fitted.
+            const lastValue = axis.value(last.actual), vm = vmetrics(lastValue, font, true);
             const spots = ([[lx - 6, ly - 11], [lx - 6, ly + font + 7], [lx - 9, ly + font * .35], [lx - 6, ly - 11 - font * .75],
                 [lx - 6, ly + font + 7 + font * .75], [lx - 6, ly - 11 - font * 1.5], [lx - 6, ly + font + 7 + font * 1.5]] as [number, number][])
-                // Fix round 7, finding 2: a spot whose em box (descent font * .3, as the period labels) would end past the
-                // svg's bottom edge is no spot: a descender ("kg", "p", "y") lost its last pixel row there.
-                .filter(([, ay]) => !(ay - font < 0 || ay > bottom + lineH * .2 || ay + Math.ceil(font * .3) > height)).map(([ax, ay]) => [ax, ay, "end"] as SpotSpec);
-            lastCandidate = { text: axis.value(last.actual), spots,
+                .filter(([, ay]) => !(ay - vm.ascent < 0 || ay > bottom + lineH * .2 || ay + vm.descent > height)).map(([ax, ay]) => [ax, ay, "end"] as SpotSpec);
+            lastCandidate = { text: lastValue, spots,
                 spec: { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid } };
         }
         lastLabel = [p.color(last), lx, ly];
