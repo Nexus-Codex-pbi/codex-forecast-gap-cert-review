@@ -446,7 +446,9 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
             // the solve can move the label off a gap label's only free spot.
             const spots = ([[lx - 6, ly - 11], [lx - 6, ly + font + 7], [lx - 9, ly + font * .35], [lx - 6, ly - 11 - font * .75],
                 [lx - 6, ly + font + 7 + font * .75], [lx - 6, ly - 11 - font * 1.5], [lx - 6, ly + font + 7 + font * 1.5]] as [number, number][])
-                .filter(([, ay]) => !(ay - font < 0 || ay > bottom + lineH * .2)).map(([ax, ay]) => [ax, ay, "end"] as SpotSpec);
+                // Fix round 7, finding 2: a spot whose em box (descent font * .3, as the period labels) would end past the
+                // svg's bottom edge is no spot: a descender ("kg", "p", "y") lost its last pixel row there.
+                .filter(([, ay]) => !(ay - font < 0 || ay > bottom + lineH * .2 || ay + Math.ceil(font * .3) > height)).map(([ax, ay]) => [ax, ay, "end"] as SpotSpec);
             lastCandidate = { text: axis.value(last.actual), spots,
                 spec: { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid } };
         }
