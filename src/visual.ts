@@ -20,6 +20,8 @@ import VisualTooltipDataItem = powerbi.extensibility.VisualTooltipDataItem;
 type ColorKey = "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor";
 interface Mark { node: SVGElement; id: ISelectionId; row: PaintedRow }
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** Fix round 7, finding 1: every header text the fit keeps whole (the plot's own text is paint's). */
+const FIT_TEXT = ".fg-title, .fg-notice, .fg-notice-marker, .fg-lead-value, .fg-bias, .fg-above, .fg-metric-label, .fg-metric-value, .fg-key-text";
 
 /** The faintest blend of ink into the surface that still separates from it (chrome >= 1.5:1). */
 function chromeOn(ink: string, surface: string): string {
@@ -83,6 +85,48 @@ export class Visual implements IVisual {
     }
     private t(key: string, ...args: (string | number)[]): string {
         return args.reduce<string>((s, a, i) => s.split(`{${i}}`).join(String(a)), this.loc.getDisplayName(key));
+    }
+    /** Fix round 7, finding 1: a header text runs past the padded card (or past its own box with no ellipsis). */
+    private headerOverflow(content: HTMLElement, pads: number[]): boolean {
+        const c = content.getBoundingClientRect();
+        const l = c.left + pads[3], t = c.top + pads[0], r = c.right - pads[1], b = c.bottom - pads[2];
+        for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
+            const q = el.getBoundingClientRect();
+            if (!q.width && !q.height) continue;
+            if (q.bottom > b + .5 || q.top < t - .5 || q.right > r + .5 || q.left < l - .5) return true;
+            if (el.scrollWidth > el.clientWidth + .5 && getComputedStyle(el).textOverflow !== "ellipsis") return true;
+        }
+        return false;
+    }
+    /** Fix round 7, finding 1: the saved padding gives way by what the header lacks, bottom then top, right then left,
+     *  never under the 2 px bracket stroke. Returns false when there was nothing left to give. */
+    private yieldPadding(content: HTMLElement, pads: number[]): boolean {
+        const before = pads.join();
+        for (let k = 0; k < 4 && this.headerOverflow(content, pads); k++) {
+            const c = content.getBoundingClientRect();
+            let down = 0, across = 0;
+            for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
+                const q = el.getBoundingClientRect();
+                if (!q.width && !q.height) continue;
+                down = Math.max(down, q.bottom - (c.bottom - pads[2]));
+                across = Math.max(across, q.right - (c.right - pads[1]), el.scrollWidth - el.clientWidth);
+            }
+            const give = (need: number, i: number, j: number) => {
+                const a = Math.min(Math.max(0, pads[i] - 2), Math.ceil(need)); pads[i] -= a;
+                pads[j] -= Math.min(Math.max(0, pads[j] - 2), Math.ceil(need) - a);
+            };
+            if (down > .5) give(down, 2, 0);
+            if (across > .5) give(across, 1, 3);
+            content.style.padding = pads.map(v => `${v}px`).join(" ");
+            if (pads.join() === before && k === 0) break;
+        }
+        // Still short: the rest of the padding goes too (a wider line can put two summary pieces side by side) before
+        // any line is shed.
+        if (this.headerOverflow(content, pads)) {
+            for (let i = 0; i < 4; i++) pads[i] = Math.min(pads[i], 2);
+            content.style.padding = pads.map(v => `${v}px`).join(" ");
+        }
+        return pads.join() !== before;
     }
     private hideTooltip(): void {
         if (this.tooltipOpen) this.host.tooltipService.hide({ immediately: true, isTouchEvent: false });
@@ -217,6 +261,12 @@ export class Visual implements IVisual {
             const pad = s.contentPadding;
             // PA1: padding is measured inside the 2px corner-bracket stroke.
             const pads = [pad.top, pad.right, pad.bottom, pad.left].map(v => bound(v.value, 12, 0, 80) + 2);
+            // Fix round 7, finding 1: saved padding is capped at the box (opposite sides share it in proportion).
+            const capPads = (i: number, j: number, room: number) => {
+                const sum = pads[i] + pads[j];
+                if (sum > room) { const k = Math.max(0, room) / sum; pads[i] = Math.floor(pads[i] * k); pads[j] = Math.floor(pads[j] * k); }
+            };
+            capPads(0, 2, vh); capPads(1, 3, vw);
             content.style.padding = pads.map(v => `${v}px`).join(" ");
             const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
             const compact = innerH < 190 || innerW < 240;
@@ -340,6 +390,7 @@ export class Visual implements IVisual {
             const phrase = model.bias === null ? "" : model.bias > 0 ? this.t("ranHigh") : model.bias < 0 ? this.t("ranLow") : this.t("onTarget");
             const biasDef = this.t("biasDefinition");
             const showBias = s.comparison.showBias.value !== false;
+            let sub: HTMLElement | undefined;
             if (style === "columns" && !compact) {
                 summary.classList.add("fg-scorecard");
                 const metric = (label: string, value: string, cls = "") => {
@@ -353,7 +404,7 @@ export class Visual implements IVisual {
             } else {
                 summary.classList.add("fg-leadline");
                 span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
-                const sub = span(summary, "fg-sub", "", "div");
+                sub = span(summary, "fg-sub", "", "div");
                 if (showBias) {
                     const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
                     const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
@@ -364,15 +415,16 @@ export class Visual implements IVisual {
             }
             // Item 4: at compact sizes the notices fold into one marker on the summary line; every notice
             // stays in its tooltip and in screen-reader text, and the plot keeps its height.
-            if (compact && notices) {
-                const n = noticeTexts.length;
-                notices.replaceChildren();
-                notices.className = "fg-notices fg-notices-folded";
-                notices.title = noticeTexts.join("\n");
-                span(notices, "fg-notice-marker", n === 1 ? this.t("noticeOne") : this.t("noticeMany", count0(n))).setAttribute("aria-hidden", "true");
-                span(notices, "fg-sr", noticeTexts.join(" "));
-                summary.appendChild(notices);
-            }
+            const noteCount = () => noticeTexts.length === 1 ? this.t("noticeOne") : this.t("noticeMany", count0(noticeTexts.length));
+            const fold = (el: HTMLElement) => {
+                el.replaceChildren();
+                el.className = "fg-notices fg-notices-folded";
+                el.title = noticeTexts.join("\n");
+                span(el, "fg-notice-marker", noteCount()).setAttribute("aria-hidden", "true");
+                span(el, "fg-sr", noticeTexts.join(" "));
+                summary.appendChild(el);
+            };
+            if (compact && notices) fold(notices);
             // ---- legend with drawn swatches ----
             if (s.comparison.showLegend.value !== false && innerH >= 230) {
                 const legend = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
@@ -404,7 +456,46 @@ export class Visual implements IVisual {
             // summary instead). Whatever is shed stays in the tooltip and the accessible names.
             const needs = plotNeeds(style, font);
             let shedTitle = "";
-            if (titleEl && plot.clientHeight < needs.axis) { shedTitle = titleEl.textContent || ""; titleEl.remove(); }
+            if (titleEl && plot.clientHeight < needs.axis) { shedTitle = titleEl.textContent || ""; titleEl.remove(); titleEl = null; }
+            // Fix round 7, finding 1: every header text is whole or absent at every size. When a header line runs past the
+            // padded card, in order: each line stays on one line (ellipsis, full text in its tooltip); the smaller type
+            // steps; the saved padding gives way (down to the bracket stroke); then lines are shed, lowest priority
+            // first. A shed line stays in the summary's tooltip and screen-reader text; a notice whose marker cannot be
+            // drawn whole stays in the summary's tooltip, its status region and the compact summary's name. No scrollbar.
+            const shedLines: string[] = [];
+            let shedNotices = false;
+            const shedLine = (el: HTMLElement | null) => {
+                if (!el) return false;
+                shedLines.push(el.children.length ? Array.from(el.children).map(c => c.textContent || "").join(" ") : el.textContent || "");
+                el.remove(); return true;
+            };
+            if (this.headerOverflow(content, pads)) {
+                content.classList.add("fg-fit-line");
+                for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
+                    if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\n${biasDef}`;
+                    else if (!el.title && !el.closest("[title]")) el.title = el.textContent || "";
+                }
+                if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);
+                const steps: (() => boolean)[] = [
+                    () => { content.classList.add("fg-fit-small"); return true; },
+                    () => this.yieldPadding(content, pads),
+                    () => { if (!titleEl) return false; shedTitle = titleEl.textContent || ""; titleEl.remove(); titleEl = null; return true; },
+                    () => { const el = content.querySelector(".fg-legend"); el?.remove(); return !!el; },
+                    () => { if (!notices || notices.classList.contains("fg-notices-folded")) return false; fold(notices); if (sub) sub.appendChild(notices); return true; },
+                    ...[".fg-above", ".fg-scorecard > .fg-metric:last-child:not(.fg-bias)", ".fg-bias"].map(sel => () => shedLine(summary.querySelector<HTMLElement>(sel))),
+                    () => { const el = content.querySelector(".fg-notice-marker"); if (!el) return false; el.remove(); shedNotices = true; return true; },
+                    () => shedLine(summary.querySelector<HTMLElement>(".fg-lead-value, .fg-metric"))
+                ];
+                for (const step of steps) {
+                    if (!this.headerOverflow(content, pads)) break;
+                    step();
+                }
+                const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];
+                if (tip.length) {
+                    summary.title = [...Array.from(summary.querySelectorAll<HTMLElement>(FIT_TEXT)).map(e => e.textContent || ""), ...tip].join("\n");
+                    if (shedLines.length) span(summary, "fg-sr", shedLines.join(". "));
+                }
+            }
             const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;
             const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
             const gapText = (n: number | null) => n === null ? unavailable : actualText(n);
@@ -438,7 +529,9 @@ export class Visual implements IVisual {
                     { displayName: this.t("mape"), value: pct1(model.mape) },
                     ...(showBias ? [{ displayName: this.t("bias"), value: biasPct(model.bias) }] : []),
                     { displayName: this.t("above"), value: this.t("aboveOf", count0(model.above), count0(model.paired)) },
-                    { displayName: this.t("periods"), value: count0(rows.length) }
+                    { displayName: this.t("periods"), value: count0(rows.length) },
+                    // Fix round 7, finding 1: the notes ride in the compact summary's tooltip too.
+                    ...(noticeTexts.length ? [{ displayName: noteCount(), value: noticeTexts.join("\n") }] : [])
                 ];
                 plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${this.t("mape")} ${pct1(model.mape)}`)));
                 const show = (point?: [number, number]) => {

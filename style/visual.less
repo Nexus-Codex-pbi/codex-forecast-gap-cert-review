@@ -51,6 +51,20 @@
         .fg-lead-value { font-size: 14px; }
         .fg-notice { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     }
+    // Fix round 7, finding 1: a header that does not fit puts each line on one line (ellipsis, full text in its title),
+    // the notes marker whole beside the bias; then the type takes the next smaller step the visual already uses.
+    .fg-fit-line {
+        .fg-title, .fg-notice, .fg-lead-value, .fg-bias, .fg-above, .fg-metric-label, .fg-metric-value, .fg-key-text {
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;
+        }
+        .fg-sub { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+        .fg-metric, .fg-key { min-width: 0; max-width: 100%; }
+    }
+    .fg-fit-small {
+        .fg-lead-value { font-size: 12px; }
+        .fg-sub { font-size: 11px; }
+        .fg-metric-value { font-size: 15px; }
+    }
     .fg-notices-folded { display: inline-flex; flex: 0 0 auto; }
     .fg-notice-marker { font-size: 11px; line-height: 1.3; color: var(--fg-muted); text-decoration: underline dotted; cursor: help; white-space: nowrap; }
     .fg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
