@@ -261,12 +261,6 @@ export class Visual implements IVisual {
             const pad = s.contentPadding;
             // PA1: padding is measured inside the 2px corner-bracket stroke.
             const pads = [pad.top, pad.right, pad.bottom, pad.left].map(v => bound(v.value, 12, 0, 80) + 2);
-            // Fix round 7, finding 1: saved padding is capped at the box (opposite sides share it in proportion).
-            const capPads = (i: number, j: number, room: number) => {
-                const sum = pads[i] + pads[j];
-                if (sum > room) { const k = Math.max(0, room) / sum; pads[i] = Math.floor(pads[i] * k); pads[j] = Math.floor(pads[j] * k); }
-            };
-            capPads(0, 2, vh); capPads(1, 3, vw);
             content.style.padding = pads.map(v => `${v}px`).join(" ");
             const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
             const compact = innerH < 190 || innerW < 240;
@@ -469,7 +463,9 @@ export class Visual implements IVisual {
                 shedLines.push(el.children.length ? Array.from(el.children).map(c => c.textContent || "").join(" ") : el.textContent || "");
                 el.remove(); return true;
             };
-            if (this.headerOverflow(content, pads)) {
+            // The fit starts only where a header text is actually cut (past the card's edge, padding not counted), so a
+            // render whose text already shows whole is left exactly as it was; once started, it fits inside the padding.
+            if (this.headerOverflow(content, [0, 0, 0, 0])) {
                 content.classList.add("fg-fit-line");
                 for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
                     if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\n${biasDef}`;
