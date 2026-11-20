@@ -85,9 +85,9 @@ MUTANTS = [
     ("ITEM7-browser-hides-scrollbars", "tests/browser.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM7-fix1-hides-scrollbars", "tests/fix1.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM8-end-anchors-back", R, 'periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle",', 'periodY, { cls: "fg-period", color: p.muted, font, anchor: i === n - 1 && !columns ? "end" : "middle",', ("fix2", ["ITEM8"])),
-    ("ITEM8-no-inset", R, "Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7)", "Math.max(6, lastText === null ? 0 : lastW + 7)", ('fix2', ['ITEM8'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("ITEM8-no-inset", R, "Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7)", "Math.max(6, lastText === null ? 0 : lastW + 7)", ('fix11', ['R11-R2-period-axis-geometry'])),  # fix round 11: re-anchored to plotPlan/paintPlot; fix2 ITEM8 no longer catches it (the label bounds keep an end label inside the svg; ITEM8 never measured the gap), so caught by R11-R2-period-axis-geometry
     ("ITEM8-stub-cap-back", R, "Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2),", "Math.min((chartRight - chartLeft) / 3,", ("fix2", ["ITEM8"])),
-    ("ITEM8-axis-gap-back", R, "gap = tight ? 6 : 12;", "gap = tight ? 6 : 8;", ('fix2', ['ITEM8'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("ITEM8-axis-gap-back", R, "gap = tight ? 6 : 12;", "gap = tight ? 6 : 8;", ('fix11', ['R11-R2-period-axis-geometry'])),  # fix round 11: re-anchored to plotPlan/paintPlot; fix2 ITEM8 no longer catches it (the label bounds keep an end label inside the svg; ITEM8 never measured the gap), so caught by R11-R2-period-axis-geometry
     ("ITEM9-unstable-threshold-1pct", M, "* 10n < aAbs;", "* 100n < aAbs;", "model"),
     ("ITEM9-zero-sum-notice-gone", V, "if (model.zeroSum && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
     ("ITEM9-unstable-notice-gone", V, "if (model.unstable && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
@@ -181,7 +181,7 @@ MUTANTS = [
     # that could not fire (a below spot always ends above the period labels the placer already holds).
     # Fix round 11 retired I6D-top-edge-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
     # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
-    ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < q.bandBottom) continue;\n", "", ('fix4', ['ITEM6-glyph'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < q.bandBottom) continue;\n", "", ('fix11', ['R11-R1-caption-out-of-the-band'])),  # fix round 11: re-anchored to plotPlan/paintPlot; fix4 ITEM6-glyph no longer reaches the band (round 11), so caught by R11-R1-caption-out-of-the-band
     ("I6D-first-period-off", R, "    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);\n", "", ("fix4", ["ITEM6-period"])),
     # Fix round 5 retired I6D-gaplabel-takes-clicks as equivalent, for the same reason as DEV-text-pointer-events-back:
     # a gap label lies under its own item 1 pointer target, so its own pointer events reach nothing.
@@ -217,7 +217,7 @@ MUTANTS = [
     # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
     # is equivalent at the default 12 px font (plotNeeds().any is 24 px, so no painted plot is shorter), and "re-arrange
     # per quota" changes which labels stand without breaking any stated contract.
-    ("I5R5-title-never-shed", V, "if (titleEl && plot.clientHeight < needs.axis)", "if (false && titleEl)", ("fix5", ["ITEM5"])),
+    ("I5R5-title-never-shed", V, "const pick = tries.find(([t, l]) => holds(t, l));", "const pick = tries.find(() => true);", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored to the R4 arrangement
     ("I5R5-plot-always-drawn", V, "            if (plot.clientHeight < needs.any) {\n", "            if (false) {\n", ("fix5", ["ITEM5"])),
     ("I5R5-shed-title-not-named", V, "const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;", "const titled = (text: string) => text;", ("fix5", ["ITEM5"])),
     ("I5R5-shed-title-not-in-tooltip", V, "                ...(shedTitle ? [{ displayName: this.t(\"titleShed\"), value: shedTitle }] : []),\n                { displayName: category.source.displayName, value: row.label },", "                { displayName: category.source.displayName, value: row.label },", ("fix5", ["ITEM5"])),
@@ -275,12 +275,12 @@ MUTANTS = [
     ("R6I12-period-em-box-ignored", R, "const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3))", "const periodY = height - (tight ? 4 : 6)", ("fix6", ["ITEM12"])),
     # Item 14: the reviewer's R4-R8 as permanent mutants (R6, the give-up pass, is gone with the pass: item 9).
     ("R6R4-gb-pays-dollars", F, 'GB: "GBP"', 'GB: "USD"', ("fix5", ["ITEM3-named"])),
-    ("R6R5-shed-title-late", V, "if (titleEl && plot.clientHeight < needs.axis)", "if (titleEl && plot.clientHeight < needs.any)", ("fix5", ["ITEM5"])),
+    ("R6R5-shed-title-late", V, "return got.complete && got.counts.length", "return got.counts.length", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored to the R4 arrangement
     ("R6R7-no-last-label-target", R, "            labelTarget(svg, el, n - 1, p.surface);\n", "", ('fix5', ['ITEM1'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("R6R8-noplot-no-title", V, 'plot.setAttribute("aria-label", titled(this.t("plotHidden"', 'plot.setAttribute("aria-label", ((x: string) => x)(this.t("plotHidden"', ("fix6", ["ITEM14"])),
     ("I1-negative-zero-back", F, "            return this.zeroText(zero || pos, o);\n        }\n        return lead +", "            return lead + this.zeroText(zero || pos, o);\n        }\n        return lead +", ("unit3", ["U1"])),
     # Fix round 7 (Codex review 7). Finding 1: the header fits whole or sheds; finding 2: the last label keeps its descent.
-    ("R7F1-fit-off", V, "if (this.headerOverflow(content, [0, 0, 0, 0])) {", "if (false) {", ("fix7", ["F1-reviewer"])),
+    ("R7F1-fit-off", V, "const fitted = this.headerOverflow(content, [0, 0, 0, 0]);", "const fitted = false;", ("fix7", ["F1-reviewer"])),  # fix round 11: re-anchored
     ("R7F1-no-one-line", V, 'content.classList.add("fg-fit-line");', "", ("fix7", ["F1-reviewer", "F1-fit-order"])),
     ("R7F1-ellipsis-no-tooltip", V, 'else if (!el.title && !el.closest("[title]")) el.title = el.textContent || "";', 'else if (false) el.title = "";', ("fix7", ["F1-fit-order"])),
     ("R7F1-no-smaller-step", V, '() => { content.classList.add("fg-fit-small"); return true; },', "() => true,", ("fix7", ["F1-fit-order"])),
@@ -290,7 +290,7 @@ MUTANTS = [
     ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-marker"])),
     ("R7F1-shed-marker-loses-notes", V, "const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];", "const tip = [...unseen];", ("fix7", ["F1-fit-order"])),
     ("R7F1-bias-tooltip-lacks-text", V, 'if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\\n${biasDef}`;', 'if (el.classList.contains("fg-bias")) el.title = biasDef;', ("fix7", ["F1-fit-order"])),
-    ("R7F2-last-descent-ignored", R, "lastLimit(periodAxis) - lastVm.descent);", "lastLimit(periodAxis));", ('fix7', ['F2'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("R7F2-last-descent-ignored", R, "lastLimit(periodAxis) - lastVm.descent);", "lastLimit(periodAxis));", ('fix11', ['R11-R1-last-value-sits-on-its-limit'])),  # fix round 11: re-anchored to plotPlan/paintPlot; after R1 the last value sits at its point and fix7 F2's fixture never meets the limit, so caught by R11-R1-last-value-sits-on-its-limit
     # Fix round 8 (Codex review 8). Finding 1: Rows Miss is whole beside, on its own line, or absent; padding gives way
     # first. Finding 3: the last label's measured extent decides its spot.
     ("R8F1-category-stub-ignored", R, "if (beside >= catMin) return", "if (beside >= 0) return", ("fix8", ["F8-1"])),
@@ -298,13 +298,26 @@ MUTANTS = [
     ("R8F1-no-own-line", R, 'missW <= w - 4 && rowMinOf(true, "own") <= room ? "own" : "none"', '"none"', ("fix8", ["F8-1"])),
     ("R8F1-own-line-same-baseline", R, 'const missY = L.miss === "own" ? base + lineH : base', "const missY = base", ("fix8", ["F8-1"])),
     ("R8F1-miss-always-beside", R, "const need = Math.ceil(catMin + 10 + missW + 2 - w);", "return { twoLine, showGap, missR, gapR, labelW: Math.max(20, beside), x0: 8, x1: w - 8, miss: \"same\" as MissAt, need: 0 };\n        const need = 0;", ("fix8", ["F8-1"])),
-    ("R8F3-rounded-descent-back", R, "lastLimit(periodAxis) - lastVm.descent);", "lastLimit(periodAxis) - Math.ceil(font * .3));", ('fix8', ['F8-3-lines-last-label-160'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("R8F3-rounded-descent-back", R, "lastLimit(periodAxis) - lastVm.descent);", "lastLimit(periodAxis) - Math.ceil(font * .3));", ('fix11', ['R11-R1-last-value-sits-on-its-limit'])),  # fix round 11: re-anchored to plotPlan/paintPlot; after R1 fix8 F8-3's fixture never meets the limit, so caught by R11-R1-last-value-sits-on-its-limit
     # Fix round 9 (touched code only).
     ("R9A2-count-dropped-from-tooltip", V, "const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", ("fix9", ["GATE-A2"])),
     ("R9A2-count-dropped-from-accessible-text", V, 'if (unseen.length) span(summary, "fg-sr", unseen.join(". "));', 'if (shedLines.length) span(summary, "fg-sr", shedLines.join(". "));', ("fix9", ["GATE-A2"])),
     ("R9A3-sign-from-rounded-value", M, "model.bias = fSum > aSum ? Number.MIN_VALUE : -Number.MIN_VALUE;", "model.bias = model.bias > 0 ? Number.MIN_VALUE : model.bias < 0 ? -Number.MIN_VALUE : 0;", ("fix9", ["A3-"])),
     ("R9B1-call-site-passes-nothing", V, "autoBgIsUnset: backgroundColorIsUnset(dv?.metadata.objects) });", "autoBgIsUnset: undefined });", ("fix9", ["B1-"])),
     ("R9B1-call-site-always-true", V, "autoBgIsUnset: backgroundColorIsUnset(dv?.metadata.objects) });", "autoBgIsUnset: true || backgroundColorIsUnset(dv?.metadata.objects) });", ("fix9", ["B1-"])),
+    # Fix round 11 (touched code only): each caught by a named fix11 check that passes on the unmutated head.
+    ("R11-label-fit-from-scaled-mark", R, "                // The first label that cannot stand ends the prefix.\n", "                if (Math.abs(c.gap) / Math.max(1e-9, hi - lo) * (height - bandTop) < font * 2) break;\n                // The first label that cannot stand ends the prefix.\n", ("fix11", ["R11-R1-labels-depend-on-room-only"])),
+    ("R11-band-height-from-plot-height", R, "const bandBottom0 = lineH + 2, bandTop", "const bandBottom0 = Math.max(lineH + 2, Math.round(height * .1)), bandTop", ("fix11", ["R11-R6-band-is-one-label-line"])),
+    ("R11-lines-labels-need-the-axis", R, "if (r.gap === null || (!columns && (r.actual === null || r.forecast === null))) return;", "if (r.gap === null || (!columns && (!axisRoom || r.actual === null || r.forecast === null))) return;", ("fix11", ["R11-R2-lines-labels-without-the-axis"])),
+    ("R11-columns-summary-over-incomplete-plot", R, "    const q = plotPlan(rows, { ...o, style });\n    return q.band && q.axisRoom;", "    const q = plotPlan(rows, { ...o, style });\n    return style === \"columns\" || (q.band && q.axisRoom);", ("fix11", ["R11-R3-summary-expands-only-over-a-complete-plot"])),
+    ("R11-lines-summary-over-incomplete-plot", R, "    const q = plotPlan(rows, { ...o, style });\n    return q.band && q.axisRoom;", "    const q = plotPlan(rows, { ...o, style });\n    return style === \"lines\" || (q.band && q.axisRoom);", ("fix11", ["R11-R3-summary-expands-only-over-a-complete-plot"])),
+    ("R11-title-kept-where-it-costs-a-label", V, "got.counts.every((v, i) => v >= base[i])", "true", ("fix11", ["R11-R4-title-and-legend-cost-nothing"])),
+    ("R11-value-ticks-cost-a-label", R, "const bare = geometry(false, false), bareLast", "const bare = geometry(false, fits), bareLast", ("fix11", ["R11-R1-labels-depend-on-room-only"])),
+    ("R11-bias-clipped-not-ellipsised", V, "return { left: Math.max(c.left, R.left), top: Math.max(c.top, R.top), right: Math.min(c.right, R.right), bottom: Math.min(c.bottom, R.bottom) };", "return { left: c.left, top: c.top, right: c.right, bottom: c.bottom };", ("fix11", ["R11-R5-bias-whole-or-absent"])),
+    ("R11-plot-clipped-by-a-narrow-box", R, "    return plotShort(p.width);\n}", "    return 0;\n}", ("fix11", ["R11-R5-plot-text-inside-the-plot-box"])),
+    ("R11-tick-label-takes-the-period-line", R, "tickFloor = periodAxis ? periodY - font * .95 - 1 : height;", "tickFloor = height;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
+    ("R11-axis-taken-where-no-period-label-fits", R, "if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue;", "if (measure(lbl, font) > cap && !fit(lbl, cap, font) && cap < 0) continue;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
+    ("R11-layout-depends-on-previous-size", V, "const pick = tries.find(([t, l]) => holds(t, l));", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
 ]
 
 
@@ -318,7 +331,7 @@ def run(cmd, cwd):
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
            "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) ",
-           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) "}
+           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -332,7 +345,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 
