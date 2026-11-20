@@ -313,6 +313,10 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     });
     const order = cands.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
     const widest = Math.max(0, ...order.map(c => c.w));
+    // Fix round 11 (R1/R2 follow-up): the Label density quota comes from the card's room alone (the plot width with no
+    // axis, no tick reserve and no last-value slot), so neither axis nor the last value lowers the quota; they cost a
+    // gap label only where it can no longer stand in the band.
+    const quota = band ? labelQuota(p.density, width - 8 - (columns ? 2 : 6), widest, order.length) : 0;
     const geometry = (axis: boolean, ticksOn: boolean) => {
         const chartLeft = Math.max(base(ticksOn), axis ? half(0) : 0);
         const chartRight = width - (columns ? 2 : Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7));
@@ -320,7 +324,6 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         const x = (i: number) => columns ? chartLeft + (i + .5) * cell : n < 2 ? (chartLeft + chartRight) / 2 : chartLeft + i * cell;
         const labels: BandLabel[] = [];
         if (band) {
-            const quota = labelQuota(p.density, chartRight - chartLeft, widest, order.length);
             const bl = chartLeft - 2, br = columns ? width - 1 : chartRight + 3;
             for (const c of order) {
                 if (labels.length >= quota) break;
