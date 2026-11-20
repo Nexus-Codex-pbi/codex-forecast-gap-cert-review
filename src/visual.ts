@@ -486,11 +486,14 @@ export class Visual implements IVisual {
                     if (!this.headerOverflow(content, pads)) break;
                     step();
                 }
-                const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];
-                if (tip.length) {
-                    summary.title = [...Array.from(summary.querySelectorAll<HTMLElement>(FIT_TEXT)).map(e => e.textContent || ""), ...tip].join("\n");
-                    if (shedLines.length) span(summary, "fg-sr", shedLines.join(". "));
-                }
+            }
+            // Fix round 9, A2: every summary figure not drawn (the compact card's Above forecast count, and any line the fit
+            // shed) is named in the summary's tooltip and its screen-reader text, whether or not the plot is drawn.
+            const unseen = [...(compact ? [this.t("aboveLine", count0(model.above), count0(model.paired))] : []), ...shedLines];
+            const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];
+            if (tip.length) {
+                summary.title = [...Array.from(summary.querySelectorAll<HTMLElement>(FIT_TEXT)).map(e => e.textContent || ""), ...tip].join("\n");
+                if (unseen.length) span(summary, "fg-sr", unseen.join(". "));
             }
             const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;
             const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
