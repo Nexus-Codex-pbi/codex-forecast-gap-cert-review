@@ -301,10 +301,18 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     const axisRoom = height - lineH - gap - top >= Math.max(lineH * 1.5, DATA_FLOOR);
     const fine = niceTicks(lo, hi, 8);
     const refAxis = p.axis(fine.ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0), fine.step);
+    // Item 3: tick labels are dropped (never switched to other units) when wider than 40% of the plot. Fix round 12, R11:
+    // that test is per tick count: the counts (2 to 8) whose labels all fit are the ones the ticks may use, and the reserve
+    // is the widest of their labels (both from the width alone). Before, one count with long labels (an exact value in
+    // exponent form) dropped every tick label: a Columns card at 300x200 had none (fix4 ITEM2).
     let reserve = 0;
-    for (let k = 2; k <= 8; k++) { const t = niceTicks(lo, hi, k); for (const s of refAxis.ticks(t.ticks, t.step)) reserve = Math.max(reserve, measure(s, font)); }
-    // Item 3: the caller drops tick labels instead of switching units when the widest is wider than 40% of the plot.
-    const fits = reserve <= width * .4;
+    const allowed: number[] = [];
+    for (let k = 2; k <= 8; k++) {
+        const t = niceTicks(lo, hi, k);
+        const w = refAxis.ticks(t.ticks, t.step).reduce((m, s) => Math.max(m, measure(s, font)), 0);
+        if (w <= width * .4) { allowed.push(k); reserve = Math.max(reserve, w); }
+    }
+    const fits = allowed.length > 0;
     const base = (ticksOn: boolean) => (ticksOn ? Math.ceil(reserve) : 0) + 8;
     // Item 8: every period label is middle-anchored on its point, so with the axis the line plot is inset by half the first
     // and last labels (capped at a third of the width; unrounded, so the plot widens at every step the card does).
@@ -361,7 +369,8 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; }
     }
     const bottom = periodAxis ? height - lineH - gap : height - 4;
-    const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
+    const want = Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1));
+    const { ticks, step } = niceTicks(lo, hi, ticksOn ? (allowed.filter(k => k <= want).pop() ?? allowed[0]) : want);
     const tickLabels = refAxis.ticks(ticks, step);
     const y = linear(ticks[0], ticks[ticks.length - 1], bottom, top);
     let lastAt: PlotPlan["last"] = null;

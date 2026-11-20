@@ -320,6 +320,7 @@ MUTANTS = [
     ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= quota) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
     ("R11-layout-depends-on-previous-size", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
     ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
+    ("R12-R11-tick-cap-all-or-nothing", R, "const fits = allowed.length > 0;", "const fits = allowed.length === 7;", ("fix4", ["ITEM2"])),
     ("R12-R7-3-row-minimum-removed", R, "const minView = Math.min(3, n);", "const minView = Math.min(1, n);", ("fix12", ["R12-R7-rows-states-by-room-no-chrome-blink"])),
     # ("R12-R7-3-row-minimum-removed-chrome": equivalent, measured survived in round 12: the visual's 3-rows test only
     # runs where the heads and scale are drawn without chrome and must stay drawn with it, and rowsPlan draws them over a
