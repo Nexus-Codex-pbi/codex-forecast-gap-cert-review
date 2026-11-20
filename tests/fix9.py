@@ -154,22 +154,35 @@ def grid_falls(style, ms):
     return out
 
 
+def r12(page, style, c, sizes, font):
+    """Fix round 12: the A1 checks are routed under the round 12 growth rule. The ladder is measured with fix10's metrics
+    and each falling step classified by fix10.falls12 (chrome-arrives, list-fits, axis-arrives, yields; 'fall' is anything
+    else). Returns (steps, metrics)."""
+    import fix10  # noqa: E402 (imported here: fix10 imports this module)
+    ms = fix10.ladder(page, c, sizes)
+    return fix10.falls12(style, font, sizes, ms), ms
+
+
 @check("GATE-A1-monotonic-sweep-a-larger-card-never-shows-less")
 def gate_monotonic(page):
+    """Fix round 12: falls are classified by the round 12 rule (r12 / fix10.falls12); 0 outside the named classes. The flicker
+    bar and geometry on the same sweep are fix10 GATE-R10's."""
+    import fix10  # noqa: E402
     page.set_viewport_size({"width": 1400, "height": 800})
     steps, found = 0, []
     for label, style, v, sizes in sweep_configs():
-        ms = ladder(page, card(style, sizes[0], **v), sizes)
+        fs, _ = r12(page, style, card(style, sizes[0], **v), sizes, v.get("font", 12))
         steps += len(sizes) - 1
-        found += [(label, *f) for f in falls(style, sizes, ms)]
+        found += [(label, *f) for f in fs]
     grid_steps = 0
     gsizes = [(w, h) for w in GRID_W for h in GRID_H]
     for style, v in grid_configs():
-        ms = ladder(page, card(style, gsizes[0], **v), gsizes)
+        ms = fix10.ladder(page, card(style, gsizes[0], **v), gsizes)
         grid_steps += (len(GRID_W) - 1) * len(GRID_H) + len(GRID_W) * (len(GRID_H) - 1)
-        found += [(f"{style} grid {v}", *f) for f in grid_falls(style, ms)]
+        for name, lsizes, lms in fix10.grid_ladders(ms):
+            found += [(f"{style} grid {v} {name}", *f) for f in fix10.falls12(style, v["font"], lsizes, lms)]
     hard = [f for f in found if f[1] == "fall"]
-    soft = [f for f in found if f[1] == "title-yields"]
+    soft = [f for f in found if f[1] != "fall"]
     by = {}
     for f in hard:
         key = f"{f[0].split()[0]}:{'+'.join(f[4])}"
@@ -179,11 +192,11 @@ def gate_monotonic(page):
             for f in found:
                 fh.write(json.dumps(f) + "\n")
     print(f"    SWEEP 1px steps {steps}; grid steps {grid_steps} ({len(grid_configs())} configs x {len(gsizes)} sizes); "
-          f"falls {len(hard)} {by}; title-yields exceptions {len(soft)}")
+          f"falls outside the round 12 classes {len(hard)} {by}; inside the classes {len(soft)}")
     for f in hard[:10]:
         print(f"    SWEEP fall {f}")
     for f in soft[:5]:
-        print(f"    SWEEP title-yields {f}")
+        print(f"    SWEEP {f[1]} {f}")
     assert not hard, f"{len(hard)} falls: {hard[:4]}"
 
 
@@ -203,16 +216,22 @@ def a1_reviewer(page):
     value, axis and summary line it shows without it; a one-line title (ellipsis, full text in its tooltip) is tried
     first, then the wrapped title. The reviewer's four one-pixel steps, on fresh mounts and on one live instance resized
     up and back."""
+    import fix10  # noqa: E402
     bad = []
     for style, small, large in REVIEW9:
-        a, b = fresh(page, card(style, small)), fresh(page, card(style, large))
-        down = [k for k in GATED[style] if b[k] < a[k]]
-        if down:
-            bad.append((style, small, large, "fresh", down, a, b))
-        live = page.evaluate(LADDER, [card(style, small), [small, large, small], METRICS])
+        page.set_viewport_size({"width": 1400, "height": 800})
+        mount(page, card(style, small))
+        a = page.evaluate(fix10.METRICS)
+        mount(page, card(style, large))
+        b = page.evaluate(fix10.METRICS)
+        # Fix round 12: a step that falls is allowed only inside a round 12 class (fix10.falls12).
+        out = [f for f in fix10.falls12(style, 12, [small, large], [a, b]) if f[0] == "fall"]
+        if out:
+            bad.append((style, small, large, "fresh", out))
+        live = fix10.ladder(page, card(style, small), [small, large, small])
         if live != [a, b, a]:
             bad.append((style, small, large, "live differs from fresh", live, a, b))
-        print(f"    A1 {style} {small}->{large}: {json.dumps({k: (a[k], b[k]) for k in GATED[style] + ('titleLines',)})}")
+        print(f"    A1 {style} {small}->{large}: {json.dumps({k: (a[k], b[k]) for k in fix10.GROWTH[style]})}")
     assert not bad, bad
 
 
@@ -224,9 +243,10 @@ def a1_legend(page):
     for w in (127, 180, 300):
         for title in (None, LONG_TITLE):
             sizes = [(w, h) for h in range(200, 361)]
-            ms = ladder(page, card("rows", sizes[0], title=title), sizes)
+            # Fix round 12: a row fall is allowed only inside a round 12 class (chrome-arrives over a scrolling list).
+            fs, ms = r12(page, "rows", card("rows", sizes[0], title=title), sizes, 12)
             shown += sum(m["legend"] for m in ms)
-            bad += [(w, bool(title), *f[1:4]) for f in falls("rows", sizes, ms, gated=("rows",))]
+            bad += [(w, bool(title), *f[1:4]) for f in fs if f[0] == "fall" and "rows" in f[3]]
     print(f"    LEGEND rows ladders: legend shown on {shown} sizes; row falls {len(bad)}")
     assert shown > 0, "the legend never showed: the check would be vacuous"
     assert not bad, bad[:6]
@@ -240,9 +260,10 @@ def a1_lines_last(page):
     bad, seen = [], 0
     for title in (None, LONG_TITLE):
         sizes = [(180, h) for h in range(140, 400)]
-        ms = ladder(page, card("lines", sizes[0], title=title), sizes)
+        # Fix round 12: the last value never falls outside a round 12 class (it is priority 2; no class lets it fall).
+        fs, ms = r12(page, "lines", card("lines", sizes[0], title=title), sizes, 12)
         seen += sum(m["last"] for m in ms)
-        bad += [(bool(title), *f[1:4]) for f in falls("lines", sizes, ms, gated=("last",))]
+        bad += [(bool(title), *f[1:4]) for f in fs if "last" in f[3]]
     print(f"    LAST lines 180x140..399: last shown on {seen} sizes; falls {len(bad)}")
     assert seen > 0
     assert not bad, bad[:6]
@@ -256,17 +277,23 @@ def a1_title_costs_nothing(page):
     """Every size, every style, long and short title, padding 0/8/32, 7 and 60 rows: what the gated counts show with the
     title on is never less than with it off; where a title is drawn shortened, its full text is its tooltip; somewhere a
     shortened one-line title is drawn (the one-line step exists) and somewhere a whole title is drawn."""
+    import fix10  # noqa: E402
     page.set_viewport_size({"width": 1400, "height": 800})
     bad, levels = [], {0: 0, 1: 0, 2: 0}
     for style in ("rows", "columns", "lines"):
         for pad in (0, 8, 32):
             for n in (7, 60):
-                off = ladder(page, card(style, TITLE_SIZES[0], n=n, pad=pad, title=None), TITLE_SIZES)
+                off = fix10.ladder(page, card(style, TITLE_SIZES[0], n=n, pad=pad, title=None), TITLE_SIZES)
                 for title in (LONG_TITLE, SHORT_TITLE):
-                    on = ladder(page, card(style, TITLE_SIZES[0], n=n, pad=pad, title=title), TITLE_SIZES)
+                    on = fix10.ladder(page, card(style, TITLE_SIZES[0], n=n, pad=pad, title=title), TITLE_SIZES)
                     for size, a, b in zip(TITLE_SIZES, off, on):
                         levels[b["title"]] += 1
-                        down = [k for k in DATA if b[k] < a[k]]
+                        down = [k for k in DATA + ("vals",) if b[k] < a[k]]
+                        # Fix round 12, R7 (as fix11 R4): over a scrolling list the title and legend may cost rows in view,
+                        # never row values per row, while at least 3 whole rows stay in view.
+                        if style == "rows" and a["scrolls"] and b["scrolls"] and set(down) <= {"rows", "vals"} and \
+                                b["rows"] >= min(3, n) and b["vals"] * a["rows"] >= a["vals"] * b["rows"]:
+                            continue
                         if down:
                             bad.append((style, pad, n, title[:10], size, down, a, b))
     tips = page.evaluate("""async c => { if (window.TBH?.instances.host) TBH.instances.host.visual.destroy(); document.body.replaceChildren();
