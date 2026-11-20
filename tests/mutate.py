@@ -270,7 +270,7 @@ MUTANTS = [
     # Retired with its code: "padding uncapped" survived F1-fit-order (FIX7 1/1, 592 s) because the fit's padding yield
     # already caps saved padding at the box (a padding the box cannot hold leaves the header no room, so it gives way).
     ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-marker"])),
-    ("R7F1-shed-marker-loses-notes", V, "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines];", ("fix7", ["F1-fit-order"])),
+    ("R7F1-shed-marker-loses-notes", V, "const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];", "const tip = [...unseen];", ("fix7", ["F1-fit-order"])),
     ("R7F1-bias-tooltip-lacks-text", V, 'if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\\n${biasDef}`;', 'if (el.classList.contains("fg-bias")) el.title = biasDef;', ("fix7", ["F1-fit-order"])),
     ("R7F2-last-descent-ignored", R, " || ay + vm.descent > height)).map(", ")).map(", ("fix7", ["F2"])),
     # Fix round 8 (Codex review 8). Finding 1: Rows Miss is whole beside, on its own line, or absent; padding gives way
@@ -281,6 +281,12 @@ MUTANTS = [
     ("R8F1-own-line-same-baseline", R, 'const missY = L.miss === "own" ? base + lineH : base', "const missY = base", ("fix8", ["F8-1"])),
     ("R8F1-miss-always-beside", R, "const need = Math.ceil(catMin + 10 + missW + 2 - w);", "return { twoLine, showGap, missR, gapR, labelW: Math.max(20, beside), x0: 8, x1: w - 8, miss: \"same\" as MissAt, need: 0 };\n        const need = 0;", ("fix8", ["F8-1"])),
     ("R8F3-rounded-descent-back", R, " || ay + vm.descent > height)).map(", " || ay + Math.ceil(font * .3) > height)).map(", ("fix8", ["F8-3-lines-last-label-160"])),
+    # Fix round 9 (touched code only).
+    ("R9A2-count-dropped-from-tooltip", V, "const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", ("fix9", ["GATE-A2"])),
+    ("R9A2-count-dropped-from-accessible-text", V, 'if (unseen.length) span(summary, "fg-sr", unseen.join(". "));', 'if (shedLines.length) span(summary, "fg-sr", shedLines.join(". "));', ("fix9", ["GATE-A2"])),
+    ("R9A3-sign-from-rounded-value", M, "model.bias = fSum > aSum ? Number.MIN_VALUE : -Number.MIN_VALUE;", "model.bias = model.bias > 0 ? Number.MIN_VALUE : model.bias < 0 ? -Number.MIN_VALUE : 0;", ("fix9", ["A3-"])),
+    ("R9B1-call-site-passes-nothing", V, "autoBgIsUnset: backgroundColorIsUnset(dv?.metadata.objects) });", "autoBgIsUnset: undefined });", ("fix9", ["B1-"])),
+    ("R9B1-call-site-always-true", V, "autoBgIsUnset: backgroundColorIsUnset(dv?.metadata.objects) });", "autoBgIsUnset: true || backgroundColorIsUnset(dv?.metadata.objects) });", ("fix9", ["B1-"])),
 ]
 
 
@@ -294,7 +300,7 @@ def run(cmd, cwd):
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
            "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) ",
-           "fix8": r"^FIX8 \d+/(\d+) "}
+           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -308,7 +314,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 
