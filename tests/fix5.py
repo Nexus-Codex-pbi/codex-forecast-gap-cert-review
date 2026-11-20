@@ -329,7 +329,10 @@ SHORT = """() => {
   const root = document.querySelector('.forecast-gap').getBoundingClientRect();
   const out = {plot: pr ? [pr.top, pr.bottom, pr.left, pr.right] : null, svgs: [], outside: [], title: !!document.querySelector('.fg-title'),
     periods: document.querySelectorAll('.fg-period').length, ticks: [...document.querySelectorAll('.fg-tick')].filter(t=>t.textContent).length,
-    heads: document.querySelectorAll('.fg-colhead').length, compact: !!document.querySelector('.fg-noplot'), marks: document.querySelectorAll('[role=button][data-i]').length};
+    heads: document.querySelectorAll('.fg-colhead').length, compact: !!document.querySelector('.fg-noplot'), marks: document.querySelectorAll('[role=button][data-i]').length,
+    scrolls: [...document.querySelectorAll('.fg-rowbody')].some(b => b.scrollHeight > b.clientHeight + .5),
+    summary: (() => { const s = document.querySelector('.fg-summary'); if (!s) return 0;
+      return [...s.querySelectorAll(s.classList.contains('fg-scorecard') ? '.fg-metric' : '.fg-lead-value, .fg-bias, .fg-above')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length; })()};
   if (!pr) return out;
   // A scrolling row list's svg is taller than its body by design (the body clips and scrolls); its body must fit instead.
   for (const s of document.querySelectorAll('.fg-plot svg')) {
@@ -390,7 +393,7 @@ def item5(page):
                         if not any(title in str(v) for pair in items for v in pair):
                             bad.append(key + ("shed title missing from the tooltip", items[:2]))
                     # Fix round 5, item 8: the shed order per ladder (0 all shown, 1 title shed, 2 axis labels shed, 3 summary).
-                    ladders.setdefault((style, bool(title), w), []).append((h, 3 if r["compact"] else 2 if not axis else 1 if title and not r["title"] else 0))
+                    ladders.setdefault((style, bool(title), w), []).append((h, 3 if r["compact"] else 2 if not axis else 1 if title and not r["title"] else 0, r["scrolls"], r["summary"]))
                     if r["compact"]:
                         seen["noplot"] += 1
                     elif not axis:
@@ -401,10 +404,29 @@ def item5(page):
                         seen["title"] += 1
     # A taller card never sheds more than a shorter one, and the ladder reaches every step of the order, the compact
     # summary included (item 8: the summary step is a contract, not only "never half-draw").
+    # Fix round 12, R7: Rows has three states by room alone. One step per ladder may shed the title ('list-fits'): where the
+    # list stops scrolling and becomes whole, the title (chrome ranked below every row) may leave, and once it returns it
+    # never leaves again. R8: the title may also leave at a step where a summary line arrives (a summary line outranks
+    # the title). Every other step that sheds more is a failure.
+    fits, r8 = [], []
     for key, steps in ladders.items():
-        ranks = [k for _, k in sorted(steps)]
-        if any(b > a for a, b in zip(ranks, ranks[1:])):
-            bad.append(key + ("a taller card shed more", sorted(steps)))
+        steps = sorted(steps)
+        used, back = False, False
+        for (h0, a, s0, m0), (h1, b, s1, m1) in zip(steps, steps[1:]):
+            if used and b < a:
+                back = True
+            if b <= a:
+                continue
+            if key[0] == "rows" and (a, b) == (0, 1) and s0 and not s1 and not used and not back:
+                used = True
+                fits.append((key, h0, h1))
+                continue
+            if (a, b) == (0, 1) and m1 > m0:
+                r8.append((key, h0, h1, m0, m1))
+                continue
+            bad.append(key + ("a taller card shed more", (h0, a, s0, m0), (h1, b, s1, m1), [x[:2] for x in steps]))
+    print(f"    ITEM5 list-fits steps (Rows: the title leaves where the list becomes whole) {fits}")
+    print(f"    ITEM5 R8 steps (the title leaves where a summary line arrives) {r8}")
     missing = [s for s, c in seen.items() if not c]
     if missing:
         bad.append(("ladder never reached", missing))

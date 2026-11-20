@@ -402,6 +402,11 @@ def title_costs_nothing(page):
                 else:
                     without += 1
                 down = [k for k in DATA + ("summary", "axis") if y[k] < x[k]]
+                # Fix round 12, R7: over a scrolling list (every row reachable by scrolling) the title and legend may cost
+                # rows in view, never row values per row, while at least 3 whole rows stay in view.
+                if style == "rows" and x["scrolls"] and y["scrolls"] and set(down) <= {"rows", "vals"} and \
+                        y["rows"] >= min(3, n) and y["vals"] * x["rows"] >= x["vals"] * y["rows"]:
+                    continue
                 if down:
                     cost.append((style, n, size, down))
     print(f"    R11 R4: titled cards {with_title + without}; title drawn {with_title}; shed {without}; titled showing less {len(cost)}")

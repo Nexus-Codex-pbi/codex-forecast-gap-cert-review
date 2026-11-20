@@ -435,7 +435,9 @@ export class Visual implements IVisual {
             if (compact && notices) fold(notices);
             // ---- legend with drawn swatches ----
             let legendEl: HTMLElement | null = null;
-            if (s.comparison.showLegend.value !== false && innerH >= 230) {
+            // Fix round 12, R7: in Rows the legend is offered at every size (the arrangement below draws it only where it
+            // fits at no cost), so the title, drawn only with it, never swaps with it at a fixed height threshold.
+            if (s.comparison.showLegend.value !== false && (style === "rows" || innerH >= 230)) {
                 const legend = legendEl = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
                 const key = (text: string, draw: (svg: SVGSVGElement) => void) => {
                     const item = span(legend, "fg-key", "");
@@ -578,7 +580,15 @@ export class Visual implements IVisual {
                 on("mouseleave", () => this.hideTooltip()); on("focusout", () => this.hideTooltip());
                 return;
             }
-            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
+            // Fix round 12, R7: the Rows scroller's width, so the plan judges "3 rows in view" beside it.
+            let scrollbar = 0;
+            if (style === "rows") {
+                const probe = document.createElement("div"); probe.className = "fg-rowbody";
+                probe.style.cssText = "position:absolute;visibility:hidden;width:60px;height:20px;overflow-y:scroll";
+                probe.appendChild(document.createElement("div")).style.height = "40px";
+                plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
+            }
+            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid, scrollbar,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
@@ -603,22 +613,23 @@ export class Visual implements IVisual {
                 // plot is complete (Rows: its scale; Columns and Lines: the label band and room for the period axis) and whose
                 // counts all match the counts without chrome is kept. Every count is a function of this size alone, so a card
                 // shows the same at a size whether it was mounted there or resized to it.
-                let scrollbar = 0;
-                if (style === "rows") {
-                    const probe = document.createElement("div"); probe.className = "fg-rowbody";
-                    probe.style.cssText = "position:absolute;visibility:hidden;width:60px;height:20px;overflow-y:scroll";
-                    probe.appendChild(document.createElement("div")).style.height = "40px";
-                    plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
-                }
                 const prePads = pads.slice();
                 const setPads = (v: number[]) => { pads.splice(0, 4, ...v); content.style.padding = pads.map(x => `${x}px`).join(" "); };
                 const count = () => {
-                    let got = { counts: [] as number[], complete: false, need: 0 };
+                    let got = { counts: [] as number[], complete: false, need: 0, scroll: false, cols: 0 };
                     yieldFor(() => (got = plotCounts(rows, { ...paintOptions(), scrollbar })).need);
                     setPads(prePads);
                     return got;
                 };
-                const base = count().counts;
+                const baseGot = count(), base = baseGot.counts;
+                // Fix round 12, R7: where the rows scroll even with no title and no legend, every row is reachable by
+                // scrolling, so rows in view do not outrank the chrome: the title and the legend are drawn (the legend
+                // first, it ranks above the title) as long as the heads, the scale and every row value stay and at least
+                // 3 whole rows stay in view. Where the list is whole, they are drawn only where they cost no whole row and
+                // no row value.
+                const scrolling = style === "rows" && baseGot.scroll;
+                // In priority order: the legend and the title wait for the heads and the scale (they rank above them).
+                const chromeOrder = !scrolling || (base[1] > 0 && base[3] > 0);
                 const place = (title: "wrap" | "line" | null, legend: boolean): HTMLElement | null => {
                     content.querySelector(".fg-title")?.remove(); content.querySelector(".fg-legend")?.remove();
                     let el: HTMLElement | null = null;
@@ -635,12 +646,24 @@ export class Visual implements IVisual {
                     place(title, legend);
                     if (plot.clientHeight < needs.any || this.headerOverflow(content, pads)) return false;
                     const got = count();
+                    if (scrolling) return got.complete && got.scroll && got.counts[1] === base[1] && got.counts[3] === base[3] &&
+                        got.cols === baseGot.cols && got.counts[0] >= Math.min(3, rows.length);
                     return got.complete && got.counts.length === base.length && got.counts.every((v, i) => v >= base[i]);
                 };
                 const tries: ["wrap" | "line" | null, boolean][] = [];
-                for (const t of titleProto ? ["wrap", "line"] as const : []) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);
-                if (legendProto) tries.push([null, true]);
-                const pick = tries.find(([t, l]) => holds(t, l));
+                if (style === "rows") {
+                    // Rows: the legend ranks above the title, so the title is drawn only with the legend (where the card
+                    // has one): it never takes the legend's place, and the two never swap as the card grows. Over a
+                    // scrolling list the title is one line (full text in its tooltip): a title that wraps as the card grows
+                    // would cost rows in view without anything arriving.
+                    const forms = titleProto ? (scrolling ? ["line"] as const : ["wrap", "line"] as const) : [];
+                    if (legendProto) { for (const t of forms) tries.push([t, true]); tries.push([null, true]); }
+                    else for (const t of forms) tries.push([t, false]);
+                } else {
+                    for (const t of titleProto ? ["wrap", "line"] as const : []) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);
+                    if (legendProto) tries.push([null, true]);
+                }
+                const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;
                 const el = place(pick?.[0] ?? null, pick?.[1] ?? false);
                 if (el) {
                     titleEl = el; shedTitle = "";

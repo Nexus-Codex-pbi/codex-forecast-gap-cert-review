@@ -50,7 +50,7 @@ MUTANTS = [
     # numeric label with a maxWidth, so `if (s.numeric) return null;` is unreachable (grep: no numeric: true spec
     # carries maxWidth). Survived the 9a81296 catalogue run with FIX1 1/1.
     ("F4-auto-units-off", F, "maxAbs >= 1e9 ? 1e9 : maxAbs >= 1e6 ? 1e6 : maxAbs >= 1e4 ? 1e3 : 1", "1", ["F4-auto-display-units"]),
-    ("F6-rows-always-scroll", R, "const scroll = n * rowMin > bodyH + .5;", "const scroll = n > 1;", ["F6-rows-compress"]),
+    ("F6-rows-always-scroll", R, "if (Lw.miss === missFull && n * rw <= bodyH + .5) {", "if (n < 2 && Lw.miss === missFull && n * rw <= bodyH + .5) {", ["F6-rows-compress"]),
     ("F6-rows-never-compress", R, "let rowH = scroll ? rowMin : Math.max(rowMin, Math.min(rowMax, Math.floor(bodyH / Math.max(1, n))));", "let rowH = rowMax;", ["F6-rows-compress"]),
     ("F6-compact-off", V, "let compact = innerH < 190 || innerW < 240;", "let compact = false;", ["F6-small-sizes"]),
     ("F6-plot-scrolls", S, ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden;", ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: auto;", ["F6-small-sizes"]),
@@ -74,7 +74,7 @@ MUTANTS = [
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored (R5 names the 60 px width floor)
     ("ITEM4-period-axis-always", R, "if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;", "if (t && !fits) continue;", ('fix5', ['ITEM5'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop)
-    ("ITEM5-head-never-yields", R, "if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
+    ("ITEM5-head-never-yields", R, "for (const [hh, fh] of [[lineH + 4, lineH + 6], [0, lineH + 6], [0, 0]]) {", "for (const [hh, fh] of [[lineH + 4, lineH + 6], [lineH + 4, 0]]) {", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
     # scale's baseline is pinned by fix6's strip check at fonts 9-24 on cards that keep it.
@@ -217,7 +217,7 @@ MUTANTS = [
     # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
     # is equivalent at the default 12 px font (plotNeeds().any is 24 px, so no painted plot is shorter), and "re-arrange
     # per quota" changes which labels stand without breaking any stated contract.
-    ("I5R5-title-never-shed", V, "const pick = tries.find(([t, l]) => holds(t, l));", "const pick = tries.find(() => true);", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored to the R4 arrangement
+    ("I5R5-title-never-shed", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = tries.find(() => true);", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored to the R4 arrangement
     ("I5R5-plot-always-drawn", V, "            if (plot.clientHeight < needs.any) {\n", "            if (false) {\n", ("fix5", ["ITEM5"])),
     ("I5R5-shed-title-not-named", V, "const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;", "const titled = (text: string) => text;", ("fix5", ["ITEM5"])),
     ("I5R5-shed-title-not-in-tooltip", V, "                ...(shedTitle ? [{ displayName: this.t(\"titleShed\"), value: shedTitle }] : []),\n                { displayName: category.source.displayName, value: row.label },", "                { displayName: category.source.displayName, value: row.label },", ("fix5", ["ITEM5"])),
@@ -318,8 +318,14 @@ MUTANTS = [
     ("R11-tick-label-takes-the-period-line", R, "tickFloor = periodAxis ? periodY - font * .95 - 1 : height;", "tickFloor = height;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
     ("R11-axis-taken-where-no-period-label-fits", R, "if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue;", "if (measure(lbl, font) > cap && !fit(lbl, cap, font) && cap < 0) continue;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
     ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= quota) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
-    ("R11-layout-depends-on-previous-size", V, "const pick = tries.find(([t, l]) => holds(t, l));", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
+    ("R11-layout-depends-on-previous-size", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
     ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
+    ("R12-R7-3-row-minimum-removed", R, "const minView = Math.min(3, n);", "const minView = Math.min(1, n);", ("fix12", ["R12-R7-rows-states-by-room-no-chrome-blink"])),
+    # ("R12-R7-3-row-minimum-removed-chrome": equivalent, measured survived in round 12: the visual's 3-rows test only
+    # runs where the heads and scale are drawn without chrome and must stay drawn with it, and rowsPlan draws them over a
+    # scrolling list only with 3 whole rows in view; the rowsPlan mutant above is the one that bites.)
+    ("R12-R7-chrome-out-of-priority-order", V, "const chromeOrder = !scrolling || (base[1] > 0 && base[3] > 0);", "const chromeOrder = true;", ("fix12", ["R12-R7-rows-states-by-room-no-chrome-blink"])),
+    ("R12-R7-scrolling-list-sheds-title-legend", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = chromeOrder && !scrolling ? tries.find(([t, l]) => holds(t, l)) : undefined;", ("fix12", ["R12-R7-rows-scrolling-list-draws-chrome"])),
 ]
 
 

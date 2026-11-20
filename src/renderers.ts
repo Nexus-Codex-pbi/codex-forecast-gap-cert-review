@@ -23,6 +23,8 @@ export interface PaintOptions {
     percent: (n: number | null) => string;
     text: (key: string) => string;
     bind: (node: SVGElement, row: PaintedRow) => void;
+    /** Fix round 12, R7: the Rows scroller's width in px (the 3-rows-in-view rule is judged beside it). */
+    scrollbar?: number;
 }
 const NS = "http://www.w3.org/2000/svg";
 const NONE = "—";
@@ -529,17 +531,17 @@ export type CountOptions = CompleteOptions & { style: string; scrollbar: number 
  *  value, period axis, label band]. `complete`: Rows draws its scale; Columns and Lines have the band and axis room (the
  *  frame a taller card has too). `need`: the width Rows lacks (paint's return value). `scrollbar`: the Rows scroller's
  *  width in px. */
-export function plotCounts(rows: PaintedRow[], o: CountOptions): { counts: number[]; complete: boolean; need: number } {
+export function plotCounts(rows: PaintedRow[], o: CountOptions): { counts: number[]; complete: boolean; need: number; scroll: boolean; cols: number } {
     if (o.style === "rows") {
         const q = rowsPlan(rows, o);
         let L = q.L, rowH = q.rowMin;
         if (q.scroll) { L = q.layout(Math.max(1, q.total - o.scrollbar), q.bodyH); rowH = q.rowMinOf(L.twoLine, L.miss); }
         const whole = q.scroll ? Math.max(1, Math.floor(q.bodyH / rowH)) : q.n;
         const cols = (L.showGap ? 1 : 0) + (L.miss !== "none" ? 1 : 0);
-        return { counts: [whole, q.headH ? cols : 0, whole * cols, q.footH ? 1 : 0], complete: q.footH > 0, need: L.need };
+        return { counts: [whole, q.headH ? cols : 0, whole * cols, q.footH ? 1 : 0], complete: q.footH > 0, need: L.need, scroll: q.scroll, cols };
     }
     const q = plotPlan(rows, o);
-    return { counts: [q.labels.length, q.last ? 1 : 0, q.periodAxis ? 1 : 0, q.band ? 1 : 0], complete: q.band && q.axisRoom, need: plotShort(o.width) };
+    return { counts: [q.labels.length, q.last ? 1 : 0, q.periodAxis ? 1 : 0, q.band ? 1 : 0], complete: q.band && q.axisRoom, need: plotShort(o.width), scroll: false, cols: 0 };
 }
 /** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
  *  its scale and Miss (wherever Miss fits the width). The visual uses the expanded summary on a Rows card only where the
@@ -549,7 +551,7 @@ export function rowsComplete(rows: PaintedRow[], p: Pick<PaintOptions, "width" |
     return !q.scroll && q.headH > 0 && q.footH > 0 && (q.L.miss !== "none" || q.missW > q.total - 4);
 }
 /** Paint-free part of the Rows layout: columns, row height floor, strips and whether the body scrolls. */
-function rowsPlan(rows: PaintedRow[], p: Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text">) {
+function rowsPlan(rows: PaintedRow[], p: Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text"> & { scrollbar?: number }) {
     const font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const total = Math.max(40, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const gapText: string[] = rows.map(r => r.gap === null ? NONE : "");
@@ -590,19 +592,32 @@ function rowsPlan(rows: PaintedRow[], p: Pick<PaintOptions, "width" | "height" |
         const miss: MissAt = missW <= w - 4 && rowMinOf(true, "own") <= room ? "own" : "none";
         return { twoLine, showGap, missR, gapR, labelW: w - 2, x0: 8, x1: w - 8, miss, need };
     };
-    const L = layout(total, height);
-    const rowMin = rowMinOf(L.twoLine, L.miss);
-    // Item 5: at least one whole row before chrome. The column heads go first, then the scale footer; the
-    // body is never taller than what is left, so nothing is clipped at the plot edge.
     // Fix round 6, item 3: the body starts ROW_GAP below the column heads (and ends ROW_GAP above the scale), never
     // under them; a scrolling body shows whole rows only, so no row text is cut by its clip at rest.
+    // Fix round 12, R7: the rows take one of three states, decided by the room alone. The column heads and the scale are
+    // tried best first (both, the scale only, neither: the heads go first, as before). The first set under which every row
+    // fits whole is used (a whole list); where no set fits the whole list, the rows scroll and the first set that leaves at
+    // least 3 whole rows in view (every row is reachable by scrolling) is used. A set is used only where it costs no row
+    // value: Miss keeps the place it has with the whole plot's height (finding a: the scale arriving used to push Miss off).
     const ROW_GAP = 2;
-    let headH = lineH + 4, footH = lineH + 6;
-    if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;
-    if (height - headH - footH - (headH ? 2 : 1) * ROW_GAP < rowMin) footH = 0;
-    const gaps = (headH ? ROW_GAP : 0) + (footH ? ROW_GAP : 0);
-    const bodyH = Math.max(1, height - headH - footH - gaps);
-    const scroll = n * rowMin > bodyH + .5;
+    const sb = Math.max(0, p.scrollbar ?? 0);
+    const missFull = layout(total, height).miss, missScroll = layout(Math.max(1, total - sb), height).miss;
+    const minView = Math.min(3, n);
+    let pick: { headH: number; footH: number; bodyH: number; L: ReturnType<typeof layout>; rowMin: number; scroll: boolean } | null = null;
+    for (const [hh, fh] of [[lineH + 4, lineH + 6], [0, lineH + 6], [0, 0]]) {
+        const bodyH = Math.max(1, height - hh - fh - (hh ? ROW_GAP : 0) - (fh ? ROW_GAP : 0));
+        const Lw = layout(total, bodyH), rw = rowMinOf(Lw.twoLine, Lw.miss);
+        if (Lw.miss === missFull && n * rw <= bodyH + .5) { pick = { headH: hh, footH: fh, bodyH, L: Lw, rowMin: rw, scroll: false }; break; }
+        const Ls = layout(Math.max(1, total - sb), bodyH), rs = rowMinOf(Ls.twoLine, Ls.miss);
+        if (Ls.miss === missScroll && Math.floor(bodyH / rs) >= minView) { pick = { headH: hh, footH: fh, bodyH, L: Lw, rowMin: rw, scroll: true }; break; }
+    }
+    // The heads and the scale are part of the plot: a set that scrolls with 3 rows in view is kept rather than shed to make
+    // the list whole (the title and the legend are the chrome that gives way for a whole list, in the visual).
+    if (!pick) {
+        const bodyH = Math.max(1, height), Lw = layout(total, bodyH), rw = rowMinOf(Lw.twoLine, Lw.miss);
+        pick = { headH: 0, footH: 0, bodyH, L: Lw, rowMin: rw, scroll: n * rw > bodyH + .5 };
+    }
+    const { headH, footH, bodyH, L, rowMin, scroll } = pick;
     return { font, lineH, n, total, height, gapText, missText, lo, hi, ticks, step, axis, missW, layout, rowMinOf, L, rowMin, ROW_GAP, headH, footH, bodyH, scroll };
 }
 function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {

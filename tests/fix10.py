@@ -13,6 +13,7 @@ Usage: python3 -B tests/fix10.py [name-substring ...]
 Environment: FG_SWEEP_OUT=<file> writes every fall and every exception the growth gate finds (JSON lines) to that file.
 """
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -91,6 +92,15 @@ METRICS = r"""() => {
    if ((bar || scrolls) && !(el.classList.contains('fg-rowbody') && el.scrollHeight > el.clientHeight + .5)) { m.scroll++; if (!m.why) m.why = 'scroll ' + el.className; }
  }
  for (let e = root.parentElement; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + .5 && e !== document.documentElement && e !== document.body) { m.scroll++; if (!m.why) m.why = 'ancestor scroll'; }
+ // Fix round 12: value tick labels, the label band (the data starts under it: the first hit cell's y), the Rows state
+ // (the body scrolls; the scale strip), the plot box height and the Rows row height (what an arriving item covers).
+ m.ticks = root.querySelectorAll('.fg-tick').length;
+ const hr = root.querySelector('.fg-plot > svg .fg-hit');
+ m.top = hr ? +hr.getAttribute('y') : -1;
+ m.scrolls = body && body.scrollHeight > body.clientHeight + .5 ? 1 : 0;
+ m.foot = root.querySelector('.fg-rowfoot') ? 1 : 0;
+ const pe = root.querySelector('.fg-plot'); m.ph = pe ? pe.clientHeight : 0;
+ const rg = root.querySelector('.fg-rowbody svg > g .fg-hit'); m.rh = rg ? +rg.getAttribute('height') : 0;
  return m;
 }"""
 
@@ -118,50 +128,130 @@ def ladder(page, c, sizes, metrics=METRICS):
     return page.evaluate(LADDER, [c, sizes, metrics])
 
 
-def falls(style, sizes, ms):
-    """Steps where a gated count falls as the card grows: (kind, from, to, fell, rose, a, b). Kind 'yields' when only the
-    axis and/or the title fell and a data count rose at the same step (the exception class); otherwise 'fall'."""
-    out = []
+# ---- Fix round 12: the growth rule with its named classes (R7, R8, R9) and the flicker bar (R9) ----
+GROWTH = {"rows": ("rows", "vals", "heads", "summary", "foot", "title", "legend"),
+          "columns": ("gaps", "summary", "axis", "ticks", "title", "legend"),
+          "lines": ("gaps", "last", "summary", "axis", "ticks", "title", "legend")}
+# Priority (round 10 list): 1 marks and rows, 2 data labels (gaps, last value, row values, heads), 3 summary, 4 axes (period
+# axis, value ticks, the Rows scale), 5 title and legend.
+RANK = {"rows": 1, "vals": 2, "heads": 2, "gaps": 2, "last": 2, "summary": 3, "axis": 4, "ticks": 4, "foot": 4, "title": 5, "legend": 5}
+# Inside priority 5 the arrangement order breaks the tie: Columns and Lines try the title before the legend (round 11, R4),
+# so there a legend yields to an arriving title; in Rows the title is drawn only with the legend (round 12, R7).
+RANK5 = {"columns": {"title": 5, "legend": 5.5}, "lines": {"title": 5, "legend": 5.5}, "rows": {"legend": 5, "title": 5.5}}
+AXES = ("axis", "ticks", "foot", "title", "legend")
+FLICK = ("title", "legend", "axis", "ticks", "sum3", "band")
+
+
+def level(m, k):
+    """The value a growth step compares: counts as counted (the title 0 absent, 1 shortened, 2 whole); value ticks as
+    present/absent (their count follows the height by design)."""
+    return (1 if m[k] > 0 else 0) if k == "ticks" else m[k]
+
+
+def flags(m, font):
+    line = math.ceil(min(24, max(9, font)) * 1.3)
+    return {"title": int(m["title"] > 0), "legend": m["legend"], "axis": m["axis"], "ticks": int(m["ticks"] > 0),
+            "sum3": int(m["summary"] >= 3), "band": int(m["top"] >= 0 and abs(m["top"] - (line + 6)) < .05)}
+
+
+def falls12(style, font, sizes, ms):
+    """One monotone ladder, round 12 rule. Each step where a tracked count falls as the card grows: (kind, from, to, fell,
+    rose, a, b). Kinds:
+      'chrome-arrives' (R7, Rows, scrolling list at both sizes): the scale, the heads, the legend or the title arrives and the
+        rows in view fall by no more than the rows its height covers (row values fall with them, never per row); once per
+        item per ladder; at least 3 whole rows stay in view.
+      'list-fits' (R7, Rows): the step where the list first fits whole; only the title and/or the legend leave; once per
+        ladder; an item that left there and returned never leaves again.
+      'axis-arrives' (R9, Columns/Lines): the period axis or the value ticks arrive and only the gap-label count falls; once
+        per axis per ladder.
+      'yields' (R8): only axes, title or legend fall, each with an item of higher priority rising at that same step.
+      'fall': anything else (the gate allows none)."""
+    out, used, fit_done, left_at_fit, back = [], set(), False, set(), set()
+    line = math.ceil(min(24, max(9, font)) * 1.3)
     for k in range(1, len(sizes)):
         (w0, h0), (w1, h1) = sizes[k - 1], sizes[k]
         if w1 < w0 or h1 < h0:
             continue
         a, b = ms[k - 1], ms[k]
-        down = [x for x in GATED[style] if b[x] < a[x]]
+        for x in list(left_at_fit):
+            if level(b, x) > level(a, x):
+                back.add(x)
+        keys = GROWTH[style]
+        down = [x for x in keys if level(b, x) < level(a, x)]
         if not down:
             continue
-        rose = [x for x in DATA if b[x] > a[x]]
-        kind = "yields" if all(x in CHROME for x in down) and rose else "fall"
-        out.append((kind, sizes[k - 1], sizes[k], down, rose, {x: a[x] for x in GATED[style]}, {x: b[x] for x in GATED[style]}))
+        rose = [x for x in keys if level(b, x) > level(a, x)]
+        chrome = [x for x in down if x in AXES]
+        data = [x for x in down if x not in AXES]
+        rk = {**RANK, **RANK5[style]}
+        r8 = bool(chrome) and all(any(rk[r] < rk[x] for r in rose) for x in chrome)
+        kind = "fall"
+        if style == "rows" and a["scrolls"] and not b["scrolls"] and b["rh"] > 0:
+            if not data and set(down) <= {"title", "legend"} and not fit_done and not set(down) & back:
+                kind, fit_done = "list-fits", True
+                left_at_fit |= set(down)
+        elif style == "rows" and a["scrolls"] and b["scrolls"] and b["rh"] > 0 and set(data) <= {"rows", "vals"} and not chrome:
+            arrived = [x for x in ("foot", "heads", "legend", "title") if level(b, x) > level(a, x)]
+            px = (a["ph"] + (h1 - h0) - b["ph"]) + (line + 6 if "heads" in arrived else 0) + (line + 8 if "foot" in arrived else 0)
+            cover = math.ceil(max(0, px) / b["rh"])
+            # Row values fall with the rows, never per row (a value column arriving with a wider card may raise them).
+            per_row = a["rows"] and b["rows"] and b["vals"] * a["rows"] >= a["vals"] * b["rows"]
+            if arrived and not set(arrived) & used and a["rows"] - b["rows"] <= cover and b["rows"] >= 3 and per_row:
+                kind = "chrome-arrives"
+                used |= set(arrived)
+        elif style != "rows":
+            arrived = [x for x in ("axis", "ticks") if level(b, x) > level(a, x)]
+            if down == ["gaps"] and arrived and not set(arrived) & used:
+                kind = "axis-arrives"
+                used |= set(arrived)
+        if kind == "fall" and not data and r8:
+            kind = "yields"
+        out.append((kind, sizes[k - 1], sizes[k], down, rose, {x: a[x] for x in keys}, {x: b[x] for x in keys}))
     return out
 
 
-def grid_falls(style, ms):
+def flicker(font, sizes, ms):
+    """R9: per element, the sizes at which it goes from drawn to not drawn along this ladder."""
+    fl = [flags(m, font) for m in ms]
+    return {el: [sizes[k] for k in range(1, len(ms)) if fl[k - 1][el] and not fl[k][el]] for el in FLICK}
+
+
+def grid_ladders(ms):
+    """The 2D grid as monotone ladders: every fixed-width column (height grows) and every fixed-height row (width grows)."""
     at, k = {}, 0
     for w in GRID_W:
         for h in GRID_H:
             at[(w, h)] = ms[k]
             k += 1
-    out = []
-    for i, w in enumerate(GRID_W):
-        for j, h in enumerate(GRID_H):
-            for nb in ([(GRID_W[i + 1], h)] if i + 1 < len(GRID_W) else []) + ([(w, GRID_H[j + 1])] if j + 1 < len(GRID_H) else []):
-                out += falls(style, [(w, h), nb], [at[(w, h)], at[nb]])
-    return out
+    for w in GRID_W:
+        yield f"col w{w}", [(w, h) for h in GRID_H], [at[(w, h)] for h in GRID_H]
+    for h in GRID_H:
+        yield f"row h{h}", [(w, h) for w in GRID_W], [at[(w, h)] for w in GRID_W]
 
 
 @check("GATE-R10-growth-sweep-exception-class-and-geometry")
 def gate_growth(page):
     """The round 9 sweep (1 px width and height ladders across every breakpoint, the coarse 2D grid 90x60..640x400; title
-    off/short/long, padding 0/8/16/32, font 8/12/24, 1/7/60 rows) with the axis and Lines gap labels gated too: 0 falls of
-    a data count or a summary line; every axis or title fall inside the exception class; on every render 0 touching
-    labels, 0 cut text, 0 scrollbars but the Rows scroller."""
+    off/short/long, padding 0/8/16/32, font 8/12/24, 1/7/60 rows). Round 12 rule (falls12): a tracked count (rows, row
+    values, heads, gap labels, the last value, summary lines; the axes, the Rows scale, title and legend) falls as the card
+    grows only inside a named class (chrome-arrives, list-fits, axis-arrives, yields); 0 falls outside them. R9 flicker bar:
+    outside Rows no element (title, legend, period axis, value ticks, summary third line, label band) goes from drawn to not
+    drawn more than once per ladder; in Rows the title and legend at most once (list-fits or yields). On every render 0
+    touching labels, 0 cut text, 0 scrollbars but the Rows scroller. FG_SWEEP_OUT writes every classified step."""
     page.set_viewport_size({"width": 1400, "height": 800})
-    found, steps, gsteps, renders = [], 0, 0, 0
+    found, renders, ladders_n = [], 0, 0
     geo, examples = {"touch": 0, "cut": 0, "scroll": 0}, []
+    blink = {}
 
-    def note(label, sizes, ms):
-        nonlocal renders
+    def note(label, style, font, sizes, ms):
+        nonlocal ladders_n
+        ladders_n += 1
+        for x in falls12(style, font, sizes, ms):
+            found.append((label, *x))
+        for el, offs in flicker(font, sizes, ms).items():
+            blink.setdefault((style, el), []).append((len(offs), label, offs[:4]))
+    for label, style, v, sizes in sweep_configs():
+        ms = ladder(page, card(style, sizes[0], **v), sizes)
         renders += len(ms)
         for size, m in zip(sizes, ms):
             for k in geo:
@@ -169,40 +259,49 @@ def gate_growth(page):
                     geo[k] += 1
                     if len(examples) < 8:
                         examples.append((label, size, k, m["why"]))
-    for label, style, v, sizes in sweep_configs():
-        ms = ladder(page, card(style, sizes[0], **v), sizes)
-        steps += len(sizes) - 1
-        note(label, sizes, ms)
-        found += [(label, *f) for f in falls(style, sizes, ms)]
+        note(label, style, v.get("font", 12), sizes, ms)
     gsizes = [(w, h) for w in GRID_W for h in GRID_H]
     for style, v in grid_configs():
         label = f"{style} grid {v}"
         ms = ladder(page, card(style, gsizes[0], **v), gsizes)
-        gsteps += (len(GRID_W) - 1) * len(GRID_H) + len(GRID_W) * (len(GRID_H) - 1)
-        note(label, gsizes, ms)
-        found += [(label, *f) for f in grid_falls(style, ms)]
+        renders += len(ms)
+        for size, m in zip(gsizes, ms):
+            for k in geo:
+                if m[k]:
+                    geo[k] += 1
+                    if len(examples) < 8:
+                        examples.append((label, size, k, m["why"]))
+        for name, sizes, lms in grid_ladders(ms):
+            note(f"{label} {name}", style, v["font"], sizes, lms)
     if os.environ.get("FG_SWEEP_OUT"):
         with open(os.environ["FG_SWEEP_OUT"], "w") as fh:
             for f in found:
                 fh.write(json.dumps(f) + "\n")
-    hard = [f for f in found if f[1] == "fall"]
-    soft = [f for f in found if f[1] == "yields"]
-    table = {}
+    kinds = {}
     for f in found:
-        for x in f[4]:
-            table[(f[0].split()[0], x, f[1])] = table.get((f[0].split()[0], x, f[1]), 0) + 1
-    print(f"    GROWTH 1px steps {steps}; grid steps {gsteps}; renders {renders}; falls {len(hard)}; yields to a data step {len(soft)}")
+        kinds[(f[0].split()[0], f[1])] = kinds.get((f[0].split()[0], f[1]), 0) + 1
+    hard = [f for f in found if f[1] == "fall"]
+    print(f"    GROWTH ladders {ladders_n}; renders {renders}; steps that fall {len(found)}; outside the named classes {len(hard)}")
     for style in ("rows", "columns", "lines"):
-        print(f"    GROWTH {style}: " + ", ".join(f"{x} fall {table.get((style, x, 'fall'), 0)} yields {table.get((style, x, 'yields'), 0)}" for x in GATED[style]))
-    for style in ("rows", "columns", "lines"):
-        mine = [f for f in soft if f[0].split()[0] == style]
-        print(f"    YIELDS {style} {len(mine)}: " + "; ".join(f"{f[0]} {f[2]}->{f[3]} fell {f[4]} rose {f[5]}" for f in mine[:4]))
+        print(f"    GROWTH {style}: " + ", ".join(f"{c} {kinds.get((style, c), 0)}" for c in ("chrome-arrives", "list-fits", "axis-arrives", "yields", "fall")))
+        for c in ("chrome-arrives", "list-fits", "axis-arrives", "yields"):
+            ex = [f for f in found if f[0].split()[0] == style and f[1] == c][:2]
+            for f in ex:
+                print(f"    CLASS {c} {f[0]} {f[2]}->{f[3]} fell {f[4]} rose {f[5]} {f[6]} -> {f[7]}")
+    over = []
+    for (style, el), xs in sorted(blink.items()):
+        mx = max(xs, key=lambda x: x[0])
+        two = sum(1 for x in xs if x[0] >= 2)
+        print(f"    FLICKER {style} {el}: ladders {len(xs)}, max {mx[0]}, ladders with 2+ {two}; worst {mx[1]} offs {mx[2]}")
+        if el in ("title", "legend", "axis", "ticks", "sum3", "band") and mx[0] > 1:
+            over.append((style, el, mx))
     print(f"    GEOMETRY renders with touching labels {geo['touch']}, cut text {geo['cut']}, forbidden scrollbars {geo['scroll']}")
     for e in examples:
         print(f"    GEO {e}")
     for f in hard[:8]:
         print(f"    FALL {f}")
-    assert not hard, f"{len(hard)} falls of a data count, a summary line, or an axis/title not at a data step: {hard[:3]}"
+    assert not hard, f"{len(hard)} falls outside the named classes: {hard[:3]}"
+    assert not over, f"flicker over the bar: {over[:4]}"
     assert not any(geo.values()), f"geometry {geo}: {examples[:3]}"
 
 
@@ -245,6 +344,11 @@ def fix_breakpoints(page):
             on = ladder(page, card(style, TITLE_SIZES[0], n=n, title=LONG_TITLE), TITLE_SIZES)
             for size, x, y in zip(TITLE_SIZES, off, on):
                 down = [k for k in DATA + ("summary", "axis") if y[k] < x[k]]
+                # Fix round 12, R7: over a scrolling list (every row reachable by scrolling) the title may cost rows in
+                # view, never row values per row, while at least 3 whole rows stay in view.
+                if style == "rows" and x["scrolls"] and y["scrolls"] and set(down) <= {"rows", "vals"} and \
+                        y["rows"] >= min(3, n) and y["vals"] * x["rows"] >= x["vals"] * y["rows"]:
+                    continue
                 if down:
                     cost.append((style, n, size, down))
     print(f"    R10 titled cards that show less than untitled: {len(cost)} of {3 * 2 * len(TITLE_SIZES)}")

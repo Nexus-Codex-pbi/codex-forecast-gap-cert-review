@@ -79,6 +79,77 @@ def r10_grid(page):
     assert not worse and not partial, f"worse {len(worse)} {worse[:4]}; partial {len(partial)} {partial[:4]}"
 
 
+# ---------------- R7: Rows, three states decided by room alone ----------------
+ROWSTATE = r"""() => { const root = document.querySelector('.forecast-gap'), R = root.getBoundingClientRect();
+ const body = root.querySelector('.fg-rowbody'); let rows = 0, total = 0;
+ if (body) { const B = body.getBoundingClientRect(), top = B.top + body.clientTop, bot = Math.min(top + body.clientHeight, R.bottom);
+   for (const g of body.querySelectorAll('svg > g')) { total++; const r = g.getBoundingClientRect(); if (r.height > 0 && r.top >= top - .5 && r.bottom <= bot + .5) rows++; } }
+ return {plot: body ? 1 : 0, rows, total, scrolls: body && body.scrollHeight > body.clientHeight + .5 ? 1 : 0,
+   scale: root.querySelector('.fg-rowfoot') ? 1 : 0, heads: root.querySelectorAll('.fg-colhead').length,
+   legend: root.querySelector('.fg-legend') ? 1 : 0, title: root.querySelector('.fg-title') ? 1 : 0}; }"""
+
+
+def rows_state(m):
+    if not m["plot"]:
+        return "no plot"
+    if m["scrolls"]:
+        return "scrolling list"
+    return "whole list, full chrome" if m["scale"] and m["heads"] and m["legend_ok"] and m["title_ok"] else "whole list, chrome shed"
+
+
+@check("R12-R7-rows-scrolling-list-draws-chrome")
+def r7_witness(page):
+    """The round 11 sheet cases: 440x300, 640x400 and 1280x720 with 60 rows and the long title scroll, so the scale, heads,
+    legend and title are drawn with at least 3 whole rows in view (finding c). 300x200 with 7 rows: its state is printed."""
+    bad, out = [], []
+    for size, n in (((440, 300), 60), ((640, 400), 60), ((1280, 720), 60), ((300, 200), 7)):
+        m = ladder(page, card("rows", size, n=n), [size], ROWSTATE)[0]
+        m["legend_ok"] = m["title_ok"] = True
+        st = "scrolling list" if m["scrolls"] else "whole list"
+        out.append((size, n, st, {k: m[k] for k in ("rows", "scale", "heads", "legend", "title")}))
+        if n == 60 and not (m["scrolls"] and m["title"] and m["legend"] and m["scale"] and m["heads"] == 2 and m["rows"] >= 3):
+            bad.append((size, n, m))
+    for o in out:
+        print(f"    R7 {o[0][0]}x{o[0][1]} n={o[1]}: {o[2]}; {o[3]}")
+    assert not bad, bad
+
+
+@check("R12-R7-rows-states-by-room-no-chrome-blink")
+def r7_ladders(page):
+    """Rows height ladders 60..420 (1 px) at widths 127/180/300, 7 and 60 rows, fonts 12/24, title on: (i) a scrolling list
+    that draws any of scale, heads, legend, title keeps at least 3 whole rows in view; (ii) a whole list draws every row
+    whole; (iii) inside one stretch of the scrolling state no chrome item (scale, heads, legend, title) goes on then off as
+    the card grows (the round 11 head blinked the title up to 12 times on one ladder)."""
+    bad, blinks, renders, states = [], [], 0, {}
+    for w in (127, 180, 300):
+        for n in (7, 60):
+            for font in (12, 24):
+                sizes = [(w, h) for h in range(60, 421)]
+                ms = ladder(page, card("rows", sizes[0], n=n, font=font), sizes, ROWSTATE)
+                renders += len(ms)
+                prev = None
+                for (sw, sh), m in zip(sizes, ms):
+                    if not m["plot"]:
+                        prev = None
+                        continue
+                    st = "scroll" if m["scrolls"] else "whole"
+                    states[st] = states.get(st, 0) + 1
+                    if st == "scroll" and (m["scale"] or m["heads"] or m["legend"] or m["title"]) and m["rows"] < min(3, n):
+                        bad.append(((sw, sh), n, font, "chrome with fewer than 3 rows in view", m))
+                    if st == "whole" and m["rows"] != n:
+                        bad.append(((sw, sh), n, font, "whole list not whole", m))
+                    if prev and prev[0] == "scroll" and st == "scroll":
+                        for k in ("scale", "heads", "legend", "title"):
+                            if prev[1][k] and not m[k]:
+                                blinks.append(((sw, sh), n, font, k))
+                    prev = (st, m)
+    print(f"    R7 ladders renders {renders}; states {states}; chrome off-steps inside a scrolling stretch {len(blinks)}; failing {len(bad)}")
+    for x in (bad + blinks)[:6]:
+        print(f"    R7 {x}")
+    assert states.get("scroll") and states.get("whole"), states
+    assert not bad and not blinks, (bad[:3], blinks[:3])
+
+
 def main():
     wanted = sys.argv[1:]
     selected = [(n, f) for n, f in CHECKS if not wanted or any(w in n for w in wanted)]
