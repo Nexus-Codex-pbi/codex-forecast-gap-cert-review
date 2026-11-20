@@ -634,7 +634,15 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
         complete: (!columns || placed.length >= labelQuota(p.density, width, widestGap, gapCandidates.length)) && (!lastCandidate || !!lastText) };
 }
 
-function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
+/** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
+ *  its scale and Miss (wherever Miss fits the width). The visual uses the expanded summary on a Rows card only where the
+ *  plot it leaves is complete, so the summary's extra line never costs a row, a heading or a row value. */
+export function rowsComplete(rows: PaintedRow[], p: Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text">): boolean {
+    const q = rowsPlan(rows, p);
+    return !q.scroll && q.headH > 0 && q.footH > 0 && (q.L.miss !== "none" || q.missW > q.total - 4);
+}
+/** Paint-free part of the Rows layout: columns, row height floor, strips and whether the body scrolls. */
+function rowsPlan(rows: PaintedRow[], p: Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text">) {
     const font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const total = Math.max(40, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const gapText: string[] = rows.map(r => r.gap === null ? NONE : "");
@@ -643,8 +651,8 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): nu
     for (const r of rows) { if (r.actual !== null) vals.push(r.actual); if (r.forecast !== null) vals.push(r.forecast); }
     const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
     // A first pass of ticks fixes the display units used by the gap column too.
-    let { ticks, step } = niceTicks(lo, hi, 5);
-    const axis = axisFor(p, ticks, step, total * .3);
+    const { ticks, step } = niceTicks(lo, hi, 5);
+    const axis = axisFor(p as PaintOptions, ticks, step, total * .3);
     rows.forEach((r, i) => { if (r.gap !== null) gapText[i] = axis.gap(r.gap); });
     const missW = Math.max(measure(p.text("miss"), font), ...missText.map(t => measure(t, font, true)));
     const gapW = Math.max(measure(p.text("gap"), font), ...gapText.map(t => measure(t, font)));
@@ -675,8 +683,8 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): nu
         const miss: MissAt = missW <= w - 4 && rowMinOf(true, "own") <= room ? "own" : "none";
         return { twoLine, showGap, missR, gapR, labelW: w - 2, x0: 8, x1: w - 8, miss, need };
     };
-    let L = layout(total, height);
-    let rowMin = rowMinOf(L.twoLine, L.miss);
+    const L = layout(total, height);
+    const rowMin = rowMinOf(L.twoLine, L.miss);
     // Item 5: at least one whole row before chrome. The column heads go first, then the scale footer; the
     // body is never taller than what is left, so nothing is clipped at the plot edge.
     // Fix round 6, item 3: the body starts ROW_GAP below the column heads (and ends ROW_GAP above the scale), never
@@ -685,15 +693,21 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): nu
     let headH = lineH + 4, footH = lineH + 6;
     if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;
     if (height - headH - footH - (headH ? 2 : 1) * ROW_GAP < rowMin) footH = 0;
+    const gaps = (headH ? ROW_GAP : 0) + (footH ? ROW_GAP : 0);
+    const bodyH = Math.max(1, height - headH - footH - gaps);
+    const scroll = n * rowMin > bodyH + .5;
+    return { font, lineH, n, total, height, gapText, missText, lo, hi, ticks, step, axis, missW, layout, rowMinOf, L, rowMin, ROW_GAP, headH, footH, bodyH, scroll };
+}
+function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
+    const q = rowsPlan(rows, p);
+    const { font, lineH, n, total, gapText, missText, lo, hi, axis, layout, rowMinOf, ROW_GAP, headH, footH, bodyH, scroll } = q;
+    let { ticks, step, L, rowMin } = q;
     const head = headH ? node(parent as unknown as Element, "svg", { width: total, height: headH, class: "fg-rowhead", "aria-hidden": "true" }) : null;
     const body = document.createElement("div"); body.className = "fg-rowbody"; parent.appendChild(body);
     const foot = footH ? node(parent as unknown as Element, "svg", { width: total, height: footH, class: "fg-rowfoot", "aria-hidden": "true" }) : null;
-    const gaps = (headH ? ROW_GAP : 0) + (footH ? ROW_GAP : 0);
-    const bodyH = Math.max(1, height - headH - footH - gaps);
     // Fix round 6, item 6: rows grow up to three lines tall (was 1.9-2.2), so a few rows fill a large card; the plot
     // centres whatever height is left (style: .fg-plot-rows justify-content).
     const rowMax = L.twoLine ? Math.ceil(lineH * 3) : Math.max(28, Math.ceil(lineH * 3));
-    const scroll = n * rowMin > bodyH + .5;
     let rowH = scroll ? rowMin : Math.max(rowMin, Math.min(rowMax, Math.floor(bodyH / Math.max(1, n))));
     body.style.height = `${scroll ? Math.max(rowH, Math.floor(bodyH / rowH) * rowH) : Math.min(bodyH, n * rowH)}px`;
     if (head) body.style.marginTop = `${ROW_GAP}px`;

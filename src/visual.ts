@@ -3,7 +3,7 @@ import "./../style/visual.less";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
-import { paint, plotNeeds, PaintedRow } from "./renderers";
+import { paint, plotNeeds, rowsComplete, PaintedRow } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter, backgroundColorIsUnset } from "./shared/codexThemeSettings";
@@ -266,7 +266,7 @@ export class Visual implements IVisual {
             const pads = [pad.top, pad.right, pad.bottom, pad.left].map(v => bound(v.value, 12, 0, 80) + 2);
             content.style.padding = pads.map(v => `${v}px`).join(" ");
             const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
-            const compact = innerH < 190 || innerW < 240;
+            let compact = innerH < 190 || innerW < 240;
             if (compact) content.classList.add("fg-compact");
             const keep = s.codexTheme.keepReportColours.value === true;
             const forced = theme.mode !== "auto";
@@ -388,6 +388,7 @@ export class Visual implements IVisual {
             const biasDef = this.t("biasDefinition");
             const showBias = s.comparison.showBias.value !== false;
             let sub: HTMLElement | undefined;
+            const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
             if (style === "columns" && !compact) {
                 summary.classList.add("fg-scorecard");
                 const metric = (label: string, value: string, cls = "") => {
@@ -403,7 +404,6 @@ export class Visual implements IVisual {
                 span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
                 sub = span(summary, "fg-sub", "", "div");
                 if (showBias) {
-                    const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
                     const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
                         compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
                     b.title = biasDef;
@@ -454,6 +454,17 @@ export class Visual implements IVisual {
             const needs = plotNeeds(style, font);
             let shedTitle = "";
             if (titleEl && plot.clientHeight < needs.axis) { shedTitle = titleEl.textContent || ""; titleEl.remove(); titleEl = null; }
+            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
+            // Fix round 10, fix 3: a Rows card uses the expanded summary (the Above forecast line) only where the plot it
+            // leaves still draws every row whole with its headings, scale and Miss; elsewhere the compact summary, so the
+            // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
+            if (style === "rows" && !compact && !rowsComplete(rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => pct1(n), text: key => this.t(key) })) {
+                compact = true; content.classList.add("fg-compact");
+                sub?.querySelector(".fg-above")?.remove();
+                const b = sub?.querySelector<HTMLElement>(".fg-bias");
+                if (b && phrase) b.textContent = this.t("biasCompact", biasPct(model.bias), short);
+                if (notices) fold(notices);
+            }
             // Fix round 7, finding 1: every header text is whole or absent at every size. When a header line runs past the
             // padded card, in order: each line stays on one line (ellipsis, full text in its tooltip); the smaller type
             // steps; the saved padding gives way (down to the bracket stroke); then lines are shed, lowest priority
@@ -499,7 +510,6 @@ export class Visual implements IVisual {
                 if (unseen.length) span(summary, "fg-sr", unseen.join(". "));
             }
             const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;
-            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
             const gapText = (n: number | null) => n === null ? unavailable : actualText(n);
             this.tooltipFor = row => [
                 ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
