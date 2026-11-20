@@ -637,6 +637,17 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
         complete: placed.length >= labelQuota(p.density, width, widestGap, gapCandidates.length) && (!lastCandidate || !!lastText) };
 }
 
+export type CompleteOptions = Pick<PaintOptions, "width" | "height" | "font" | "hc" | "axis" | "percent" | "text" | "density" | "labelLast">;
+/** Fix round 11, R3: true where a plot of this size is complete, so the summary may take its expanded form there. Rows:
+ *  rowsComplete. Columns and Lines: the plot keeps its period axis and prints every gap label the density allows across
+ *  the whole svg width and the last value (counted on a detached painting). */
+export function plotComplete(style: string, rows: PaintedRow[], o: CompleteOptions): boolean {
+    if (style === "rows") return rowsComplete(rows, o);
+    const c = "#000000", p: PaintOptions = { ...o, style, ink: c, muted: c, surface: c, grid: c, forecast: c, actual: c, forecastText: c,
+        hollowBelow: false, color: () => c, shadeAlpha: () => 1, textColor: () => c, bind: () => undefined };
+    const first = paintPlot(document.createElement("div"), rows, p, true, () => undefined);
+    return first.axis && first.complete;
+}
 /** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
  *  its scale and Miss (wherever Miss fits the width). The visual uses the expanded summary on a Rows card only where the
  *  plot it leaves is complete, so the summary's extra line never costs a row, a heading or a row value. */

@@ -169,7 +169,7 @@ MUTANTS = [
     # monotone; "0 shows none" (fix5 ITEM8-density-ends) is the contract that kills it.
     ("I6D-quota-ignored", R, "        if (out.length >= quota) break;\n", "", ("fix5", ["ITEM8-density-ends"])),
     ("I6D-largest-first-off", R, "const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = candidates.slice();", ("fix4", ["ITEM6-density-monotone"])),
-    ("I6D-setting-unbounded", V, "density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)),", "density: Number(s.comparison.labelDensity.value),", ("fix4", ["ITEM6-density-setting"])),
+    ("I6D-setting-unbounded", V, "const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));", "const density = Number(s.comparison.labelDensity.value);", ("fix4", ["ITEM6-density-setting"])),
     ("I6D-line-avoid-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => b.t < 0 });", ("fix4", ["ITEM6-glyph"])),
     # Fix round 5 retired I6D-gap-placer-off as equivalent: gap labels are arranged against a copy of the shared
     # placer passed to placeGapLabels, not the placer in their spec. I4P-arrangement-ignores-labels replaces it.

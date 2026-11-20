@@ -3,7 +3,7 @@ import "./../style/visual.less";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
-import { paint, plotNeeds, rowsComplete, PaintedRow } from "./renderers";
+import { paint, plotNeeds, plotComplete, PaintedRow } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter, backgroundColorIsUnset } from "./shared/codexThemeSettings";
@@ -389,27 +389,32 @@ export class Visual implements IVisual {
             const showBias = s.comparison.showBias.value !== false;
             let sub: HTMLElement | undefined;
             const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
-            if (style === "columns" && !compact) {
-                summary.classList.add("fg-scorecard");
-                const metric = (label: string, value: string, cls = "") => {
-                    const el = span(summary, `fg-metric ${cls}`.trim(), "", "div");
-                    span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
-                    return el;
-                };
-                metric(this.t("mape"), pct1(model.mape));
-                if (showBias) metric(phrase ? this.t("biasLabel", phrase) : this.t("bias"), biasPct(model.bias), "fg-bias").title = biasDef;
-                metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
-            } else {
-                summary.classList.add("fg-leadline");
-                span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
-                sub = span(summary, "fg-sub", "", "div");
-                if (showBias) {
-                    const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
-                        compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
-                    b.title = biasDef;
+            // Fix round 11, R3: built again in the compact form where the expanded one would leave an incomplete plot.
+            const buildSummary = () => {
+                summary.replaceChildren(); summary.className = "fg-summary"; sub = undefined;
+                if (style === "columns" && !compact) {
+                    summary.classList.add("fg-scorecard");
+                    const metric = (label: string, value: string, cls = "") => {
+                        const el = span(summary, `fg-metric ${cls}`.trim(), "", "div");
+                        span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
+                        return el;
+                    };
+                    metric(this.t("mape"), pct1(model.mape));
+                    if (showBias) metric(phrase ? this.t("biasLabel", phrase) : this.t("bias"), biasPct(model.bias), "fg-bias").title = biasDef;
+                    metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
+                } else {
+                    summary.classList.add("fg-leadline");
+                    span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
+                    sub = span(summary, "fg-sub", "", "div");
+                    if (showBias) {
+                        const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
+                            compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
+                        b.title = biasDef;
+                    }
+                    if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
                 }
-                if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
-            }
+            };
+            buildSummary();
             // Item 4: at compact sizes the notices fold into one marker on the summary line; every notice
             // stays in its tooltip and in screen-reader text, and the plot keeps its height.
             const noteCount = () => noticeTexts.length === 1 ? this.t("noticeOne") : this.t("noticeMany", count0(noticeTexts.length));
@@ -448,6 +453,7 @@ export class Visual implements IVisual {
             }
             const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
             const font = bound(s.comparison.fontSize.value, 12, 9, 24);
+            const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));
             // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first (when the plot is
             // too short for its axis labels), then the axis labels (paint drops them), then the plot itself (a compact
             // summary instead). Whatever is shed stays in the tooltip and the accessible names.
@@ -458,11 +464,12 @@ export class Visual implements IVisual {
             // Fix round 10, fix 3: a Rows card uses the expanded summary (the Above forecast line) only where the plot it
             // leaves still draws every row whole with its headings, scale and Miss; elsewhere the compact summary, so the
             // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
-            if (style === "rows" && !compact && !rowsComplete(rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => pct1(n), text: key => this.t(key) })) {
+            // Fix round 11, R3: the same rule for Columns (the scorecard) and Lines (the Above forecast line): the expanded
+            // summary only over a complete plot (plotComplete, which is rowsComplete for Rows); elsewhere the compact form.
+            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, hc, axis, percent: n => pct1(n), text: key => this.t(key),
+                density, labelLast: s.comparison.labelLast.value !== false })) {
                 compact = true; content.classList.add("fg-compact");
-                sub?.querySelector(".fg-above")?.remove();
-                const b = sub?.querySelector<HTMLElement>(".fg-bias");
-                if (b && phrase) b.textContent = this.t("biasCompact", biasPct(model.bias), short);
+                buildSummary();
                 if (notices) fold(notices);
             }
             // Fix round 7, finding 1: every header text is whole or absent at every size. When a header line runs past the
@@ -560,7 +567,7 @@ export class Visual implements IVisual {
             }
             const draw = () => paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
-                labelLast: s.comparison.labelLast.value !== false, density: Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100)), hollowBelow: twin,
+                labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
                 axis, percent: n => pct1(n), text: key => this.t(key), bind });
             // Fix round 8, finding 1: Rows lacks `need` px to show Miss whole beside the category. The saved side padding
