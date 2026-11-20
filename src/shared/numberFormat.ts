@@ -100,6 +100,17 @@ export function formatModelNumber(n: number, format: string | null | undefined, 
             return formatModelNumber(n, sections[0], locale);
         }
     }
+    // Number scaling commas (shared-code round 2, 2026-11-20, owner: "match"):
+    // `#,0,,.0"M"` prints 4567890 as "4.6M". The value is divided here and the
+    // scaling commas dropped, so every branch below sees an ordinary pattern.
+    if (typeof n === "number" && isFinite(n)) {
+        const scaled = scaleCommas(format, sections.length > 1 ? sections[0] : format);
+        if (scaled.power > 0) {
+            const out = formatModelNumber(n / Math.pow(1000, scaled.power), scaled.format, locale);
+            // A value that scales to zero carries no sign ("0", never "-0").
+            return out.charAt(0) === "-" && !/[1-9]/.test(out) ? out.slice(1) : out;
+        }
+    }
     // Quoted ("kg", 'hrs') and backslash-escaped literals around the number
     // (shared-code round 1, 2026-11-19). The branches below read only the digit
     // pattern, so `0.0" kg"` printed 12.25 as "12.3" and `#,0.00 "hrs"` lost
@@ -111,6 +122,49 @@ export function formatModelNumber(n: number, format: string | null | undefined, 
         if (layout) return formatWithLiterals(n, layout, locale);
     }
     return formatSection(n, format, locale);
+}
+
+/**
+ *  Number scaling: each comma immediately left of the decimal point, or
+ *  closing the section, divides the value by 1000. Measured against
+ *  powerbi-visuals-utils-formattingutils 6.1.2, which scales in exactly those
+ *  two positions: `0,` and `#,0,,.0"M"` scale; `#,0.0,,"M"` and `#,0,,"M"`
+ *  (commas after the decimals, or followed by a literal) do not, and stay on
+ *  the paths below unchanged. Quoted and escaped characters never count.
+ *
+ *  `format` may hold several sections (only on the negative fall-through of
+ *  formatModelNumber): the power is read from `reference` (the positive
+ *  section) and the scaling commas are dropped from every section.
+ */
+function scaleCommas(format: string, reference: string): { format: string; power: number } {
+    const power = scalePowerOf(reference).power;
+    if (!power) return { format, power: 0 };
+    if (format === reference) return { format: scalePowerOf(format).stripped, power };
+    return { format: numericSections(format).map((s) => scalePowerOf(s).stripped).join(";"), power };
+}
+
+function scalePowerOf(section: string): { stripped: string; power: number } {
+    const none = { stripped: section, power: 0 };
+    const raw: boolean[] = [];
+    let dot = -1;
+    for (let i = 0; i < section.length; i++) {
+        const c = section[i];
+        if (c === "\\" && i + 1 < section.length) {
+            i++;
+        } else if (c === '"' || c === "'") {
+            const end = section.indexOf(c, i + 1);
+            if (end < 0) return none;
+            i = end;
+        } else {
+            raw[i] = true;
+            if (c === "." && dot < 0) dot = i;
+        }
+    }
+    const anchor = dot < 0 ? section.length : dot;
+    let start = anchor;
+    while (start > 0 && raw[start - 1] && section[start - 1] === ",") start--;
+    if (start === anchor || start === 0 || !raw[start - 1] || "0#".indexOf(section[start - 1]) < 0) return none;
+    return { stripped: section.slice(0, start) + section.slice(anchor), power: anchor - start };
 }
 
 /** One numeric section through the legacy branches (no literal handling). */
