@@ -355,6 +355,7 @@ export function plotNeeds(style: string, font: number): { axis: number; any: num
  *  Fix round 10, fix 1: the period axis gives way to data labels. Where the plot is tall enough for the axis, the plot is
  *  painted with it; unless that already labels every gap and the last value, it is painted again without the axis, and the
  *  axis stays only where the plot with it prints at least as many gap labels and the last value as the plot without it.
+ *  Fix round 11, R2: that holds for Lines too, whose gap labels no longer need the axis to exist.
  *  The marks are bound (p.bind) once, for the painting that is kept. */
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
     if (p.style === "rows") return paintRows(parent, rows, p);
@@ -591,7 +592,9 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
     // Item 6 (fix round 4): gap labels by Label density, the largest gaps first. Columns label each bar's end;
     // Lines label each period's gap beside its connector (right, left, above, below), clear of both lines, the
     // connectors, every marker and every label already placed (axis ticks, periods, the last-actual label).
-    if (!columns && periodAxis) rows.forEach((r, i) => {
+    // Fix round 11, R2: Lines gap labels are candidates whether or not the period axis is drawn (since ed7a756 they were
+    // built only with the axis, so the axis decided whether a Lines card printed any gap label at all).
+    if (!columns) rows.forEach((r, i) => {
         if (r.gap === null || r.actual === null || r.forecast === null) return;
         const ya = y(r.actual), yf = y(r.forecast), mid = (ya + yf) / 2 + font * .35;
         // Fix round 5, item 4: side offsets that grow with the period spacing, as well as the fixed 6 px. With 6 px
@@ -630,8 +633,8 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
     if (lastText) labelTarget(svg, lastText, n - 1, p.surface);
     for (const el of placed) labelTarget(svg, el, Number(el.getAttribute("data-row")), p.surface);
     return { gaps: placed.length, last: lastText ? 1 : 0, axis: periodAxis,
-        // Without the axis Lines prints no gap labels, and Columns at most the quota of the whole svg width.
-        complete: (!columns || placed.length >= labelQuota(p.density, width, widestGap, gapCandidates.length)) && (!lastCandidate || !!lastText) };
+        // Without the axis both styles print at most the quota of the whole svg width.
+        complete: placed.length >= labelQuota(p.density, width, widestGap, gapCandidates.length) && (!lastCandidate || !!lastText) };
 }
 
 /** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
