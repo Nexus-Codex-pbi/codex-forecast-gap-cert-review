@@ -354,9 +354,28 @@ export function plotNeeds(style: string, font: number): { axis: number; any: num
 }
 
 /** Returns the width (px) the plot lacks to show every row's Miss whole beside its category (Rows only; 0 otherwise):
- *  fix round 8, finding 1, the visual lets the saved side padding give way by that much and paints again. */
+ *  fix round 8, finding 1, the visual lets the saved side padding give way by that much and paints again.
+ *  Fix round 10, fix 1: the period axis gives way to data labels. Where the plot is tall enough for the axis, the plot is
+ *  painted with it; unless that already labels every gap and the last value, it is painted again without the axis, and the
+ *  axis stays only where the plot with it prints at least as many gap labels and the last value as the plot without it.
+ *  The marks are bound (p.bind) once, for the painting that is kept. */
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
     if (p.style === "rows") return paintRows(parent, rows, p);
+    let bound: [SVGElement, PaintedRow][] = [];
+    const first = paintPlot(parent, rows, p, true, (n, r) => bound.push([n, r]));
+    if (first.axis && !first.complete) {
+        const alt = document.createElement("div"), later: [SVGElement, PaintedRow][] = [];
+        const second = paintPlot(alt, rows, p, false, (n, r) => later.push([n, r]));
+        if (second.gaps > first.gaps || second.last > first.last) { parent.replaceChildren(...Array.from(alt.childNodes)); bound = later; }
+    }
+    for (const [n, r] of bound) p.bind(n, r);
+    return 0;
+}
+/** One painting of a Lines or Columns plot. `allowAxis` false paints it without the period axis whatever its height.
+ *  Returns the gap labels and last-value label printed, whether the axis is drawn, and `complete`: nothing a painting
+ *  without the axis could add (every gap labelled, Columns; the last value labelled or not asked for). */
+function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, allowAxis: boolean, bind: (node: SVGElement, row: PaintedRow) => void):
+    { gaps: number; last: number; axis: boolean; complete: boolean } {
     // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
     const width = Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
@@ -377,8 +396,8 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     let top = topPad + lane, bottom = height - lineH - 12 - lane;
     if (tight) bottom = height - lineH - gap - lane;
     if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - gap; }
-    // Too short for a period axis: drop it rather than clip it.
-    const periodAxis = bottom - top >= lineH * 1.5;
+    // Too short for a period axis: drop it rather than clip it (fix round 10, fix 1: or painted without it, see paint).
+    const periodAxis = allowAxis && bottom - top >= lineH * 1.5;
     if (!periodAxis) bottom = height - 4;
     const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
     const axis = axisFor(p, ticks, step, width * .4);
@@ -570,7 +589,7 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
         // Item 4 (fix round 3): the highlighted last Actual dot lives inside its own row's bound group, so a
         // click, hover or context menu on it carries that row's identity. The last group is painted last.
         if (lastLabel && i === n - 1) node(group, "circle", { cx: lastLabel[1], cy: lastLabel[2], r: 4, fill: lastLabel[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
-        p.bind(group, r);
+        bind(group, r);
     });
     // Item 6 (fix round 4): gap labels by Label density, the largest gaps first. Columns label each bar's end;
     // Lines label each period's gap beside its connector (right, left, above, below), clear of both lines, the
@@ -613,7 +632,9 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
     // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
     if (lastText) labelTarget(svg, lastText, n - 1, p.surface);
     for (const el of placed) labelTarget(svg, el, Number(el.getAttribute("data-row")), p.surface);
-    return 0;
+    return { gaps: placed.length, last: lastText ? 1 : 0, axis: periodAxis,
+        // Without the axis Lines prints no gap labels, and Columns at most the quota of the whole svg width.
+        complete: (!columns || placed.length >= labelQuota(p.density, width, widestGap, gapCandidates.length)) && (!lastCandidate || !!lastText) };
 }
 
 function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
