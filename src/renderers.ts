@@ -342,7 +342,10 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         if (band) {
             // Fix round 12, R12: the band runs over the last value's slot column (the last value sits under the band), so
             // Label last costs a gap label only where one no longer stands; measured before: up to 4 (16 periods, 540x405).
-            const bl = chartLeft - 2, br = width - 1;
+            // Fix round 12 (R13, fix5 ITEM9): with no value tick labels the band starts at the svg's left edge, so the first
+            // period's label is centred on it (shifted only to stay inside the band); with tick labels it starts at the
+            // ticks' column (R2 then keeps the ticks only where they cost no gap label).
+            const bl = ticksOn ? chartLeft - 2 : 1, br = width - 1;
             for (const c of order) {
                 if (labels.length >= quota) break;
                 let l = x(c.i) - c.w / 2;

@@ -499,7 +499,7 @@ FITS = """([row, s, positive]) => {
 
 @check("ITEM6-columns-small-cards-label-largest-gaps")
 def item6_columns(page):
-    bad, report, proven, empty_proven = [], [], [], []
+    bad, report, proven, empty_proven, r10_floor = [], [], [], [], []
     fixtures = {"sales18": SALES18, "codex18": codex_rows(18), "codex24": codex_rows(24), "codex31": codex_rows(31), "sample": ROWS}
     # Fix round 6, item 11: cards where the largest gap's label stands only flush against its bar end (no room for a
     # leader beside a neighbouring bar): a differential render found the label lost there without that fallback.
@@ -544,9 +544,16 @@ def item6_columns(page):
                         first_fit = (i, f)
                         break
                     proven.append((name, size, i))
+                # Fix round 12, R10: the label band is drawn only with the 48 px data floor under it, so a card whose plot,
+                # less one band line, leaves under 48 px prints no gap label by ruling (counted, not a failure).
+                if first_fit and not got:
+                    ph = page.evaluate("() => { const s = document.querySelector('.fg-plot > svg'); return s ? s.getBoundingClientRect().height : 0; }")
+                    if ph - 4 - (first_fit[1]["h"] + 2) < 48:
+                        r10_floor.append((name, size, round(ph, 1)))
+                        first_fit = None
                 if first_fit:
                     bad.append((name, size, d, "a label fits by a larger unlabelled gap", first_fit[0], first_fit[1], got[:6]))
-                if not got and not first_fit:
+                if not got and not first_fit and (name, size) not in [(a, b) for a, b, _ in r10_floor]:
                     empty_proven.append((name, size))  # every bar was scanned and none can hold its label
             report.append((name, size, counts))
     for r in report:
@@ -554,6 +561,7 @@ def item6_columns(page):
     sizes_proven = sorted({(a, b) for a, b, _ in proven})
     print(f"    ITEM6 columns: larger gaps proven unable to hold a label (independent scan): {len(proven)} over {sizes_proven}")
     print(f"    ITEM6 columns: cards with no label, proven (no bar can hold one): {empty_proven}")
+    print(f"    ITEM6 columns: cards with no band by R10 (plot less one band line under the 48 px floor): {r10_floor}")
     assert not bad, bad[:6]
 
 

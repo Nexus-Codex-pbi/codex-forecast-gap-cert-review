@@ -358,52 +358,45 @@ def item10(page):
     assert not bad, f"{len(bad)} wrong: {bad[:8]}"
 
 
-# ---------------- Item 11: a Columns label beside its bar has a leader ----------------
-BESIDE = r"""() => { const out = []; const svg = document.querySelector('.fg-plot svg'); if (!svg) return out;
-  const groups = [...svg.querySelectorAll('[role=button][data-i]')];
-  for (const t of svg.querySelectorAll('.fg-value')) {
-    const row = t.getAttribute('data-row'), g = groups.find(e => e.getAttribute('data-i') === row), bar = g && g.querySelector('.fg-bar');
-    if (!bar) { out.push({ row, text: t.textContent, nobar: true }); continue; }
-    const tb = t.getBBox(), bb = bar.getBBox();
-    const leader = [...svg.querySelectorAll('.fg-leader')].find(l => l.getAttribute('data-row') === row);
-    out.push({ row, text: t.textContent, t: [tb.x, tb.y, tb.x + tb.width, tb.y + tb.height], bar: [bb.x, bb.y, bb.x + bb.width, bb.y + bb.height],
-      leader: leader ? [+leader.getAttribute('x1'), +leader.getAttribute('y1'), +leader.getAttribute('x2')] : null, neg: +bar.getAttribute('y') > +svg.querySelector('.fg-zero').getAttribute('y1') - .01 });
+# ---------------- Item 11 (fix round 12, R13 replaces it): Columns gap labels sit in the band over their period ----------------
+BANDLABELS = r"""() => { const out = []; const svg = document.querySelector('.fg-plot svg'); if (!svg) return out;
+  const W = +svg.getAttribute('width'), hit = svg.querySelector('.fg-hit'), top = hit ? +hit.getAttribute('y') : 0;
+  const groups = [...svg.querySelectorAll('[role=button][data-i]')], n = groups.length;
+  for (const t of svg.querySelectorAll('.fg-gaplabel[data-row], .fg-value[data-row]')) {
+    if (!t.textContent.trim()) continue;
+    const row = +t.getAttribute('data-row'), g = groups.find(e => +e.getAttribute('data-i') === row), bar = g && g.querySelector('.fg-bar');
+    const tb = t.getBBox(), bb = bar ? bar.getBBox() : null, h = g && g.querySelector('.fg-hit');
+    out.push({ row, n, text: t.textContent, l: tb.x, r: tb.x + tb.width, t: tb.y, b: tb.y + tb.height, W, top,
+      bx: bb ? bb.x + bb.width / 2 : null, cell: h ? +h.getAttribute('width') : null });
   } return out; }"""
 
 
-@check("ITEM11-columns-beside-labels-have-leaders")
+@check("ITEM11-columns-labels-in-the-band-over-their-period")
 def item11(page):
-    bad, beside, beyond, attached = [], 0, 0, 0
+    """Fix round 12, R13 (replaces 'beside labels have leaders', which described the pre-band layout): every Columns gap
+    label sits in the label band (above the data area, inside the svg's width), centred on its period unless shifted to
+    stay inside the band, and never more than half a period from its bar's centre except for the first or last period."""
+    bad, n, shifted = [], 0, 0
     for name, rows in (("s18", S18), ("rev12", REV12), ("neg", NEG), ("s20", S20)):
         for size in ((200, 150), (240, 180), (300, 200), (440, 300), (720, 400)):
             mount(page, cfg("columns", size, rows=rows, objects={"comparison": {"labelDensity": 100}}))
-            for lab in page.evaluate(BESIDE):
-                if lab.get("nobar"):
-                    bad.append((name, size, "label without a bar", lab))
+            for lab in page.evaluate(BANDLABELS):
+                n += 1
+                if lab["bx"] is None or lab["cell"] is None:
+                    bad.append((name, size, "label without a bar", lab["text"]))
                     continue
-                (tl, tt, tr, tbm), (bl, bt, br, bb) = lab["t"], lab["bar"]
-                over = min(tr, br) - max(tl, bl) > 0  # shares the bar's columns: set beyond the bar's end
-                if over:
-                    beyond += 1
-                    continue
-                beside += 1
-                end = bb if lab["neg"] else bt
-                ld = lab["leader"]
-                side = br if tl >= br else bl
-                if not (tt - .5 <= end <= tbm + .5):
-                    bad.append((name, size, "beside label not at its bar end", lab["text"], round(end, 1), round(tt, 1), round(tbm, 1)))
-                if not ld:
-                    # Attached instead: flush against the bar's side (within 3.5 px of it) at the bar end.
-                    gap = tl - br if tl >= br else bl - tr
-                    if gap > 3.5:
-                        bad.append((name, size, "beside its bar, not attached, without a leader", lab["text"], round(gap, 1)))
-                    else:
-                        attached += 1
-                    continue
-                if abs(ld[1] - end) > .51 or min(abs(ld[0] - side), abs(ld[2] - side)) > 2 or min(abs(ld[0] - (tl if tl >= br else tr)), abs(ld[2] - (tl if tl >= br else tr))) > 2:
-                    bad.append((name, size, "leader does not join bar end and label", lab["text"], ld, round(side, 1), round(end, 1)))
-    print(f"    ITEM11 labels beyond a bar end {beyond}, beside a bar {beside} ({beside - attached} with a leader, {attached} attached); wrong {len(bad)}")
-    assert beside and beyond and not bad, f"{len(bad)} wrong: {bad[:8]}"
+                if lab["b"] > lab["top"] + .5 or lab["l"] < -.5 or lab["r"] > lab["W"] + .5:
+                    bad.append((name, size, "label outside the band", lab["text"], round(lab["b"], 1), lab["top"]))
+                off = abs((lab["l"] + lab["r"]) / 2 - lab["bx"])
+                if off > .51:
+                    shifted += 1
+                    edge = lab["l"] < 1.5 or lab["r"] > lab["W"] - 1.5
+                    if not edge:
+                        bad.append((name, size, "label off its period without reaching a band end", lab["text"], round(off, 1)))
+                    if off > lab["cell"] / 2 + .5 and lab["row"] not in (0, lab["n"] - 1):
+                        bad.append((name, size, "more than half a period from its bar", lab["text"], round(off, 1), round(lab["cell"], 1)))
+    print(f"    ITEM11 labels {n}, shifted to stay inside the band {shifted}; wrong {len(bad)}")
+    assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
 
 
 # ---------------- Item 12: the period labels' em box stays inside the svg at every font ----------------

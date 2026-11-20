@@ -321,7 +321,8 @@ MUTANTS = [
     ("R11-layout-depends-on-previous-size", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
     ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
     ("R12-R11-tick-cap-all-or-nothing", R, "const fits = allowed.length > 0;", "const fits = allowed.length === 7;", ("fix4", ["ITEM2"])),
-    ("R12-label-last-may-cost-2", R, "const bl = chartLeft - 2, br = width - 1;", "const bl = chartLeft - 2, br = columns ? width - 1 : chartRight + 3;", ("fix4", ["ITEM6R6"])),
+    ("R12-label-last-may-cost-2", R, "const bl = ticksOn ? chartLeft - 2 : 1, br = width - 1;", "const bl = ticksOn ? chartLeft - 2 : 1, br = columns ? width - 1 : chartRight + 3;", ("fix4", ["ITEM6R6"])),
+    ("R12-R13-band-starts-at-ticks-column", R, "const bl = ticksOn ? chartLeft - 2 : 1, br = width - 1;", "const bl = chartLeft - 2, br = width - 1;", ("fix5", ["ITEM9"])),
     ("R12-R7-3-row-minimum-removed", R, "const minView = Math.min(3, n);", "const minView = Math.min(1, n);", ("fix12", ["R12-R7-rows-states-by-room-no-chrome-blink"])),
     # ("R12-R7-3-row-minimum-removed-chrome": equivalent, measured survived in round 12: the visual's 3-rows test only
     # runs where the heads and scale are drawn without chrome and must stay drawn with it, and rowsPlan draws them over a
