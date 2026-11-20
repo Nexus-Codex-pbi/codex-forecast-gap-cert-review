@@ -6,7 +6,7 @@ import { compute, GapRow } from "./model";
 import { paint, plotNeeds, PaintedRow } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
-import { resolveCodexTheme, neonFilter } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, neonFilter, backgroundColorIsUnset } from "./shared/codexThemeSettings";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
 import { mix } from "./shared/designTokens";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
@@ -225,8 +225,11 @@ export class Visual implements IVisual {
             const pageBg = palette.background?.value || "#ffffff", pageFg = palette.foreground?.value || "#000000";
             const bg = s.background.backgroundColor.value.value;
             const bgOn = s.background.show.value !== false;
+            // Fix round 9, B1: Automatic follows a dark report theme where no Background colour is saved. The colour's fx rule
+            // has no data selector, so Power BI delivers a resolved rule in metadata.objects too: a rule reads as set.
             const theme = resolveCodexTheme(s.codexTheme, { hcActive: hc, autoBgHex: bg, autoTheme: surfaceTone(bg),
-                autoTransparencyPct: bound(s.background.transparency.value, 0, 0, 100), behindHex: pageBg });
+                autoTransparencyPct: bound(s.background.transparency.value, 0, 0, 100), behindHex: pageBg,
+                autoBgIsUnset: backgroundColorIsUnset(dv?.metadata.objects) });
             // Background off (2026-11-17 amendment): no surface is painted in ANY mode, so ink and chrome come
             // from the host page palette; a forced mode keeps only its mark/accent colours.
             const pageDark = surfaceTone(pageBg) === "dark";
