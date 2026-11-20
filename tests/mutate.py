@@ -52,7 +52,7 @@ MUTANTS = [
     ("F4-auto-units-off", F, "maxAbs >= 1e9 ? 1e9 : maxAbs >= 1e6 ? 1e6 : maxAbs >= 1e4 ? 1e3 : 1", "1", ["F4-auto-display-units"]),
     ("F6-rows-always-scroll", R, "const scroll = n * rowMin > bodyH + .5;", "const scroll = n > 1;", ["F6-rows-compress"]),
     ("F6-rows-never-compress", R, "let rowH = scroll ? rowMin : Math.max(rowMin, Math.min(rowMax, Math.floor(bodyH / Math.max(1, n))));", "let rowH = rowMax;", ["F6-rows-compress"]),
-    ("F6-compact-off", V, "const compact = innerH < 190 || innerW < 240;", "const compact = false;", ["F6-small-sizes"]),
+    ("F6-compact-off", V, "let compact = innerH < 190 || innerW < 240;", "let compact = false;", ["F6-small-sizes"]),
     ("F6-plot-scrolls", S, ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden;", ".fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: auto;", ["F6-small-sizes"]),
     ("F8-tiny-floor-gone", F, "if (a < floor) return signed ? `${n > 0 ? \"+\" : MINUS}${floorText}` : floorText;", "", ["F8"]),
     ("F9-date-format-ignored", V, "const asDate = dateFn(catFormat, F)", "const asDate = dateFn(null, F)", ["F9"]),
@@ -71,7 +71,7 @@ MUTANTS = [
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),
-    ("ITEM4-period-axis-always", R, "const periodAxis = bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix5", ["ITEM5"])),
+    ("ITEM4-period-axis-always", R, "const periodAxis = allowAxis && bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix5", ["ITEM5"])),
     ("ITEM5-head-never-yields", R, "if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
@@ -199,9 +199,11 @@ MUTANTS = [
     ("I5R4-fixed-side-offset", R, "const offsets = [6, cell * .3, cell * .4, cell * .5]", "const offsets = [6]", ("fix5", ["ITEM4"])),
     ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix4", ["ITEM6R6"])),
     # Fix round 6: arrangements compare the labels they show (capped at the quota), not the labels they stand.
-    ("R6I9-no-position-arrangement", R, "        const packed = solve(start, byPosition);\n", "        const packed = best;\n", ("fix5", ["ITEM9-lines-largest"])),
+    # Fix round 10 retired R6I9-no-position-arrangement with its code: fix 2 removed the by-position arrangement (gap labels are the
+    # longest fitting prefix of one fixed order), so its anchor no longer exists.
     ("R6I4-ceiling-follows-density", R, "    const full = Math.min(ceiling, order.length);", "    const full = Math.min(quota, order.length);", ("fix4", ["ITEM6-density-monotone"])),
-    ("R6I9-ties-go-to-position", R, "return packed.size > best.size ? packed : best;", "return packed.size >= best.size ? packed : best;", ("fix5", ["ITEM6-columns"])),
+    # Fix round 10 retired R6I9-ties-go-to-position with its code: fix 2 removed the by-position arrangement (gap labels are the
+    # longest fitting prefix of one fixed order), so its anchor no longer exists.
     ("I4P-arrangement-ignores-labels", R, "if (!sp || !room.free(sp[0].box)) continue;", "if (!sp) continue;", ("fix5", ["ITEM6-columns", "ITEM4"])),
     # Item 5: short cards shed the title, then the axis labels, then the plot.
     # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
