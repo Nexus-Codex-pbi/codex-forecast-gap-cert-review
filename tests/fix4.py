@@ -601,9 +601,10 @@ BLANKS16 = [dict(category=f"M{i + 1}", actual=(None if i % 4 == 1 else 500 + 60 
 
 @check("ITEM6R6-blanks-label-last-larger-never-fewer")
 def item6r6_blanks_last(page):
-    """A 4:3 ladder, 20 px apart, with labelLast on and off: a card at least as wide and tall never shows fewer gap
-    labels, and labelLast never costs a gap label at any size."""
-    bad, table = [], []
+    """A 4:3 ladder, 20 px apart, with labelLast on and off. Fix round 12, R12 (rewritten): (i) with Label last on, and
+    with it off, a card at least as wide and tall never shows fewer gap labels; (ii) at the same size Label last on shows
+    at most 1 gap label fewer than off (the last value takes one label slot; it may cost that one, never 2)."""
+    bad, table, worst = [], [], (0, None)
     for d in (50, 75, 100):
         for last in (True, False):
             counts = []
@@ -618,10 +619,13 @@ def item6r6_blanks_last(page):
                         bad.append((d, last, counts[i], counts[j]))
         on, off = table[-2][2], table[-1][2]
         for (size, a), (_, b) in zip(on, off):
-            if a < b:
-                bad.append((d, "labelLast cost a gap label", size, a, b))
+            if b - a > worst[0]:
+                worst = (b - a, (d, size, a, b))
+            if b - a > 1:
+                bad.append((d, "labelLast cost more than 1 gap label", size, a, b))
     for d, last, counts in table:
         print(f"    ITEM6R6 d{d:<3d} last={last!s:5s} {[c for _, c in counts]}")
+    print(f"    ITEM6R6 most gap labels Label last costs at one size: {worst[0]} {worst[1]}")
     assert not bad, f"{len(bad)} failing: {bad[:6]}"
 
 

@@ -340,7 +340,9 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         const x = (i: number) => columns ? chartLeft + (i + .5) * cell : n < 2 ? (chartLeft + chartRight) / 2 : chartLeft + i * cell;
         const labels: BandLabel[] = [];
         if (band) {
-            const bl = chartLeft - 2, br = columns ? width - 1 : chartRight + 3;
+            // Fix round 12, R12: the band runs over the last value's slot column (the last value sits under the band), so
+            // Label last costs a gap label only where one no longer stands; measured before: up to 4 (16 periods, 540x405).
+            const bl = chartLeft - 2, br = width - 1;
             for (const c of order) {
                 if (labels.length >= quota) break;
                 let l = x(c.i) - c.w / 2;
@@ -355,7 +357,8 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Fix round 7, finding 2 / round 8, finding 3: the last value's measured extent stays inside the svg, and above the
     // period labels where the axis is drawn.
     const lastLimit = (axis: boolean) => axis ? height - Math.max(tight ? 4 : 6, Math.ceil(font * .3)) - font * .95 - 2 : height - 1;
-    const lastFits = (axis: boolean) => !!lastVm && lastLimit(axis) - lastVm.descent >= 1 + lastVm.ascent;
+    const lastFloor = () => (band ? bandBottom0 : 0) + 1 + (lastVm ? lastVm.ascent : 0);
+    const lastFits = (axis: boolean) => !!lastVm && lastLimit(axis) - lastVm.descent >= lastFloor();
     // Fix round 11 (R1/R2): both axes are priority 4, so each is drawn only where it costs no gap label and not the last
     // value. Without either axis the plot is widest, so it prints the most; the first arrangement (period axis and value
     // ticks, period axis only, value ticks only) that prints as much is used.
@@ -375,7 +378,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     const y = linear(ticks[0], ticks[ticks.length - 1], bottom, top);
     let lastAt: PlotPlan["last"] = null;
     if (lastText !== null && lastVm && lastFits(periodAxis) && last.actual !== null) {
-        const yy = Math.min(Math.max(y(last.actual) + font * .35, 1 + lastVm.ascent), lastLimit(periodAxis) - lastVm.descent);
+        const yy = Math.min(Math.max(y(last.actual) + font * .35, lastFloor()), lastLimit(periodAxis) - lastVm.descent);
         lastAt = { text: lastText, x: g.chartRight + 6, y: yy, w: lastW };
     }
     return { width, height, columns, font, lineH, n, tight, band, bandBottom: band ? bandBottom0 : 0, bandY: Math.ceil(font * .95) + 1, top, bottom,
