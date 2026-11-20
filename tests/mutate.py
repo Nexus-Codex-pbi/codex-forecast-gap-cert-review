@@ -317,6 +317,7 @@ MUTANTS = [
     ("R11-plot-clipped-by-a-narrow-box", R, "    return plotShort(p.width);\n}", "    return 0;\n}", ("fix11", ["R11-R5-plot-text-inside-the-plot-box"])),
     ("R11-tick-label-takes-the-period-line", R, "tickFloor = periodAxis ? periodY - font * .95 - 1 : height;", "tickFloor = height;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
     ("R11-axis-taken-where-no-period-label-fits", R, "if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue;", "if (measure(lbl, font) > cap && !fit(lbl, cap, font) && cap < 0) continue;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
+    ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= quota) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
     ("R11-layout-depends-on-previous-size", V, "const pick = tries.find(([t, l]) => holds(t, l));", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
 ]
 
