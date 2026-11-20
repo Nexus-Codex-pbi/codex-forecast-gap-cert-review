@@ -72,7 +72,7 @@ MUTANTS = [
     ("ITEM4-fold-off", V, "if (compact && notices) fold(notices);", "if (false && notices) fold(notices);", ("fix2", ["ITEM4"])),
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
-    ("ITEM4-svg-min-60", R, "Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),
+    ("ITEM4-svg-min-60", R, "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored (R5 names the 60 px width floor)
     ("ITEM4-period-axis-always", R, "if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;", "if (t && !fits) continue;", ('fix5', ['ITEM5'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop)
     ("ITEM5-head-never-yields", R, "if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),

@@ -86,9 +86,15 @@ export class Visual implements IVisual {
     private t(key: string, ...args: (string | number)[]): string {
         return args.reduce<string>((s, a, i) => s.split(`{${i}}`).join(String(a)), this.loc.getDisplayName(key));
     }
+    /** Fix round 11, R5: the content box measured inside the card. Padding taller than the card makes the border-box
+     *  content taller than the card itself, and a text inside that box but below the card's edge was judged whole. */
+    private contentBox(content: HTMLElement): { left: number; top: number; right: number; bottom: number } {
+        const c = content.getBoundingClientRect(), R = this.root.getBoundingClientRect();
+        return { left: Math.max(c.left, R.left), top: Math.max(c.top, R.top), right: Math.min(c.right, R.right), bottom: Math.min(c.bottom, R.bottom) };
+    }
     /** Fix round 7, finding 1: a header text runs past the padded card (or past its own box with no ellipsis). */
     private headerOverflow(content: HTMLElement, pads: number[]): boolean {
-        const c = content.getBoundingClientRect();
+        const c = this.contentBox(content);
         const l = c.left + pads[3], t = c.top + pads[0], r = c.right - pads[1], b = c.bottom - pads[2];
         for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
             const q = el.getBoundingClientRect();
@@ -103,7 +109,7 @@ export class Visual implements IVisual {
     private yieldPadding(content: HTMLElement, pads: number[]): boolean {
         const before = pads.join();
         for (let k = 0; k < 4 && this.headerOverflow(content, pads); k++) {
-            const c = content.getBoundingClientRect();
+            const c = this.contentBox(content);
             let down = 0, across = 0;
             for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
                 const q = el.getBoundingClientRect();

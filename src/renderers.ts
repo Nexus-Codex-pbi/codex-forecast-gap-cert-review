@@ -235,8 +235,13 @@ export function plotNeeds(style: string, font: number): { axis: number; any: num
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
     if (p.style === "rows") return paintRows(parent, rows, p);
     paintPlot(parent, rows, p, plotPlan(rows, p));
-    return 0;
+    return plotShort(p.width);
 }
+/** Fix round 11, R5: a Lines or Columns plot is laid out at least PLOT_MIN_W wide; a narrower plot box would clip the
+ *  svg (a period label, a bar value or the last value cut at the box's edge), so the visual's side padding gives way by
+ *  what the box lacks, as it does for Rows' Miss. */
+const PLOT_MIN_W = 60;
+const plotShort = (width: number) => Math.max(0, PLOT_MIN_W - Math.floor(width));
 
 /** Fix round 11, R1: a gap label in the label band: its period, text, anchor x and box edges. */
 interface BandLabel { i: number; text: string; x: number; l: number; r: number }
@@ -268,7 +273,7 @@ type PlanOptions = Pick<PaintOptions, "width" | "height" | "font" | "style" | "a
 function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
-    const width = Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
+    const width = Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const vals: number[] = [];
     for (const r of rows) {
