@@ -269,7 +269,8 @@ type PlanOptions = Pick<PaintOptions, "width" | "height" | "font" | "style" | "a
  *  - Vertical room goes in priority order as the card grows: the marks; the band (where the marks keep at least one font
  *    height below it); the period axis (as before, 1.5 lines of plot left with it). The axis is laid out in the room left
  *    after the labels (R2): a Lines axis whose period-label insets would print fewer gap labels, or lose the last value,
- *    is not drawn. Columns' axis takes no width, so it never costs a label. */
+ *    is not drawn. Columns' axis takes no width, so it never costs a label. The value ticks give way the same way: their
+ *    reserve is taken only where it costs no gap label and not the last value. */
 function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
@@ -344,6 +345,8 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     for (const [axis, t] of [[true, true], [true, false], [false, true]] as const) {
         if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;
         const gi = geometry(axis, t);
+        // The period axis is taken only where the last period's label can be drawn, whole or ellipsised.
+        if (axis && n > 0) { const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label; if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue; }
         if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; }
     }
     const bottom = periodAxis ? height - lineH - gap : height - 4;
@@ -360,16 +363,23 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         chartLeft: g.chartLeft, chartRight: g.chartRight, cell: g.cell, x: g.x, y, labels: g.labels, last: lastAt };
 }
 
+/** The widest a period label may be drawn (an ellipsis past it). */
+function periodCap(rows: PaintedRow[], font: number, width: number, chartLeft: number, chartRight: number): number {
+    return Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), Math.max(...rows.map(r => measure(r.label, font)))));
+}
 /** One painting of a Lines or Columns plot from its plan. */
 function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan): void {
     const { width, height, columns, font, n, tight, top, bottom, periodAxis, ticks, tickText, chartLeft, chartRight, cell, x, y } = q;
     const svg = node(parent, "svg", { width, height, role: "group", "aria-label": p.text("accessible") });
     const placer = new Placer();
     const tickOrder = ticks.map((t, i) => i).sort((a, b) => Number(ticks[b] === 0) - Number(ticks[a] === 0));
+    // Fix round 11, R1: where the period axis is drawn, a value tick label never reaches into the period labels' line
+    // (1 px clear), so the axis the plan chose is the axis painted.
+    const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3)), tickFloor = periodAxis ? periodY - font * .95 - 1 : height;
     for (const i of tickOrder) {
         const yy = y(ticks[i]);
         if (ticks[i] !== 0) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= height) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
+        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= tickFloor) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     // Fix round 11, R1: the band labels are settled before anything else is placed, so no caption or axis label can take
@@ -409,11 +419,11 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     // Period axis: the last period always first, then every stride-th period back from it.
     // A short label (e.g. "MMM yyyy") is never cut to a stub: the cap is a third of the plot or half the
     // visual, whichever is wider; fewer labels are drawn instead (item 8 follow-up).
-    const maxLabel = Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), Math.max(...rows.map(r => measure(r.label, font)))));
+    const maxLabel = periodCap(rows, font, width, chartLeft, chartRight);
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
     // Fix round 6, item 12: the baseline sits far enough up for the em box's descent (font * .3, as every label box), so a
     // large font's period label no longer runs up to 1 px past the svg's bottom edge.
-    const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3)), periods: [number, SVGTextElement][] = [];
+    const periods: [number, SVGTextElement][] = [];
     // Item 6 (fix round 4): the last period, then the first where it fits (native axes keep both ends), then
     // every stride-th back from the last; a label that would touch a placed one (1 px) is dropped.
     const order: number[] = [];
