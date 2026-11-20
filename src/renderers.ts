@@ -241,6 +241,9 @@ export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions):
  *  svg (a period label, a bar value or the last value cut at the box's edge), so the visual's side padding gives way by
  *  what the box lacks, as it does for Rows' Miss. */
 const PLOT_MIN_W = 60;
+/** Fix round 12, R10: the least data area (px between the plot's top and bottom value lines) a Lines or Columns plot keeps
+ *  while it can: three label lines at the default font. */
+export const DATA_FLOOR = 48;
 const plotShort = (width: number) => Math.max(0, PLOT_MIN_W - Math.floor(width));
 
 /** Fix round 11, R1: a gap label in the label band: its period, text, anchor x and box edges. */
@@ -287,10 +290,13 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // the period labels and sets their baseline 4 px from the edge.
     const tight = height < 120, gap = tight ? 6 : 12;
     const bandBottom0 = lineH + 2, bandTop = bandBottom0 + 4;
-    const band = height - 4 - bandTop >= font;
+    // Fix round 12, R10: the data area (the marks' value range) has a floor; marks in a sliver are not shown. Where the
+    // height is short, the period axis gives way first (here), then the expanded summary (the visual: plotComplete), then
+    // the band; the title and legend give way before all of them (they return only over a complete plot).
+    const band = height - 4 - bandTop >= Math.max(font, DATA_FLOOR);
     const top = band ? bandTop : topPad;
-    // Too short for a period axis: drop it rather than clip it.
-    const axisRoom = height - lineH - gap - top >= lineH * 1.5;
+    // Too short for a period axis: drop it rather than clip it, and never under the data-area floor.
+    const axisRoom = height - lineH - gap - top >= Math.max(lineH * 1.5, DATA_FLOOR);
     const fine = niceTicks(lo, hi, 8);
     const refAxis = p.axis(fine.ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0), fine.step);
     let reserve = 0;

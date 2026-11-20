@@ -51,13 +51,15 @@ PLOT = r"""() => { const root = document.querySelector('.forecast-gap'), s = roo
 
 def band_geometry(font, svg_h):
     """The R1 band as the README states it: one label line (ceil(1.3 font)) plus 2 px clearance; the data starts 4 px under
-    it; the band is drawn where the marks keep at least one font height under it. Axis room: 1.5 lines of plot with it."""
+    it; the band is drawn where the marks keep at least one font height under it. Axis room: 1.5 lines of plot with it.
+    Round 12 (R10): both also keep the data-area floor, 48 px."""
     font = max(9, font)  # the visual bounds Font size to 9..24, so the sweep's "font 8" renders at 9
     line = math.ceil(font * 1.3)
     top = line + 2 + 4
-    band = svg_h - 4 - top >= font
+    # Fix round 12, R10: the band and the axis room each keep the data-area floor (48 px) under them.
+    band = svg_h - 4 - top >= max(font, 48)
     gap = 6 if svg_h < 120 else 12
-    axis_room = svg_h - line - gap - (top if band else math.ceil(font * .5) + 2) >= line * 1.5
+    axis_room = svg_h - line - gap - (top if band else math.ceil(font * .5) + 2) >= max(line * 1.5, 48)
     return line, top, band, axis_room
 
 

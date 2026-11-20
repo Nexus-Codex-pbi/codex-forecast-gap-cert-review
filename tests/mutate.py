@@ -319,6 +319,7 @@ MUTANTS = [
     ("R11-axis-taken-where-no-period-label-fits", R, "if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue;", "if (measure(lbl, font) > cap && !fit(lbl, cap, font) && cap < 0) continue;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
     ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= quota) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
     ("R11-layout-depends-on-previous-size", V, "const pick = tries.find(([t, l]) => holds(t, l));", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
+    ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
 ]
 
 
@@ -332,7 +333,7 @@ def run(cmd, cwd):
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
            "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) ",
-           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) "}
+           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) ", "fix12": r"^FIX12 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -346,7 +347,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11", "fix12"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 
