@@ -514,6 +514,24 @@ export function plotComplete(style: string, rows: PaintedRow[], o: CompleteOptio
     const q = plotPlan(rows, { ...o, style });
     return q.band && q.axisRoom;
 }
+export type CountOptions = CompleteOptions & { style: string; scrollbar: number };
+/** Fix round 11, R4 (the round 10 fix 4 dry run, re-applied): what a plot of this size shows, without painting.
+ *  `counts`: Rows [whole rows, column headings, row values in whole rows, scale]; Columns and Lines [gap labels, last
+ *  value, period axis, label band]. `complete`: Rows draws its scale; Columns and Lines have the band and axis room (the
+ *  frame a taller card has too). `need`: the width Rows lacks (paint's return value). `scrollbar`: the Rows scroller's
+ *  width in px. */
+export function plotCounts(rows: PaintedRow[], o: CountOptions): { counts: number[]; complete: boolean; need: number } {
+    if (o.style === "rows") {
+        const q = rowsPlan(rows, o);
+        let L = q.L, rowH = q.rowMin;
+        if (q.scroll) { L = q.layout(Math.max(1, q.total - o.scrollbar), q.bodyH); rowH = q.rowMinOf(L.twoLine, L.miss); }
+        const whole = q.scroll ? Math.max(1, Math.floor(q.bodyH / rowH)) : q.n;
+        const cols = (L.showGap ? 1 : 0) + (L.miss !== "none" ? 1 : 0);
+        return { counts: [whole, q.headH ? cols : 0, whole * cols, q.footH ? 1 : 0], complete: q.footH > 0, need: L.need };
+    }
+    const q = plotPlan(rows, o);
+    return { counts: [q.labels.length, q.last ? 1 : 0, q.periodAxis ? 1 : 0, q.band ? 1 : 0], complete: q.band && q.axisRoom, need: plotShort(o.width) };
+}
 /** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
  *  its scale and Miss (wherever Miss fits the width). The visual uses the expanded summary on a Rows card only where the
  *  plot it leaves is complete, so the summary's extra line never costs a row, a heading or a row value. */

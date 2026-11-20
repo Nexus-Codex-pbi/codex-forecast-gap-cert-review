@@ -3,7 +3,7 @@ import "./../style/visual.less";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
-import { paint, plotNeeds, plotComplete, PaintedRow } from "./renderers";
+import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter, backgroundColorIsUnset } from "./shared/codexThemeSettings";
@@ -434,8 +434,9 @@ export class Visual implements IVisual {
             };
             if (compact && notices) fold(notices);
             // ---- legend with drawn swatches ----
+            let legendEl: HTMLElement | null = null;
             if (s.comparison.showLegend.value !== false && innerH >= 230) {
-                const legend = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
+                const legend = legendEl = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
                 const key = (text: string, draw: (svg: SVGSVGElement) => void) => {
                     const item = span(legend, "fg-key", "");
                     const svg = document.createElementNS(SVG_NS, "svg"); svg.setAttribute("width", "18"); svg.setAttribute("height", "10");
@@ -460,12 +461,17 @@ export class Visual implements IVisual {
             const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
             const font = bound(s.comparison.fontSize.value, 12, 9, 24);
             const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));
-            // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first (when the plot is
-            // too short for its axis labels), then the axis labels (paint drops them), then the plot itself (a compact
-            // summary instead). Whatever is shed stays in the tooltip and the accessible names.
+            // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first, then the axis labels
+            // (paint drops them), then the plot itself (a compact summary instead). Whatever is shed stays in the tooltip
+            // and the accessible names.
+            // Fix round 11, R4 (round 10 fix 4, re-applied): the title and the legend are chrome (priority 5) and give way to
+            // everything else. The card is laid out without them first (summary form, header fit, plot or no plot); each
+            // returns below only where the plot it leaves is complete and still shows everything the card shows without it.
             const needs = plotNeeds(style, font);
-            let shedTitle = "";
-            if (titleEl && plot.clientHeight < needs.axis) { shedTitle = titleEl.textContent || ""; titleEl.remove(); titleEl = null; }
+            const titleProto = titleEl, legendProto = legendEl;
+            let shedTitle = titleProto ? titleProto.textContent || "" : "";
+            if (titleEl) { titleEl.remove(); titleEl = null; }
+            legendEl?.remove();
             const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
             // Fix round 10, fix 3: a Rows card uses the expanded summary (the Above forecast line) only where the plot it
             // leaves still draws every row whole with its headings, scale and Miss; elsewhere the compact summary, so the
@@ -492,7 +498,8 @@ export class Visual implements IVisual {
             };
             // The fit starts only where a header text is actually cut (past the card's edge, padding not counted), so a
             // render whose text already shows whole is left exactly as it was; once started, it fits inside the padding.
-            if (this.headerOverflow(content, [0, 0, 0, 0])) {
+            const fitted = this.headerOverflow(content, [0, 0, 0, 0]);
+            if (fitted) {
                 content.classList.add("fg-fit-line");
                 for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
                     if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\n${biasDef}`;
@@ -571,7 +578,7 @@ export class Visual implements IVisual {
                 on("mouseleave", () => this.hideTooltip()); on("focusout", () => this.hideTooltip());
                 return;
             }
-            const draw = () => paint(plot, rows, { width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
+            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
@@ -580,14 +587,68 @@ export class Visual implements IVisual {
             // gives way first (split right and left, never under the 2 px bracket stroke) and the plot is painted again at
             // the wider width (again while it still lacks room: a scrollbar can appear at the new width); what is still
             // short moves Miss to its own line, or leaves it out (paint decides).
-            for (let need = draw(), k = 0; k < 4 && need > 0 && (pads[1] > 2 || pads[3] > 2); k++) {
-                const give = Math.min(need, pads[1] - 2 + pads[3] - 2);
-                const right = Math.min(pads[1] - 2, Math.ceil(give / 2)), left = Math.min(pads[3] - 2, give - right);
-                pads[1] -= right + Math.min(pads[1] - 2 - right, give - right - left); pads[3] -= left;
-                content.style.padding = pads.map(v => `${v}px`).join(" ");
-                plot.replaceChildren(); this.marks = [];
-                need = draw();
+            const yieldFor = (draw: () => number) => {
+                for (let need = draw(), k = 0; k < 4 && need > 0 && (pads[1] > 2 || pads[3] > 2); k++) {
+                    const give = Math.min(need, pads[1] - 2 + pads[3] - 2);
+                    const right = Math.min(pads[1] - 2, Math.ceil(give / 2)), left = Math.min(pads[3] - 2, give - right);
+                    pads[1] -= right + Math.min(pads[1] - 2 - right, give - right - left); pads[3] -= left;
+                    content.style.padding = pads.map(v => `${v}px`).join(" ");
+                    need = draw();
+                }
+            };
+            if ((titleProto || legendProto) && !fitted) {
+                // Fix round 11, R4: what the plot shows is counted without painting (plotCounts), with no chrome and then with
+                // each arrangement, best first: wrapped title and legend, wrapped title, one-line title (ellipsis, full text in
+                // its tooltip) and legend, one-line title, legend alone. The first arrangement whose header fits whole, whose
+                // plot is complete (Rows: its scale; Columns and Lines: the label band and room for the period axis) and whose
+                // counts all match the counts without chrome is kept. Every count is a function of this size alone, so a card
+                // shows the same at a size whether it was mounted there or resized to it.
+                let scrollbar = 0;
+                if (style === "rows") {
+                    const probe = document.createElement("div"); probe.className = "fg-rowbody";
+                    probe.style.cssText = "position:absolute;visibility:hidden;width:60px;height:20px;overflow-y:scroll";
+                    probe.appendChild(document.createElement("div")).style.height = "40px";
+                    plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
+                }
+                const prePads = pads.slice();
+                const setPads = (v: number[]) => { pads.splice(0, 4, ...v); content.style.padding = pads.map(x => `${x}px`).join(" "); };
+                const count = () => {
+                    let got = { counts: [] as number[], complete: false, need: 0 };
+                    yieldFor(() => (got = plotCounts(rows, { ...paintOptions(), scrollbar })).need);
+                    setPads(prePads);
+                    return got;
+                };
+                const base = count().counts;
+                const place = (title: "wrap" | "line" | null, legend: boolean): HTMLElement | null => {
+                    content.querySelector(".fg-title")?.remove(); content.querySelector(".fg-legend")?.remove();
+                    let el: HTMLElement | null = null;
+                    if (title && titleProto) {
+                        el = titleProto;
+                        el.classList.toggle("fg-title-line", title === "line");
+                        if (title === "line") el.title = el.textContent || ""; else el.removeAttribute("title");
+                        content.insertBefore(el, content.firstChild);
+                    }
+                    if (legend && legendProto) content.insertBefore(legendProto, plot);
+                    return el;
+                };
+                const holds = (title: "wrap" | "line" | null, legend: boolean) => {
+                    place(title, legend);
+                    if (plot.clientHeight < needs.any || this.headerOverflow(content, pads)) return false;
+                    const got = count();
+                    return got.complete && got.counts.length === base.length && got.counts.every((v, i) => v >= base[i]);
+                };
+                const tries: ["wrap" | "line" | null, boolean][] = [];
+                for (const t of titleProto ? ["wrap", "line"] as const : []) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);
+                if (legendProto) tries.push([null, true]);
+                const pick = tries.find(([t, l]) => holds(t, l));
+                const el = place(pick?.[0] ?? null, pick?.[1] ?? false);
+                if (el) {
+                    titleEl = el; shedTitle = "";
+                    // A one-line title that is not shortened is the wrapped title exactly: no one-line class or tooltip.
+                    if (pick?.[0] === "line" && el.scrollWidth <= el.clientWidth + .5) { el.classList.remove("fg-title-line"); el.removeAttribute("title"); }
+                }
             }
+            yieldFor(() => { plot.replaceChildren(); this.marks = []; return paint(plot, rows, paintOptions()); });
             this.wire(plot);
             if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);
             this.applySelection();
