@@ -37,7 +37,7 @@ MUTANTS = [
     ("bracket-clearance-gone", V, "bound(v.value, 12, 0, 80) + 2", "bound(v.value, 12, 0, 80)", ["MUT-padding"]),
     ("showbias-ignored", V, "const showBias = s.comparison.showBias.value !== false;", "const showBias = true;", ["MUT-show-bias"]),
     ("keep-report-colours-ignored", V, "const keep = s.codexTheme.keepReportColours.value === true;", "const keep = false;", ["F2-keep-report-colours"]),
-    ("labellast-ignored", R, "if (p.labelLast) {", "if (true) {", ["MUT-label-last"]),
+    ("labellast-ignored", R, "const lastText = !columns && p.labelLast && last", "const lastText = !columns && true && last", ['MUT-label-last']),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("ratio-precision-49", M, "n.toString(2).length - 54", "n.toString(2).length - 49", "model"),
     ("crossing-split-off", R, "if (da * db < 0) {", "if (false) {", ["MUT-crossing-split"]),
     # Per-item mutants for this round.
@@ -59,19 +59,21 @@ MUTANTS = [
     ("F10-toLocaleString-back", F, "if (!s.mask) return this.F.fixed(Math.max(1, s.intZeros), min, max, s.group).format(v);", "if (!s.mask) return v.toLocaleString(this.F.locale, { minimumFractionDigits: min, maximumFractionDigits: max });", ["F10"]),
     ("LOW-roving-off", V, 'node.setAttribute("tabindex", i === 0 ? "0" : "-1");', 'node.setAttribute("tabindex", "0");', ["LOW-roving"]),
     ("DRAWN-nice-ticks-off", R, "for (const m of [1, 2, 2.5, 5, 10])", "for (const m of [1, 3, 7, 10])", ["DRAWN-nice-ticks"]),
-    ("DRAWN-last-dot-ink", R, "r: 4, fill: lastLabel[0]", "r: 4, fill: p.ink", ["DRAWN-A"]),
+    ("DRAWN-last-dot-ink", R, "r: 4, fill: lastDot[0]", "r: 4, fill: p.ink", ['DRAWN-A']),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : connect ? .3 :', '"fill-opacity": p.hc ? 0 : connect ? .08 :', ["DRAWN-shading"]),
     # Fix round 2: gate ("fix2", [check substrings]) runs tests/fix2.py; ("unit", None) runs tests/fix2-unit.cjs.
     ("ITEM1-keep-default-true", "src/settings.ts", "        value: false\n    });", "        value: true\n    });", ("fix2", ["ITEM1"])),
     # Fix round 6, item 4: gap labels take the mark test in the solve (layout() keeps it for every other label).
-    ("ITEM2-avoid-off", R, "if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));", "if (cs[k] === undefined) cs[k] = true;", ("fix4", ["ITEM6-glyph"])),
-    ("ITEM2-segments-ignored", R, "return segIndex.some(q.l, q.r, sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||", "return false ||", ("fix2", ["ITEM2"])),
+    # Fix round 11 retired ITEM2-avoid-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired ITEM2-segments-ignored with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     ("ITEM3-none-fallback-restored", V, "const u = chooseUnits(units, maxAbs,", "const u = chooseUnits(units === \"none\" && maxAbs >= 1e6 ? \"auto\" : units, maxAbs,", ("fix2", ["ITEM3"])),
     ("ITEM4-fold-off", V, "if (compact && notices) fold(notices);", "if (false && notices) fold(notices);", ("fix2", ["ITEM4"])),
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(60, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),
-    ("ITEM4-period-axis-always", R, "const periodAxis = allowAxis && bottom - top >= lineH * 1.5;", "const periodAxis = true;", ("fix5", ["ITEM5"])),
+    ("ITEM4-period-axis-always", R, "if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;", "if (t && !fits) continue;", ('fix5', ['ITEM5'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop)
     ("ITEM5-head-never-yields", R, "if (height - headH - footH - 2 * ROW_GAP < rowMin) headH = 0;", "", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
@@ -83,9 +85,9 @@ MUTANTS = [
     ("ITEM7-browser-hides-scrollbars", "tests/browser.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM7-fix1-hides-scrollbars", "tests/fix1.py", ', ignore_default_args=["--hide-scrollbars"])', ")", ("fix2", ["ITEM7"])),
     ("ITEM8-end-anchors-back", R, 'periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle",', 'periodY, { cls: "fg-period", color: p.muted, font, anchor: i === n - 1 && !columns ? "end" : "middle",', ("fix2", ["ITEM8"])),
-    ("ITEM8-no-inset", R, "const chartRight = width - (columns ? 2 : Math.max(6, half(n - 1)));", "const chartRight = width - (columns ? 2 : 6);", ("fix2", ["ITEM8"])),
+    ("ITEM8-no-inset", R, "Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7)", "Math.max(6, lastText === null ? 0 : lastW + 7)", ('fix2', ['ITEM8'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("ITEM8-stub-cap-back", R, "Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2),", "Math.min((chartRight - chartLeft) / 3,", ("fix2", ["ITEM8"])),
-    ("ITEM8-axis-gap-back", R, "bottom = height - lineH - 12 - lane;", "bottom = height - lineH - 8 - lane;", ("fix2", ["ITEM8"])),
+    ("ITEM8-axis-gap-back", R, "gap = tight ? 6 : 12;", "gap = tight ? 6 : 8;", ('fix2', ['ITEM8'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("ITEM9-unstable-threshold-1pct", M, "* 10n < aAbs;", "* 100n < aAbs;", "model"),
     ("ITEM9-zero-sum-notice-gone", V, "if (model.zeroSum && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
     ("ITEM9-unstable-notice-gone", V, "if (model.unstable && s.comparison", "if (false && s.comparison", ("fix2", ["ITEM9"])),
@@ -121,7 +123,7 @@ MUTANTS = [
     ("I2-all-guards-gone", R, '    if (!(mag > 0) || !Number.isFinite(mag)) return fallback;\n    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n    if (!(step > 0) || !Number.isFinite(step) || !Number.isFinite(i0) || !Number.isFinite(i1) || i1 - i0 > count + 2) return fallback;\n', '    let step = 10 * mag;\n    for (const m of [1, 2, 2.5, 5, 10]) { if (span * (end / (m * mag)) <= count + 1e-9) { step = m * mag; break; } }\n    const i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9);\n', ("unit3", ["U2"])),
     ("I2-final-check-gone", R, "return ok ? { ticks, step } : fallback;", "return { ticks, step };", ("unit3", ["U2"])),
     # Item 4: the last dot is part of its row's mark.
-    ("I4-last-dot-outside-group", R, 'if (lastLabel && i === n - 1) node(group, "circle"', 'if (lastLabel && i === n - 1) node(svg, "circle"', ("fix3", ["ITEM4"])),
+    ("I4-last-dot-outside-group", R, "if (lastDot && i === n - 1) node(group, \"circle\"", "if (lastDot && i === n - 1) node(svg, \"circle\"", ('fix3', ['ITEM4'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     # Item 5: finite percent values never print Infinity.
     # Fix round 5: re-anchored on expParts, now the one source of mantissa and exponent digits.
     ("I5-scaled-percent-overflows", F, 'const [m, e] = a.toExponential(p).split("e");\n    return [m, Number(e) + shift];', 'const [m, e] = (a * Math.pow(10, shift)).toExponential(p).split("e");\n    return [m, Number(e)];', ("unit3", ["U5"])),
@@ -132,7 +134,7 @@ MUTANTS = [
     ("I6-isolated-means-first-only", R, '(i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null)', "n === 1", ("fix3", ["ITEM6"])),
     # Item 7: the Forecast caption is never placed where a bar paints over it, and moves rather than drops.
     ("I7-caption-avoid-off", R, "placer, bounds: [chartLeft, chartRight], avoid })) break;", "placer, bounds: [chartLeft, chartRight] })) break;", ("fix3", ["ITEM7"])),
-    ("I7-below-spots-gone", R, "if (below + cf * .3 <= bottom + lane) spots.push(", "if (false) spots.push(", ("fix3", ["ITEM7"])),
+    ("I7-below-spots-gone", R, "if (below + cf * .3 <= bottom) spots.push(", "if (false) spots.push(", ('fix3', ['ITEM7'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     # Item 8: the gap encoding reaches 3:1 (connectors while sparse, a 3:1 default fill when dense).
     ("I8-connectors-off", R, "const connect = !columns && !p.hc && n > 1 && cell >= 4;", "const connect = false;", ("fix3", ["ITEM8"])),
     ("I8-dense-alpha-ignored", R, "connect ? .3 : p.shadeAlpha(row)", "connect ? .3 : .3", ("fix3", ["ITEM8"])),
@@ -167,23 +169,25 @@ MUTANTS = [
     # Fix round 4, item 6: one mutant per new density / placement / axis guard.
     # Fix round 5: density now draws the largest `quota` of one arrangement, so ignoring the quota keeps every count
     # monotone; "0 shows none" (fix5 ITEM8-density-ends) is the contract that kills it.
-    ("I6D-quota-ignored", R, "        if (out.length >= quota) break;\n", "", ("fix5", ["ITEM8-density-ends"])),
-    ("I6D-largest-first-off", R, "const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = candidates.slice();", ("fix4", ["ITEM6-density-monotone"])),
+    ("I6D-quota-ignored", R, "                if (labels.length >= quota) break;\n", "", ('fix5', ['ITEM8-density-ends'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("I6D-largest-first-off", R, "const order = cands.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = cands;", ('fix4', ['ITEM6-density-monotone'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("I6D-setting-unbounded", V, "const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));", "const density = Number(s.comparison.labelDensity.value);", ("fix4", ["ITEM6-density-setting"])),
-    ("I6D-line-avoid-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => b.t < 0 });", ("fix4", ["ITEM6-glyph"])),
+    # Fix round 11 retired I6D-line-avoid-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Fix round 5 retired I6D-gap-placer-off as equivalent: gap labels are arranged against a copy of the shared
     # placer passed to placeGapLabels, not the placer in their spec. I4P-arrangement-ignores-labels replaces it.
     # Retired as equivalent before commit (fix round 4): labelQuota's own density > 0 and <= 100 guards repeated the
     # visual's clamp (I6D-setting-unbounded kills that clamp) and were removed; so was a "below the plot" guard
     # that could not fire (a below spot always ends above the period labels the placer already holds).
-    ("I6D-top-edge-off", R, "avoid: (b: Box) => b.t < 0 || avoid(b) });", "avoid: (b: Box) => avoid(b) });", ("fix4", ["ITEM6-glyph"])),
-    ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < 0) continue;\n", "", ("fix4", ["ITEM6-glyph"])),
+    # Fix round 11 retired I6D-top-edge-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    ("I6D-caption-top-edge-off", R, "            if (cy - cf * .95 < q.bandBottom) continue;\n", "", ('fix4', ['ITEM6-glyph'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("I6D-first-period-off", R, "    if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);\n", "", ("fix4", ["ITEM6-period"])),
     # Fix round 5 retired I6D-gaplabel-takes-clicks as equivalent, for the same reason as DEV-text-pointer-events-back:
     # a gap label lies under its own item 1 pointer target, so its own pointer events reach nothing.
     # Fix round 5. Item 1: a data label acts on its own period.
     ("I5R1-label-target-ignored", V, '        const proxy = (target as Element | null)?.closest?.("[data-hit-row]");\n', '        const proxy = null as Element | null;\n', ("fix5", ["ITEM1"])),
-    ("I5R1-no-label-targets", R, "    for (const el of placed) labelTarget(svg, el, Number(el.getAttribute(\"data-row\")), p.surface);\n", "", ("fix5", ["ITEM1"])),
+    ("I5R1-no-label-targets", R, "        labelTarget(svg, el, b.i, p.surface);\n", "", ('fix5', ['ITEM1'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     # Item 2: scientific ticks state their own value.
     ("I5R2-mask-digits-win", F, "o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) : spec ? max :", "spec ? max : o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) :", ("fix5", ["ITEM2"])),
     ("I5R2-explicit-fixed-point", F, "    const explicit = nf.sections.some(s => !!s.exp);\n", "    const explicit = false;\n", ("fix5", ["ITEM2"])),
@@ -196,15 +200,19 @@ MUTANTS = [
     ("I5R3-literal-ticks-kept", F, '    labels = labels.map((l, i) => nf.statesNumber(ticks[i]) ? l : "");\n', "", ("fix5", ["ITEM8-literal-section"])),
     ("I5R3-unknown-currency-silent", V, 'if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");', "", ("fix5", ["ITEM3-currency"])),
     # Item 4: a larger card never shows fewer labels.
-    ("I5R4-fixed-side-offset", R, "const offsets = [6, cell * .3, cell * .4, cell * .5]", "const offsets = [6]", ("fix5", ["ITEM4"])),
-    ("I5R4-fixed-lift", R, "const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)]", "const lifts = [0]", ("fix4", ["ITEM6R6"])),
+    # Fix round 11 retired I5R4-fixed-side-offset with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired I5R4-fixed-lift with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Fix round 6: arrangements compare the labels they show (capped at the quota), not the labels they stand.
     # Fix round 10 retired R6I9-no-position-arrangement with its code: fix 2 removed the by-position arrangement (gap labels are the
     # longest fitting prefix of one fixed order), so its anchor no longer exists.
-    ("R6I4-ceiling-follows-density", R, "    const full = Math.min(ceiling, order.length);", "    const full = Math.min(quota, order.length);", ("fix4", ["ITEM6-density-monotone"])),
+    # Fix round 11 retired R6I4-ceiling-follows-density with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Fix round 10 retired R6I9-ties-go-to-position with its code: fix 2 removed the by-position arrangement (gap labels are the
     # longest fitting prefix of one fixed order), so its anchor no longer exists.
-    ("I4P-arrangement-ignores-labels", R, "if (!sp || !room.free(sp[0].box)) continue;", "if (!sp) continue;", ("fix5", ["ITEM6-columns", "ITEM4"])),
+    # Fix round 11 retired I4P-arrangement-ignores-labels with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Item 5: short cards shed the title, then the axis labels, then the plot.
     # Retired before the catalogue run (measured survivors, disclosed in the fix round 5 report): "svg at least 24 px"
     # is equivalent at the default 12 px font (plotNeeds().any is 24 px, so no painted plot is shorter), and "re-arrange
@@ -215,9 +223,12 @@ MUTANTS = [
     ("I5R5-shed-title-not-in-tooltip", V, "                ...(shedTitle ? [{ displayName: this.t(\"titleShed\"), value: shedTitle }] : []),\n                { displayName: category.source.displayName, value: row.label },", "                { displayName: category.source.displayName, value: row.label },", ("fix5", ["ITEM5"])),
     # Item 6: Rows hides Label density; small Columns cards label their largest gaps.
     ("I5R6-density-shown-in-rows", V, '            s.comparison.labelDensity.visible = style !== "rows";\n', "", ("fix5", ["ITEM6-rows"])),
-    ("I5R6-columns-cell-width-cap", R, 'const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, placer,', 'const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, maxWidth: cell - 2, placer,', ("fix5", ["ITEM6-columns"])),
-    ("I5R6-columns-bars-ignored", R, "avoid: (b: Box) => b.t < 0 || b.b > height || barIndex.some(", "avoid: (b: Box) => b.t < 0 || b.b > height || false && barIndex.some(", ("fix4", ["ITEM6-glyph"])),
-    ("I5R6-columns-beyond-only", R, "for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) if (inside(yb)) ybs.push(yb);", "for (let yb = 0; yb < 0; yb += 1) if (inside(yb)) ybs.push(yb);", ("fix5", ["ITEM6-columns"])),
+    # Fix round 11 retired I5R6-columns-cell-width-cap with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired I5R6-columns-bars-ignored with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired I5R6-columns-beyond-only with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Codex review 5's other two survivors, each now pinned by a named contract check in tests/fix5.py (item 8).
     ("own-density-rounds-down", R, "Math.ceil(capacity * density / 100)", "Math.floor(capacity * density / 100)", ("fix5", ["ITEM8-density-ends"])),
     ("own-microtick-six-digits", F, "const d = Math.max(decimalsFor(step * scale), minDigits);", "const d = Math.min(6, Math.max(decimalsFor(step * scale), minDigits));", ("fix5", ["ITEM8-micro-ticks"])),
@@ -228,8 +239,10 @@ MUTANTS = [
     ("R6I1-precision-ignored", F, 'case "C": return { format: currencyFormat(locale, given ? n : 2), currency: true };', 'case "C": return { format: currencyFormat(locale, 2), currency: true };', ("fix6", ["ITEM1"])),
     ("R6I1-hex-lowercase-only", F, 'default: return { format: null, hex: { upper: m[1] === "X", width: given ? n : 0 } };', 'default: return { format: null, hex: { upper: false, width: given ? n : 0 } };', ("fix6", ["ITEM1"])),
     # Item 2: the last-actual label shares the gap labels' solve.
-    ("R6I2-last-label-first-free-spot", R, "        if (best.size >= full) break;\n    }\n    const lastEl", "        break;\n    }\n    const lastEl", ("fix4", ["ITEM6R6"])),
-    ("R6I2-no-lower-connector-spots", R, "            ...side(mid + font * .75), ...side(mid - font * .75)] });", "            ] });", ("fix4", ["ITEM6R6"])),
+    # Fix round 11 retired R6I2-last-label-first-free-spot with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired R6I2-no-lower-connector-spots with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Item 3: Rows body below the heads, whole rows, two-line height after the scrollbar.
     ("R6I3-no-row-gap", R, "    const ROW_GAP = 2;\n", "    const ROW_GAP = 0;\n", ("fix6", ["ITEM3"])),
     ("R6I3-partial-rows", R, "body.style.height = `${scroll ? Math.max(rowH, Math.floor(bodyH / rowH) * rowH) : Math.min(bodyH, n * rowH)}px`;", "body.style.height = `${scroll ? bodyH : Math.min(bodyH, n * rowH)}px`;", ("fix6", ["ITEM3"])),
@@ -252,15 +265,18 @@ MUTANTS = [
     ("R6I10-engineering-off", F, "const k = spec && s.intPlaces > 1 ? s.intPlaces : 1;", "const k = 1;", ("fix6", ["ITEM10"])),
     ("R6I10-exponent-keeps-unit", F, 'return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), { ...o, unit: "" });', "return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), o);", ("fix6", ["ITEM10"])),
     # Item 11: a label beside its bar has a leader and stays on the bar end.
-    ("R6I11-no-attached-fallback", R, '            for (const yb of ybs) spots.push([x(i) + barWidth / 2 + 2.5, yb, "start"], [x(i) - barWidth / 2 - 2.5, yb, "end"]);\n', "", ("fix5", ["ITEM6-columns"])),
-    ("R6I11-no-leader", R, "    if (lead) leaders.set(el, lead);\n", "    if (lead) { leaders.set(el, lead); lead.remove(); }\n", ("fix6", ["ITEM11"])),
-    ("R6I11-beside-off-the-end", R, "for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) if (inside(yb)) ybs.push(yb);", "for (let yb = end - font * .3; yb <= end + font * .95; yb += 1) if (inside(yb)) ybs.push(yb);", ("fix6", ["ITEM11"])),
+    # Fix round 11 retired R6I11-no-attached-fallback with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired R6I11-no-leader with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
+    # Fix round 11 retired R6I11-beside-off-the-end with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
+    # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Item 12: the period labels' em box is in the fit.
     ("R6I12-period-em-box-ignored", R, "const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3))", "const periodY = height - (tight ? 4 : 6)", ("fix6", ["ITEM12"])),
     # Item 14: the reviewer's R4-R8 as permanent mutants (R6, the give-up pass, is gone with the pass: item 9).
     ("R6R4-gb-pays-dollars", F, 'GB: "GBP"', 'GB: "USD"', ("fix5", ["ITEM3-named"])),
     ("R6R5-shed-title-late", V, "if (titleEl && plot.clientHeight < needs.axis)", "if (titleEl && plot.clientHeight < needs.any)", ("fix5", ["ITEM5"])),
-    ("R6R7-no-last-label-target", R, "    if (lastText) labelTarget(svg, lastText, n - 1, p.surface);\n", "", ("fix5", ["ITEM1"])),
+    ("R6R7-no-last-label-target", R, "            labelTarget(svg, el, n - 1, p.surface);\n", "", ('fix5', ['ITEM1'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("R6R8-noplot-no-title", V, 'plot.setAttribute("aria-label", titled(this.t("plotHidden"', 'plot.setAttribute("aria-label", ((x: string) => x)(this.t("plotHidden"', ("fix6", ["ITEM14"])),
     ("I1-negative-zero-back", F, "            return this.zeroText(zero || pos, o);\n        }\n        return lead +", "            return lead + this.zeroText(zero || pos, o);\n        }\n        return lead +", ("unit3", ["U1"])),
     # Fix round 7 (Codex review 7). Finding 1: the header fits whole or sheds; finding 2: the last label keeps its descent.
@@ -274,7 +290,7 @@ MUTANTS = [
     ("R7F1-marker-not-beside-bias", V, 'if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);', "", ("fix7", ["F1-marker"])),
     ("R7F1-shed-marker-loses-notes", V, "const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];", "const tip = [...unseen];", ("fix7", ["F1-fit-order"])),
     ("R7F1-bias-tooltip-lacks-text", V, 'if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\\n${biasDef}`;', 'if (el.classList.contains("fg-bias")) el.title = biasDef;', ("fix7", ["F1-fit-order"])),
-    ("R7F2-last-descent-ignored", R, " || ay + vm.descent > height)).map(", ")).map(", ("fix7", ["F2"])),
+    ("R7F2-last-descent-ignored", R, "lastLimit(periodAxis) - lastVm.descent);", "lastLimit(periodAxis));", ('fix7', ['F2'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     # Fix round 8 (Codex review 8). Finding 1: Rows Miss is whole beside, on its own line, or absent; padding gives way
     # first. Finding 3: the last label's measured extent decides its spot.
     ("R8F1-category-stub-ignored", R, "if (beside >= catMin) return", "if (beside >= 0) return", ("fix8", ["F8-1"])),
@@ -282,7 +298,7 @@ MUTANTS = [
     ("R8F1-no-own-line", R, 'missW <= w - 4 && rowMinOf(true, "own") <= room ? "own" : "none"', '"none"', ("fix8", ["F8-1"])),
     ("R8F1-own-line-same-baseline", R, 'const missY = L.miss === "own" ? base + lineH : base', "const missY = base", ("fix8", ["F8-1"])),
     ("R8F1-miss-always-beside", R, "const need = Math.ceil(catMin + 10 + missW + 2 - w);", "return { twoLine, showGap, missR, gapR, labelW: Math.max(20, beside), x0: 8, x1: w - 8, miss: \"same\" as MissAt, need: 0 };\n        const need = 0;", ("fix8", ["F8-1"])),
-    ("R8F3-rounded-descent-back", R, " || ay + vm.descent > height)).map(", " || ay + Math.ceil(font * .3) > height)).map(", ("fix8", ["F8-3-lines-last-label-160"])),
+    ("R8F3-rounded-descent-back", R, "lastLimit(periodAxis) - lastVm.descent);", "lastLimit(periodAxis) - Math.ceil(font * .3));", ('fix8', ['F8-3-lines-last-label-160'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     # Fix round 9 (touched code only).
     ("R9A2-count-dropped-from-tooltip", V, "const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];", "const tip = [...shedLines, ...(shedNotices ? noticeTexts : [])];", ("fix9", ["GATE-A2"])),
     ("R9A2-count-dropped-from-accessible-text", V, 'if (unseen.length) span(summary, "fg-sr", unseen.join(". "));', 'if (shedLines.length) span(summary, "fg-sr", shedLines.join(". "));', ("fix9", ["GATE-A2"])),

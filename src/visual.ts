@@ -466,7 +466,7 @@ export class Visual implements IVisual {
             // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
             // Fix round 11, R3: the same rule for Columns (the scorecard) and Lines (the Above forecast line): the expanded
             // summary only over a complete plot (plotComplete, which is rowsComplete for Rows); elsewhere the compact form.
-            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, hc, axis, percent: n => pct1(n), text: key => this.t(key),
+            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => pct1(n), text: key => this.t(key),
                 density, labelLast: s.comparison.labelLast.value !== false })) {
                 compact = true; content.classList.add("fg-compact");
                 buildSummary();

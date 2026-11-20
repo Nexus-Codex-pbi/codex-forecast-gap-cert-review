@@ -98,7 +98,6 @@ class XIndex<T> {
         }
         return false;
     }
-    public clone(): XIndex<T> { const c = new XIndex<T>(); this.cols.forEach((v, k) => c.cols.set(k, v.slice())); return c; }
 }
 class Placer {
     private boxes = new XIndex<Box>();
@@ -106,7 +105,6 @@ class Placer {
         return !this.boxes.some(b.l - 1, b.r + 1, o => Math.min(o.r, b.r) - Math.max(o.l, b.l) > -1 && Math.min(o.b, b.b) - Math.max(o.t, b.t) > -1);
     }
     public add(b: Box): void { this.boxes.add(b, b.l, b.r); }
-    public clone(): Placer { const c = new Placer(); c.boxes = this.boxes.clone(); return c; }
 }
 interface LabelSpec {
     cls: string; color: string; font: number; bold?: boolean;
@@ -119,11 +117,7 @@ interface LabelSpec {
 }
 /** The box each drawn label was placed with (fix round 5, item 1: its pointer target covers exactly this box). */
 const placedBox = new WeakMap<SVGTextElement, Box>();
-/** Fix round 6, item 11: the leader drawn with a label, so it carries the label's row too (selection dims both). */
-const leaders = new WeakMap<SVGTextElement, SVGLineElement>();
-/** `leader`: fix round 6, item 11, a short line [x1, y, x2] from a Columns bar's side to a label set beside its end; the
- *  label's box then spans the leader too, so nothing else is placed across it. */
-interface Layout { shown: string; x: number; y: number; box: Box; leader?: [number, number, number] }
+interface Layout { shown: string; x: number; y: number; box: Box }
 /** Where a label would go (text, anchor x after the bounds shift, box), or null when it cannot: too wide, outside its
  *  bounds, or on a mark. Takes no space; label() places it. */
 function layout(value: string, x: number, y: number, s: LabelSpec): Layout | null {
@@ -152,13 +146,11 @@ function label(parent: Element, value: string, x0: number, y0: number, s: LabelS
 function draw(parent: Element, value: string, at: Layout, s: LabelSpec): SVGTextElement | null {
     const { shown, x, y, box } = at, anchor = s.anchor ?? "start";
     if (s.placer) { if (!s.placer.free(box)) return null; s.placer.add(box); }
-    const lead = at.leader ? node(parent, "line", { x1: at.leader[0], x2: at.leader[2], y1: at.leader[1], y2: at.leader[1], stroke: s.color, "stroke-width": 1, class: "fg-leader" }) : null;
     const el = node(parent, "text", { x, y, fill: s.color, "font-size": s.font, "text-anchor": anchor, class: s.cls });
     if (s.bold) el.setAttribute("font-weight", "700");
     el.textContent = shown;
     if (shown !== value) node(el, "title").textContent = value;
     placedBox.set(el, box);
-    if (lead) leaders.set(el, lead);
     return el;
 }
 /** Fix round 5, item 1: a data label may extend over a neighbouring period's hit cell, and the label itself takes no
@@ -179,119 +171,6 @@ export function labelQuota(density: number, room: number, widest: number, candid
     const capacity = Math.max(1, Math.floor(room / Math.max(1, widest + 8)));
     return Math.min(candidates, Math.ceil(capacity * density / 100));
 }
-/** A spot: label anchor (x, y), text anchor, and for a Columns label beside its bar (fix round 6, item 11) the bar side
- *  x its leader starts from. */
-type SpotSpec = [number, number, "start" | "middle" | "end", number?, number?];
-interface GapCandidate { i: number; gap: number; text: string; spots: SpotSpec[] }
-/** Fix round 6, item 2: the last-actual label (Lines), arranged in the same solve as the gap labels. */
-interface LastCandidate { text: string; spots: SpotSpec[]; spec: LabelSpec }
-type Spot = [Layout, "start" | "middle" | "end"];
-/** A spot's layout before the mark test (null: too wide or out of bounds); `clear` then says whether it misses the marks. */
-function spotPlace(text: string, [sx, sy, anchor, side, ly]: SpotSpec, spec: LabelSpec, width?: number): Spot | null {
-    // Fix round 6, item 4: a numeric label's box straight from its measured width (what layout() works out, without a
-    // spec copy and a width lookup per spot: 1,000 bars carry 33 spots each).
-    let at: Layout | null;
-    if (width !== undefined && spec.maxWidth === undefined) {
-        let x = sx, left = anchor === "start" ? sx : anchor === "end" ? sx - width : sx - width / 2;
-        if (spec.bounds) {
-            const shift = Math.max(0, spec.bounds[0] - left) - Math.max(0, left + width - spec.bounds[1]);
-            left += shift; x += shift;
-            if (left < spec.bounds[0] - .5 || left + width > spec.bounds[1] + .5) return null;
-        }
-        at = { shown: text, x, y: sy, box: { l: left, t: sy - spec.font * .95, r: left + width, b: sy + spec.font * .3 } };
-    } else at = layout(text, sx, sy, { ...spec, anchor, avoid: undefined });
-    if (!at) return null;
-    if (side !== undefined) {
-        // The leader runs from 1.5 px off the bar's side to 1.5 px short of the label; the box covers it.
-        const near = side < sx ? side + 1.5 : side - 1.5, far = side < sx ? at.box.l - 1.5 : at.box.r + 1.5;
-        at = { ...at, leader: [near, ly ?? sy - spec.font * .32, far], box: { ...at.box, l: Math.min(at.box.l, near), r: Math.max(at.box.r, near) } };
-    }
-    return [at, anchor];
-}
-function spotLayout(text: string, sp: SpotSpec, spec: LabelSpec): Spot | null {
-    const s = spotPlace(text, sp, spec);
-    return s && !(spec.avoid && spec.avoid(s[0].box)) ? s : null;
-}
-/** Item 6 (fix round 4): the largest gaps first (ties: the later period first); each takes its first free spot. Fix round
- *  5, item 4: the full arrangement is settled first, independent of the density; a density shows the largest `quota` of
- *  it, so a higher density is a superset of a lower one. Fix round 10, fix 2: the printed labels are the longest prefix
- *  of that one order whose labels each find a free spot (clear of the labels before it, the marks and the plot edge);
- *  the first label without one ends the prefix. (The left-to-right order and the skip past a blocked label are gone: a
- *  growing card could print a smaller label in a larger one's place and lose two.)
- *  Fix round 6, item 9: the give-up pass (drop a placed label when that lets more stand) is removed: over 380 reviewer
- *  cards it changed no outcome, and it cost most of the time at 1,000 rows (item 4).
- *  Fix round 6, item 2: the last-actual label is part of the same solve. Each of its spots (above, below, left of the
- *  point, in that preference) that is free is tried, and the one leaving the most gap labels is kept (ties: the earlier
- *  spot); before, it took its first free spot alone and a larger card could lose a gap label to it.
- *  Fix round 6, item 4: each candidate's spots are laid out only when a solve first reaches it, and shared by both
- *  orders and every last-label trial. */
-function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number, spec: (c: GapCandidate) => LabelSpec, placer: Placer,
-    last: LastCandidate | null, ceiling = Infinity): { gaps: SVGTextElement[]; last: SVGTextElement | null } {
-    const order = candidates.slice().sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
-    // `ceiling`: an arrangement stops once it stands as many labels as the highest density shows.
-    const full = Math.min(ceiling, order.length);
-    // Per candidate, per spot: the layout (null = cannot stand) and, worked out only when the spot is free of labels,
-    // whether it clears the marks. A crowded series rejects most spots on the cheap label test first.
-    const places = new Map<number, (Spot | null)[]>(), clear = new Map<number, (boolean | undefined)[]>();
-    // Per candidate: its spec and label width, and per spot the layout, each worked out on first use (on 1,000 dense
-    // bars most candidates are never reached past their first few spots).
-    const specs = new Map<number, [LabelSpec, number]>();
-    const solve = (start: Placer, seq: GapCandidate[]): Map<number, Spot> => {
-        const room = start.clone(), got = new Map<number, Spot>();
-        for (const c of seq) {
-            let ps = places.get(c.i), cs = clear.get(c.i), sw = specs.get(c.i);
-            if (!ps || !cs || !sw) {
-                const s = spec(c);
-                sw = [s, measure(c.text, s.font, s.bold)]; ps = new Array(c.spots.length); cs = [];
-                specs.set(c.i, sw); places.set(c.i, ps); clear.set(c.i, cs);
-            }
-            const [s, w] = sw;
-            for (let k = 0; k < ps.length; k++) {
-                if (cs[k] === false) continue;
-                let sp = ps[k];
-                if (sp === undefined) sp = ps[k] = spotPlace(c.text, c.spots[k], s, w);
-                // A spot already known to hit a mark is skipped before the label test (later arrangements re-walk
-                // every candidate; on 1,000 dense bars most spots hit a bar).
-                if (!sp || !room.free(sp[0].box)) continue;
-                if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));
-                if (cs[k]) { room.add(sp[0].box); got.set(c.i, sp); break; }
-            }
-            // Fix round 10, fix 2: the longest prefix of the order. The first label with no free spot ends it; no smaller
-            // label is printed past it.
-            if (!got.has(c.i)) break;
-            if (got.size >= full) break;
-        }
-        return got;
-    };
-
-    // One arrangement, the fixed order (largest gap first, ties the later period first), stopping at the labels density
-    // 100 shows (`full`), so a lower density always shows the largest labels of a higher one. Fix round 10, fix 2: the
-    // left-to-right arrangement (kept where it stood more labels) is removed with the greedy skip; a printed set is now
-    // always a prefix of the one order, so a card that prints more labels prints every label a card printing fewer does.
-    const arrange = (start: Placer): Map<number, Spot> => quota <= 0 || !order.length ? new Map() : solve(start, order);
-    // The last label's trials: every free spot, the base placer already holding ticks and periods.
-    let chosen: Spot | null = null, best = new Map<number, Spot>();
-    const lastSpots = last ? last.spots.map(sp => spotLayout(last.text, sp, last.spec)).filter((x): x is Spot => x !== null && placer.free(x[0].box)) : [];
-    if (!lastSpots.length) best = arrange(placer);
-    for (const s of lastSpots) {
-        const start = placer.clone(); start.add(s[0].box);
-        const got = arrange(start);
-        if (!chosen || got.size > best.size) { chosen = s; best = got; }
-        if (best.size >= full) break;
-    }
-    const lastEl = last && chosen ? draw(svg, last.text, chosen[0], { ...last.spec, anchor: chosen[1], placer: undefined }) : null;
-    if (chosen) placer.add(chosen[0].box);
-    const out: SVGTextElement[] = [];
-    for (const c of order) {
-        if (out.length >= quota) break;
-        const hit = best.get(c.i);
-        if (!hit) continue;
-        const el = draw(svg, c.text, hit[0], { ...spec(c), anchor: hit[1] });
-        if (el) { el.setAttribute("data-row", String(c.i)); leaders.get(el)?.setAttribute("data-row", String(c.i)); out.push(el); }
-    }
-    return { gaps: out, last: lastEl };
-}
-
 /** True when segment (x1,y1)-(x2,y2) enters box b (Liang-Barsky clip). */
 export function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box): boolean {
     let t0 = 0, t1 = 1;
@@ -352,64 +231,134 @@ export function plotNeeds(style: string, font: number): { axis: number; any: num
 
 /** Returns the width (px) the plot lacks to show every row's Miss whole beside its category (Rows only; 0 otherwise):
  *  fix round 8, finding 1, the visual lets the saved side padding give way by that much and paints again.
- *  Fix round 10, fix 1: the period axis gives way to data labels. Where the plot is tall enough for the axis, the plot is
- *  painted with it; unless that already labels every gap and the last value, it is painted again without the axis, and the
- *  axis stays only where the plot with it prints at least as many gap labels and the last value as the plot without it.
- *  Fix round 11, R2: that holds for Lines too, whose gap labels no longer need the axis to exist.
- *  The marks are bound (p.bind) once, for the painting that is kept. */
+ *  Fix round 11, R1/R2: a Lines or Columns plot is laid out once, from plotPlan; the marks are bound (p.bind) as painted. */
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
     if (p.style === "rows") return paintRows(parent, rows, p);
-    let bound: [SVGElement, PaintedRow][] = [];
-    const first = paintPlot(parent, rows, p, true, (n, r) => bound.push([n, r]));
-    if (first.axis && !first.complete) {
-        const alt = document.createElement("div"), later: [SVGElement, PaintedRow][] = [];
-        const second = paintPlot(alt, rows, p, false, (n, r) => later.push([n, r]));
-        if (second.gaps > first.gaps || second.last > first.last) { parent.replaceChildren(...Array.from(alt.childNodes)); bound = later; }
-    }
-    for (const [n, r] of bound) p.bind(n, r);
+    paintPlot(parent, rows, p, plotPlan(rows, p));
     return 0;
 }
-/** One painting of a Lines or Columns plot. `allowAxis` false paints it without the period axis whatever its height.
- *  Returns the gap labels and last-value label printed, whether the axis is drawn, and `complete`: nothing a painting
- *  without the axis could add (every gap labelled, Columns; the last value labelled or not asked for). */
-function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, allowAxis: boolean, bind: (node: SVGElement, row: PaintedRow) => void):
-    { gaps: number; last: number; axis: boolean; complete: boolean } {
+
+/** Fix round 11, R1: a gap label in the label band: its period, text, anchor x and box edges. */
+interface BandLabel { i: number; text: string; x: number; l: number; r: number }
+/** Fix round 11, R1: the paint-free layout of a Lines or Columns plot. */
+interface PlotPlan {
+    width: number; height: number; columns: boolean; font: number; lineH: number; n: number; tight: boolean;
+    band: boolean; bandBottom: number; bandY: number; top: number; bottom: number; periodAxis: boolean; axisRoom: boolean;
+    ticks: number[]; step: number; tickText: string[];
+    chartLeft: number; chartRight: number; cell: number; x: (i: number) => number; y: (v: number) => number;
+    labels: BandLabel[]; last: { text: string; x: number; y: number; w: number } | null;
+}
+type PlanOptions = Pick<PaintOptions, "width" | "height" | "font" | "style" | "axis" | "density" | "labelLast">;
+/** Fix round 11, R1: what a Lines or Columns plot prints is decided from the room alone, from lengths that do not move with
+ *  the value scale.
+ *  - Gap labels sit in a label band across the top of the plot: one label line plus its clearance (lineH + 2 px, the
+ *    height of the old Columns value lane). Each label is centred on its period (shifted to stay inside the band's ends).
+ *    The printed set is the longest prefix of one fixed order (largest absolute gap first, ties the later period first,
+ *    at most the Label density quota) whose labels stand 1 px clear of each other inside the band. Nothing in that test
+ *    depends on where a mark sits at this scale, and every period's x moves apart as the card widens, so a wider card
+ *    prints every label a narrower one does and a taller card prints the same labels.
+ *  - Lines: the last value has one fixed slot, right of the line's end (the plot's right edge leaves room for it), at its
+ *    point's height kept inside the plot; it prints wherever the plot is drawn.
+ *  - The value axis leaves room for its widest tick label over every tick count the plot can choose (2 to 8), and the
+ *    label text takes its units and digits from the finest tick set, so neither moves as the card grows taller.
+ *  - Vertical room goes in priority order as the card grows: the marks; the band (where the marks keep at least one font
+ *    height below it); the period axis (as before, 1.5 lines of plot left with it). The axis is laid out in the room left
+ *    after the labels (R2): a Lines axis whose period-label insets would print fewer gap labels, or lose the last value,
+ *    is not drawn. Columns' axis takes no width, so it never costs a label. */
+function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
     const width = Math.max(60, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
-    const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3);
-    const svg = node(parent, "svg", { width, height, role: "group", "aria-label": p.text("accessible") });
+    const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const vals: number[] = [];
     for (const r of rows) {
         if (columns) { if (r.gap !== null) vals.push(r.gap); }
         else { if (r.actual !== null) vals.push(r.actual); if (r.forecast !== null) vals.push(r.forecast); }
     }
     const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-    let lane = columns ? lineH + 2 : 0;
     const topPad = Math.ceil(font * .5) + 2;
-    // Fix round 3 (axis room): a short plot (under 120 px, e.g. a 200x150 tile) keeps 6 px, not 12, between the
-    // plot and the period labels and sets their baseline 4 px from the edge; at 200x150 the data area grows
-    // from 48 to 54 px of an 84 px plot (measured).
+    // Fix round 3 (axis room): a short plot (under 120 px, e.g. a 200x150 tile) keeps 6 px, not 12, between the plot and
+    // the period labels and sets their baseline 4 px from the edge.
     const tight = height < 120, gap = tight ? 6 : 12;
-    let top = topPad + lane, bottom = height - lineH - 12 - lane;
-    if (tight) bottom = height - lineH - gap - lane;
-    if (bottom - top < lineH * 2.5) { lane = 0; top = topPad; bottom = height - lineH - gap; }
-    // Too short for a period axis: drop it rather than clip it (fix round 10, fix 1: or painted without it, see paint).
-    const periodAxis = allowAxis && bottom - top >= lineH * 1.5;
-    if (!periodAxis) bottom = height - 4;
+    const bandBottom0 = lineH + 2, bandTop = bandBottom0 + 4;
+    const band = height - 4 - bandTop >= font;
+    const top = band ? bandTop : topPad;
+    // Too short for a period axis: drop it rather than clip it.
+    const axisRoom = height - lineH - gap - top >= lineH * 1.5;
+    const fine = niceTicks(lo, hi, 8);
+    const refAxis = p.axis(fine.ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0), fine.step);
+    let reserve = 0;
+    for (let k = 2; k <= 8; k++) { const t = niceTicks(lo, hi, k); for (const s of refAxis.ticks(t.ticks, t.step)) reserve = Math.max(reserve, measure(s, font)); }
+    // Item 3: the caller drops tick labels instead of switching units when the widest is wider than 40% of the plot.
+    const fits = reserve <= width * .4;
+    const base = (ticksOn: boolean) => (ticksOn ? Math.ceil(reserve) : 0) + 8;
+    // Item 8: every period label is middle-anchored on its point, so with the axis the line plot is inset by half the first
+    // and last labels (capped at a third of the width; unrounded, so the plot widens at every step the card does).
+    const half = (i: number) => !columns && n > 1 ? Math.min(measure(rows[i].label, font), width / 3) / 2 + 1 : 0;
+    const last = rows[n - 1];
+    const lastText = !columns && p.labelLast && last && last.actual !== null ? refAxis.value(last.actual) : null;
+    const lastW = lastText === null ? 0 : measure(lastText, font, true);
+    const lastVm = lastText === null ? null : vmetrics(lastText, font, true);
+    const cands: { i: number; gap: number; text: string; w: number }[] = [];
+    rows.forEach((r, i) => {
+        if (r.gap === null || (!columns && (r.actual === null || r.forecast === null))) return;
+        const text = refAxis.gap(r.gap);
+        cands.push({ i, gap: r.gap, text, w: measure(text, font, true) });
+    });
+    const order = cands.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
+    const widest = Math.max(0, ...order.map(c => c.w));
+    const geometry = (axis: boolean, ticksOn: boolean) => {
+        const chartLeft = Math.max(base(ticksOn), axis ? half(0) : 0);
+        const chartRight = width - (columns ? 2 : Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7));
+        const cell = (chartRight - chartLeft) / Math.max(1, columns ? n : n - 1);
+        const x = (i: number) => columns ? chartLeft + (i + .5) * cell : n < 2 ? (chartLeft + chartRight) / 2 : chartLeft + i * cell;
+        const labels: BandLabel[] = [];
+        if (band) {
+            const quota = labelQuota(p.density, chartRight - chartLeft, widest, order.length);
+            const bl = chartLeft - 2, br = columns ? width - 1 : chartRight + 3;
+            for (const c of order) {
+                if (labels.length >= quota) break;
+                let l = x(c.i) - c.w / 2;
+                l += Math.max(0, bl - l) - Math.max(0, l + c.w - br);
+                // The first label that cannot stand ends the prefix.
+                if (l < bl - .01 || l + c.w > br + .01 || labels.some(o => Math.min(o.r, l + c.w) - Math.max(o.l, l) > -1)) break;
+                labels.push({ i: c.i, text: c.text, x: l + c.w / 2, l, r: l + c.w });
+            }
+        }
+        return { chartLeft, chartRight, cell, x, labels };
+    };
+    // Fix round 7, finding 2 / round 8, finding 3: the last value's measured extent stays inside the svg, and above the
+    // period labels where the axis is drawn.
+    const lastLimit = (axis: boolean) => axis ? height - Math.max(tight ? 4 : 6, Math.ceil(font * .3)) - font * .95 - 2 : height - 1;
+    const lastFits = (axis: boolean) => !!lastVm && lastLimit(axis) - lastVm.descent >= 1 + lastVm.ascent;
+    // Fix round 11 (R1/R2): both axes are priority 4, so each is drawn only where it costs no gap label and not the last
+    // value. Without either axis the plot is widest, so it prints the most; the first arrangement (period axis and value
+    // ticks, period axis only, value ticks only) that prints as much is used.
+    const bare = geometry(false, false), bareLast = lastFits(false);
+    let g = bare, periodAxis = false, ticksOn = false;
+    for (const [axis, t] of [[true, true], [true, false], [false, true]] as const) {
+        if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;
+        const gi = geometry(axis, t);
+        if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; }
+    }
+    const bottom = periodAxis ? height - lineH - gap : height - 4;
     const { ticks, step } = niceTicks(lo, hi, Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1)));
-    const axis = axisFor(p, ticks, step, width * .4);
-    const tickText = ticks.map((t, i) => axis.fits ? axis.labels[i] : "");
-    // Item 8: every period label is middle-anchored on its point, so the line plot is inset by half the
-    // first and last labels (capped) and they need not be dropped or shifted onto a neighbour.
-    const n = rows.length;
-    const half = (i: number) => periodAxis && !columns && n > 1 ? Math.ceil(Math.min(measure(rows[i].label, font), width / 3) / 2) + 1 : 0;
-    const chartLeft = Math.max(Math.ceil(Math.max(0, ...tickText.map(t => measure(t, font)))) + 8, half(0));
-    const chartRight = width - (columns ? 2 : Math.max(6, half(n - 1)));
-    const d0 = ticks[0], d1 = ticks[ticks.length - 1];
-    const y = linear(d0, d1, bottom, top);
-    const cell = (chartRight - chartLeft) / Math.max(1, columns ? n : n - 1);
-    const x = (i: number) => columns ? chartLeft + (i + .5) * cell : n < 2 ? (chartLeft + chartRight) / 2 : chartLeft + i * cell;
+    const tickLabels = refAxis.ticks(ticks, step);
+    const y = linear(ticks[0], ticks[ticks.length - 1], bottom, top);
+    let lastAt: PlotPlan["last"] = null;
+    if (lastText !== null && lastVm && lastFits(periodAxis) && last.actual !== null) {
+        const yy = Math.min(Math.max(y(last.actual) + font * .35, 1 + lastVm.ascent), lastLimit(periodAxis) - lastVm.descent);
+        lastAt = { text: lastText, x: g.chartRight + 6, y: yy, w: lastW };
+    }
+    return { width, height, columns, font, lineH, n, tight, band, bandBottom: band ? bandBottom0 : 0, bandY: Math.ceil(font * .95) + 1, top, bottom,
+        periodAxis, axisRoom, ticks, step, tickText: ticks.map((t, i) => ticksOn ? tickLabels[i] : ""),
+        chartLeft: g.chartLeft, chartRight: g.chartRight, cell: g.cell, x: g.x, y, labels: g.labels, last: lastAt };
+}
+
+/** One painting of a Lines or Columns plot from its plan. */
+function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan): void {
+    const { width, height, columns, font, n, tight, top, bottom, periodAxis, ticks, tickText, chartLeft, chartRight, cell, x, y } = q;
+    const svg = node(parent, "svg", { width, height, role: "group", "aria-label": p.text("accessible") });
     const placer = new Placer();
     const tickOrder = ticks.map((t, i) => i).sort((a, b) => Number(ticks[b] === 0) - Number(ticks[a] === 0));
     for (const i of tickOrder) {
@@ -418,22 +367,27 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
         if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= height) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
+    // Fix round 11, R1: the band labels are settled before anything else is placed, so no caption or axis label can take
+    // their room; they are drawn last, above the marks.
+    const bandBox = (b: BandLabel): Box => ({ l: b.l, t: q.bandY - font * .95, r: b.r, b: q.bandY + font * .3 });
+    for (const b of q.labels) placer.add(bandBox(b));
     const barWidth = Math.max(.5, cell * .7);
-    const bars: Box[] = [];
     if (columns) {
         // Item 7 (fix round 3): the caption is drawn before the bars, so it must not sit where a bar will paint
         // over it. Candidates: above the zero line at the left, then right, then below it left, right; a box
         // that meets any bar (1 px pad) is rejected; with no free spot the caption is omitted (the legend and
         // each bar's aria-label still state the formula).
+        const bars: Box[] = [];
         const zy = y(0), cf = Math.max(9, Math.round(font * .85));
         rows.forEach((r, i) => { if (r.gap !== null) { const yy = y(r.gap); bars.push({ l: x(i) - barWidth / 2, r: x(i) + barWidth / 2, t: Math.min(yy, zy), b: Math.max(yy, zy + 1) }); } });
         const avoid = (b: Box) => bars.some(o => Math.min(o.r, b.r + 1) - Math.max(o.l, b.l - 1) > 0 && Math.min(o.b, b.b + 1) - Math.max(o.t, b.t - 1) > 0);
         const below = zy + cf * .95 + 3;
         const spots: [number, number, "start" | "end"][] = [[chartLeft + 2, zy - 4, "start"], [chartRight - 2, zy - 4, "end"]];
-        if (below + cf * .3 <= bottom + lane) spots.push([chartLeft + 2, below, "start"], [chartRight - 2, below, "end"]);
+        if (below + cf * .3 <= bottom) spots.push([chartLeft + 2, below, "start"], [chartRight - 2, below, "end"]);
         for (const [cx, cy, anchor] of spots) {
-            // Item 6 (fix round 4): never half-drawn above the plot (all-negative gaps put the zero line at the top).
-            if (cy - cf * .95 < 0) continue;
+            // Item 6 (fix round 4): never half-drawn above the plot (all-negative gaps put the zero line at the top); fix
+            // round 11, R1: nor in the label band.
+            if (cy - cf * .95 < q.bandBottom) continue;
             if (label(svg, p.text("forecast"), cx, cy, { cls: "fg-zero-caption", color: p.forecastText, font: cf, anchor, placer, bounds: [chartLeft, chartRight], avoid })) break;
         }
     }
@@ -446,55 +400,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
     const connect = !columns && !p.hc && n > 1 && cell >= 4;
     const isolated = (i: number, key: "actual" | "forecast") => rows[i][key] !== null && (i === 0 || rows[i - 1][key] === null) && (i === n - 1 || rows[i + 1][key] === null);
     const last = rows[n - 1];
-    let lastLabel: [string, number, number] | null = null;
-    let lastCandidate: LastCandidate | null = null;
-    // Item 2: a label box is rejected when either polyline, a gap connector or a dot passes through it (padded
-    // for stroke width). Item 6 (fix round 4): gap labels use the same test.
-    const segs: number[][] = [], dots: number[][] = [];
-    if (!columns) {
-        const showDots = n <= (chartRight - chartLeft) / 3;
-        for (const key of ["actual", "forecast"] as const) {
-            for (let i = 1; i < n; i++) {
-                const a = rows[i - 1][key], b = rows[i][key];
-                if (a !== null && b !== null) segs.push([x(i - 1), y(a), x(i), y(b)]);
-            }
-        }
-        if (connect) rows.forEach((r, i) => { if (r.actual !== null && r.forecast !== null && r.actual !== r.forecast) segs.push([x(i), y(r.actual), x(i), y(r.forecast)]); });
-        rows.forEach((r, i) => {
-            if (r.actual !== null && (showDots || i === n - 1 || isolated(i, "actual"))) dots.push([x(i), y(r.actual), i === n - 1 ? 5.5 : 3]);
-            if (r.forecast !== null && isolated(i, "forecast")) dots.push([x(i), y(r.forecast), 4]);
-        });
-    }
-    const pad = 1.5;
-    // Fix round 6, item 4: marks indexed by x, so a label spot is tested against the marks near it only.
-    const segIndex = new XIndex<number[]>(), dotIndex = new XIndex<number[]>();
-    for (const sg of segs) segIndex.add(sg, Math.min(sg[0], sg[2]), Math.max(sg[0], sg[2]));
-    for (const d of dots) dotIndex.add(d, d[0] - d[2], d[0] + d[2]);
-    const avoid = (b: Box) => {
-        const q = { l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad };
-        return segIndex.some(q.l, q.r, sg => segmentHitsBox(sg[0], sg[1], sg[2], sg[3], q)) ||
-            dotIndex.some(q.l, q.r, ([cx, cy, r]) => cx + r > q.l && cx - r < q.r && cy + r > q.t && cy - r < q.b);
-    };
-    if (!columns && last && last.actual !== null) {
-        const lx = x(n - 1), ly = y(last.actual);
-        if (p.labelLast) {
-            // Above and below the point are preferred, left of it last; no free spot = no label (the value stays
-            // in the tooltip and the mark's aria-label). Fix round 6, item 2: placed in the gap labels' solve below.
-            // Fix round 6, item 2: then further above and below (three quarters and one and a half label heights out), so
-            // the solve can move the label off a gap label's only free spot.
-            // Fix round 7, finding 2: a spot whose em box would end past the svg's bottom edge is no spot: a descender ("kg",
-            // "p", "y") lost its last pixel row there. Fix round 8, finding 3: judged by this label's measured extent at the
-            // spot (the font's em box and the text's ink, whichever is larger), not a rounded-up .3 em, which dropped a
-            // label whose whole em box fitted.
-            const lastValue = axis.value(last.actual), vm = vmetrics(lastValue, font, true);
-            const spots = ([[lx - 6, ly - 11], [lx - 6, ly + font + 7], [lx - 9, ly + font * .35], [lx - 6, ly - 11 - font * .75],
-                [lx - 6, ly + font + 7 + font * .75], [lx - 6, ly - 11 - font * 1.5], [lx - 6, ly + font + 7 + font * 1.5]] as [number, number][])
-                .filter(([, ay]) => !(ay - vm.ascent < 0 || ay > bottom + lineH * .2 || ay + vm.descent > height)).map(([ax, ay]) => [ax, ay, "end"] as SpotSpec);
-            lastCandidate = { text: lastValue, spots,
-                spec: { cls: "fg-last", color: p.ink, font, bold: true, anchor: "end", numeric: true, placer, bounds: [chartLeft, width], avoid } };
-        }
-        lastLabel = [p.color(last), lx, ly];
-    }
+    const lastDot: [string, number, number] | null = !columns && last && last.actual !== null ? [p.color(last), x(n - 1), y(last.actual)] : null;
     // Period axis: the last period always first, then every stride-th period back from it.
     // A short label (e.g. "MMM yyyy") is never cut to a stub: the cap is a third of the plot or half the
     // visual, whichever is wider; fewer labels are drawn instead (item 8 follow-up).
@@ -546,107 +452,52 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, all
                 "stroke-dasharray": key === "forecast" ? "4 3" : "none", class: `fg-${key}-line` });
         }
     }
-    const gapCandidates: GapCandidate[] = [];
     rows.forEach((r, i) => {
         const group = node(svg, "g");
-        const left = columns ? x(i) - cell / 2 : x(i) - cell / 2;
-        node(group, "rect", { x: Math.max(0, left), y: top - lane, width: Math.max(1, Math.min(cell, width - Math.max(0, left))),
-            height: bottom - top + 2 * lane, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
+        const left = x(i) - cell / 2;
+        node(group, "rect", { x: Math.max(0, left), y: top, width: Math.max(1, Math.min(cell, width - Math.max(0, left))),
+            height: bottom - top, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
         if (columns && r.gap !== null) {
             const yy = y(r.gap), zy = y(0);
             const hollow = p.hollowBelow && r.gap < 0;
             node(group, "rect", { x: x(i) - barWidth / 2, y: Math.min(yy, zy), width: barWidth, height: Math.max(1, Math.abs(zy - yy)),
                 rx: barWidth > 6 ? 1.5 : 0, fill: hollow ? p.surface : p.color(r), "fill-opacity": p.hc || hollow ? 1 : .9,
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
-            // Fix round 5, item 6: a bar's value is a candidate at every size (it used to need the value lane, so a
-            // small card labelled nothing). Beyond the bar's end (centred, then flush with either bar edge), then beside
-            // the bar straddling its end, right then left, at every box position on the end in 1 px steps (the contact
-            // sheet showed a bar running to the svg edge, with no room beyond it, left unlabelled while room stood
-            // beside it). Each spot must clear every bar and stay 1 px inside the svg (columnGap), so a label wider than
-            // its cell sits only where the neighbouring bars leave room. Beyond the end the box clears the bar by 1.2 px
-            // (the bar test pads 1 px; the old baseline put a positive label's box 0.4 px into its bar).
-            const end = r.gap >= 0 ? Math.min(yy, zy) : Math.max(yy, zy);
-            const beyond = r.gap >= 0 ? end - font * .3 - 1.2 : end + font * .95 + 1.2;
-            const spots: GapCandidate["spots"] = [[x(i), beyond, "middle"], [x(i) - barWidth / 2, beyond, "start"],
-                [x(i) + barWidth / 2, beyond, "end"]];
-            // Fix round 6, item 11: a label beside its bar stays attached to the bar end (a spot the svg edge would push
-            // off the end is dropped, no longer clamped) and gets a short leader from the bar's side, so it never reads
-            // as the neighbouring bar's label.
-            const inside = (yb: number) => yb - font * .95 - 1.2 >= 0 && yb + font * .3 + 1.2 <= height;
-            // The bar end stays within the label's own glyph height (its ink runs .8 em above the baseline, .2 below).
-            const ybs: number[] = [];
-            for (let yb = end - font * .2; yb <= end + font * .8; yb += 1) if (inside(yb)) ybs.push(yb);
-            for (const yb of ybs) spots.push([x(i) + barWidth / 2 + 7, yb, "start", x(i) + barWidth / 2, end], [x(i) - barWidth / 2 - 7, yb, "end", x(i) - barWidth / 2, end]);
-            // Last, flush against the bar's side at its end (2.5 px, no room for a leader): where a neighbouring bar
-            // leaves no room for the leader, the label still reads as this bar's by touching its end.
-            for (const yb of ybs) spots.push([x(i) + barWidth / 2 + 2.5, yb, "start"], [x(i) - barWidth / 2 - 2.5, yb, "end"]);
-            gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots });
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
         if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
         // Item 4 (fix round 3): the highlighted last Actual dot lives inside its own row's bound group, so a
         // click, hover or context menu on it carries that row's identity. The last group is painted last.
-        if (lastLabel && i === n - 1) node(group, "circle", { cx: lastLabel[1], cy: lastLabel[2], r: 4, fill: lastLabel[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
-        bind(group, r);
+        if (lastDot && i === n - 1) node(group, "circle", { cx: lastDot[1], cy: lastDot[2], r: 4, fill: lastDot[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
+        p.bind(group, r);
     });
-    // Item 6 (fix round 4): gap labels by Label density, the largest gaps first. Columns label each bar's end;
-    // Lines label each period's gap beside its connector (right, left, above, below), clear of both lines, the
-    // connectors, every marker and every label already placed (axis ticks, periods, the last-actual label).
-    // Fix round 11, R2: Lines gap labels are candidates whether or not the period axis is drawn (since ed7a756 they were
-    // built only with the axis, so the axis decided whether a Lines card printed any gap label at all).
-    if (!columns) rows.forEach((r, i) => {
-        if (r.gap === null || r.actual === null || r.forecast === null) return;
-        const ya = y(r.actual), yf = y(r.forecast), mid = (ya + yf) / 2 + font * .35;
-        // Fix round 5, item 4: side offsets that grow with the period spacing, as well as the fixed 6 px. With 6 px
-        // alone, a growing card's lines (whose run beside the connector scales with the card) crossed a label that
-        // fitted at a smaller size, so the larger card showed fewer labels. Nearest first; right side, then left.
-        // (Capped at two label heights, so a label on a sparse series still sits by its own connector.)
-        const offsets = [6, cell * .3, cell * .4, cell * .5].map(o => Math.min(o, font * 2)).filter((o, k, all) => o >= 6 && all.slice(0, k).every(q => Math.abs(q - o) >= 1));
-        // Then above and below the connector; then, on a connector at least two labels tall, beside its upper and
-        // lower quarters (a growing card lengthens connectors, so it gains places rather than losing them).
-        const side = (yy: number): [number, number, "start" | "end"][] => [...offsets.map(o => [x(i) + o, yy, "start"] as [number, number, "start"]),
-            ...offsets.map(o => [x(i) - o, yy, "end"] as [number, number, "end"])];
-        const quarters = Math.abs(ya - yf) >= font * 2.5 ? [...side(ya + (yf - ya) * .25 + font * .35), ...side(ya + (yf - ya) * .75 + font * .35)] : [];
-        // Above and below also step further out with the spacing, for the same reason as the side offsets.
-        const lifts = [0, Math.min(cell * .3, font * .75), Math.min(cell * .6, font * 1.5)].filter((o, k, all) => k === 0 || o >= 2 && o - all[k - 1] >= 1);
-        gapCandidates.push({ i, gap: r.gap, text: axis.gap(r.gap), spots: [...side(mid),
-            ...lifts.flatMap(o => [[x(i), Math.min(ya, yf) - 7 - o, "middle"], [x(i), Math.max(ya, yf) + font * .95 + 5 + o, "middle"]] as [number, number, "middle"][]),
-            ...quarters,
-            // Fix round 6, item 2: last, beside the connector three quarters of a label height lower and higher, so a label
-            // the last-actual label displaces from its middle spot still has a place by its own connector.
-            ...side(mid + font * .75), ...side(mid - font * .75)] });
-    });
-    const widestGap = Math.max(0, ...gapCandidates.map(c => measure(c.text, font, true)));
-    const quota = labelQuota(p.density, chartRight - chartLeft, widestGap, gapCandidates.length);
-    const lineGap = (c: GapCandidate): LabelSpec => ({ cls: "fg-gaplabel", color: p.textColor(rows[c.i]), font, bold: true, numeric: true,
-        placer, bounds: [chartLeft, chartRight], avoid: (b: Box) => b.t < 0 || avoid(b) });
-    const barIndex = new XIndex<Box>();
-    for (const o of bars) barIndex.add(o, o.l, o.r);
-    const columnGap = (): LabelSpec => ({ cls: "fg-value", color: p.ink, font, bold: true, numeric: true, placer, bounds: [chartLeft - 2, width],
-        avoid: (b: Box) => b.t < 0 || b.b > height || barIndex.some(b.l - 1, b.r + 1, o => Math.min(o.r, b.r + 1) - Math.max(o.l, b.l - 1) > 0 && Math.min(o.b, b.b + 1) - Math.max(o.t, b.t - 1) > 0) });
-    // Fix round 6, item 4: arrangements stop at the labels density 100 would show (the same at every density, so a
-    // lower density still shows the largest labels of a higher one).
-    const ceiling = labelQuota(100, chartRight - chartLeft, widestGap, gapCandidates.length);
-    const { gaps: placed, last: lastText } = placeGapLabels(svg, gapCandidates, quota, columns ? columnGap : lineGap, placer, lastCandidate, ceiling);
-    if (lastText) lastText.setAttribute("data-row", String(n - 1));
-    // Fix round 5, item 1: pointer targets for every data label, above all hit cells, each bound to the label's period.
-    if (lastText) labelTarget(svg, lastText, n - 1, p.surface);
-    for (const el of placed) labelTarget(svg, el, Number(el.getAttribute("data-row")), p.surface);
-    return { gaps: placed.length, last: lastText ? 1 : 0, axis: periodAxis,
-        // Without the axis both styles print at most the quota of the whole svg width.
-        complete: placed.length >= labelQuota(p.density, width, widestGap, gapCandidates.length) && (!lastCandidate || !!lastText) };
+    // Fix round 11, R1: the band labels (Columns: in ink; Lines: in their gap's colour) and the last value in its slot, each
+    // with a pointer target over its box bound to its own period (fix round 5, item 1).
+    for (const b of q.labels) {
+        const el = draw(svg, b.text, { shown: b.text, x: b.x, y: q.bandY, box: bandBox(b) },
+            { cls: columns ? "fg-value" : "fg-gaplabel", color: columns ? p.ink : p.textColor(rows[b.i]), font, bold: true, anchor: "middle" });
+        if (!el) continue;
+        el.setAttribute("data-row", String(b.i));
+        labelTarget(svg, el, b.i, p.surface);
+    }
+    if (q.last) {
+        const el = draw(svg, q.last.text, { shown: q.last.text, x: q.last.x, y: q.last.y, box: { l: q.last.x, t: q.last.y - font * .95, r: q.last.x + q.last.w, b: q.last.y + font * .3 } },
+            { cls: "fg-last", color: p.ink, font, bold: true, anchor: "start" });
+        if (el) {
+            el.setAttribute("data-row", String(n - 1));
+            labelTarget(svg, el, n - 1, p.surface);
+        }
+    }
 }
 
-export type CompleteOptions = Pick<PaintOptions, "width" | "height" | "font" | "hc" | "axis" | "percent" | "text" | "density" | "labelLast">;
+export type CompleteOptions = Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text" | "density" | "labelLast">;
 /** Fix round 11, R3: true where a plot of this size is complete, so the summary may take its expanded form there. Rows:
- *  rowsComplete. Columns and Lines: the plot keeps its period axis and prints every gap label the density allows across
- *  the whole svg width and the last value (counted on a detached painting). */
+ *  rowsComplete. Columns and Lines: the plot has its label band and room for its period axis (R1: the labels and the last
+ *  value no longer depend on the height once the band is drawn, so a plot with both shows all a taller one does). */
 export function plotComplete(style: string, rows: PaintedRow[], o: CompleteOptions): boolean {
     if (style === "rows") return rowsComplete(rows, o);
-    const c = "#000000", p: PaintOptions = { ...o, style, ink: c, muted: c, surface: c, grid: c, forecast: c, actual: c, forecastText: c,
-        hollowBelow: false, color: () => c, shadeAlpha: () => 1, textColor: () => c, bind: () => undefined };
-    const first = paintPlot(document.createElement("div"), rows, p, true, () => undefined);
-    return first.axis && first.complete;
+    const q = plotPlan(rows, { ...o, style });
+    return q.band && q.axisRoom;
 }
 /** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
  *  its scale and Miss (wherever Miss fits the width). The visual uses the expanded summary on a Rows card only where the
