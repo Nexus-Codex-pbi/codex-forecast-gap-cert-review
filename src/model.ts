@@ -63,6 +63,9 @@ export function compute(input: InputRow[]): GapModel {
     // Bias = (sum F - sum A) / |sum A|: positive always means the forecast ran high, whatever the
     // sign of the actual total (fix round 1, F3).
     model.bias = ratio((fSum - aSum) * 100n, aSum < 0n ? -aSum : aSum);
+    // Fix round 9, A3: a nonzero bias whose ratio underflows binary64 keeps its direction from the exact numerator: the
+    // smallest subnormal of that sign, which every surface prints as "+<0.1%" / "−<0.1%" with ran high / ran low.
+    if (model.bias === 0 && fSum !== aSum) model.bias = fSum > aSum ? Number.MIN_VALUE : -Number.MIN_VALUE;
     model.negativeSum = aSum < 0n;
     model.zeroSum = model.paired > 0 && aSum === 0n;
     model.unstable = aSum !== 0n && (aSum < 0n ? -aSum : aSum) * 10n < aAbs;
