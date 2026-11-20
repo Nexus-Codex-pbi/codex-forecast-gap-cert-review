@@ -214,8 +214,10 @@ function spotLayout(text: string, sp: SpotSpec, spec: LabelSpec): Spot | null {
 }
 /** Item 6 (fix round 4): the largest gaps first (ties: the later period first); each takes its first free spot. Fix round
  *  5, item 4: the full arrangement is settled first, independent of the density; a density shows the largest `quota` of
- *  it, so a higher density is a superset of a lower one. Two starting orders are tried, largest first and left to right
- *  (which packs a crowded series evenly); the one that stands more labels is kept (ties: largest first).
+ *  it, so a higher density is a superset of a lower one. Fix round 10, fix 2: the printed labels are the longest prefix
+ *  of that one order whose labels each find a free spot (clear of the labels before it, the marks and the plot edge);
+ *  the first label without one ends the prefix. (The left-to-right order and the skip past a blocked label are gone: a
+ *  growing card could print a smaller label in a larger one's place and lose two.)
  *  Fix round 6, item 9: the give-up pass (drop a placed label when that lets more stand) is removed: over 380 reviewer
  *  cards it changed no outcome, and it cost most of the time at 1,000 rows (item 4).
  *  Fix round 6, item 2: the last-actual label is part of the same solve. Each of its spots (above, below, left of the
@@ -254,24 +256,19 @@ function placeGapLabels(svg: Element, candidates: GapCandidate[], quota: number,
                 if (cs[k] === undefined) cs[k] = !(s.avoid && s.avoid(sp[0].box));
                 if (cs[k]) { room.add(sp[0].box); got.set(c.i, sp); break; }
             }
+            // Fix round 10, fix 2: the longest prefix of the order. The first label with no free spot ends it; no smaller
+            // label is printed past it.
+            if (!got.has(c.i)) break;
             if (got.size >= full) break;
         }
         return got;
     };
 
-    // Arrangements: largest gaps first, and left to right (which packs a crowded series evenly); the one standing
-    // more labels wins, a tie keeping largest first. Each stops at the labels density 100 shows (`full`), so the choice
-    // does not depend on the density quota and a lower density always shows the largest labels of a higher one.
-    // (Fix round 6: a left-to-right pass after the leading largest gaps, and a rank tie-break, were tried and removed;
-    // a differential render of 7,000 cards found neither changed a single label once the solves stop at `full`.)
-    const byPosition = order.slice().sort((a, b) => a.i - b.i);
-    const arrange = (start: Placer): Map<number, Spot> => {
-        if (quota <= 0 || !order.length) return new Map();
-        const best = solve(start, order);
-        if (best.size >= full) return best;
-        const packed = solve(start, byPosition);
-        return packed.size > best.size ? packed : best;
-    };
+    // One arrangement, the fixed order (largest gap first, ties the later period first), stopping at the labels density
+    // 100 shows (`full`), so a lower density always shows the largest labels of a higher one. Fix round 10, fix 2: the
+    // left-to-right arrangement (kept where it stood more labels) is removed with the greedy skip; a printed set is now
+    // always a prefix of the one order, so a card that prints more labels prints every label a card printing fewer does.
+    const arrange = (start: Placer): Map<number, Spot> => quota <= 0 || !order.length ? new Map() : solve(start, order);
     // The last label's trials: every free spot, the base placer already holding ticks and periods.
     let chosen: Spot | null = null, best = new Map<number, Spot>();
     const lastSpots = last ? last.spots.map(sp => spotLayout(last.text, sp, last.spec)).filter((x): x is Spot => x !== null && placer.free(x[0].box)) : [];
