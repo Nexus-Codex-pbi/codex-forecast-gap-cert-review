@@ -1,6 +1,7 @@
 // Number, percent and date formatting for one render. Every Intl formatter is built once per
 // distinct option set and reused for all rows (fix round 1, F10): Number.toLocaleString builds a
 // fresh formatter on each call, which cost several hundred milliseconds at 1,000 rows.
+import { formatModelNumber } from "./shared/numberFormat";
 
 export type NumberFn = (n: number) => string;
 
@@ -95,7 +96,9 @@ export interface TextOptions {
     /** Fix round 5, item 2: mantissa digits (min = max) for an exponent, explicit or forced; axis ticks choose it. */
     mantissa?: number;
 }
-const GENERAL = "#,0.###";
+// Fix round 13, L3: the general number form has no thousands separator (the shared formatter's no-format form; the
+// owner's rule: a separator only where the format has a grouping comma). Axis ticks and display-unit labels read it.
+const GENERAL = "0.###";
 // Named formats (https://learn.microsoft.com/en-us/dax/format-function-dax): General Number has no thousands separator;
 // Standard groups with two decimals; Fixed has two decimals and no separator. Fix round 5, item 3: Currency is resolved
 // per render by currencyFormat (it was the general number form, which printed no currency at all).
@@ -149,7 +152,7 @@ export function standardFormat(raw: string, locale: string | undefined): Standar
         default: return { format: null, hex: { upper: m[1] === "X", width: given ? n : 0 } };
     }
 }
-const COLOUR_TAG = /^(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$/i;
+const COLOUR_TAG =/^(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$/i;
 class Unsupported extends Error {}
 
 function tokenize(format: string): Tok[] {
@@ -238,15 +241,37 @@ export class NumberFormat {
     /** Fix round 6, item 1: X / Xn prints integers in hexadecimal (a non-integer prints the general number form). */
     public readonly hex: { upper: boolean; width: number } | null = null;
     private general: Section | null = null;
+    /** Fix round 13, L3: the format string handed to the shared formatter (null: no format, the general number form) and
+     *  the locale it reads, canonical so that "en-gb" names the same region as "en-GB" (see shared()). */
+    private readonly raw: string | null;
+    private readonly sharedLocale: string | undefined;
+    /** Layer (g), see the constructor. */
+    private readonly unrecorded: boolean;
     constructor(format: string | null | undefined, private F: Formatters) {
-        const key = (format || "").trim().toLowerCase();
+        // Fix round 13, L3: a name is read as the shared formatter reads it, with spaces around it only ("\tPercent" is a
+        // pattern of literal text, as Microsoft's formatter prints it), and a standard string with no space at all.
+        const key = (format || "").replace(/^ +| +$/g, "").toLowerCase();
         let named: string | null | undefined = NAMED[key];
         if (key === "currency") { named = currencyFormat(F.locale); this.currencyKnown = named !== null; named = named ?? GENERAL; }
-        const standard = named === undefined ? standardFormat(format || "", F.locale) : null;
+        const standard = named === undefined && /^[a-z]\d{0,2}$/i.test(format || "") ? standardFormat(format || "", F.locale) : null;
         if (standard) {
             if (standard.hex) { this.hex = standard.hex; named = GENERAL; }
             else { if (standard.currency) this.currencyKnown = standard.format !== null; named = standard.format ?? GENERAL; }
         }
+        // Layer (a): General and General Number are the general number form (no format); the other DAX names expand to
+        // the pattern DAX defines for them (README: named formats), and named Currency to the host region's currency
+        // pattern. A currency this visual cannot name prints the general number form, with the notice (README).
+        this.raw = !format || key === "general" || key === "general number" || !this.currencyKnown ? null
+            : named !== undefined && named !== null && !standard ? named : format;
+        let loc = F.locale;
+        try { loc = F.locale ? Intl.getCanonicalLocales(F.locale)[0] : F.locale; } catch { loc = F.locale; }
+        this.sharedLocale = loc;
+        // Layer (g): forms Microsoft's recorded output never covers and the shared formatter does not read keep this file's
+        // reading: an Excel locale tag ("[$€-407]0.00": the shared formatter reads the tag's 0 as a digit and printed
+        // "[$€-447]2.50" for 42.5) and a fraction ("# ?/?": "43 ?/?"). The oracle has no row with "[$" or "?" outside
+        // quotes; Desktop is to confirm what Power BI prints for them (README, Fix Round 13).
+        const bare = (format || "").replace(/"[^"]*"?|\\./g, "");
+        this.unrecorded = /\[\$|\?/.test(bare);
         const parsed = parse(named ?? (format || GENERAL));
         this.supported = !!parsed;
         this.sections = parsed || (parse(GENERAL) as Section[]);
@@ -273,6 +298,12 @@ export class NumberFormat {
     public zeroPlain(): string { return this.F.nf(0, 0).format(0); }
     public text(n: number, o: TextOptions = {}): string {
         const mode = o.mode ?? "plain";
+        // Fix round 13, L3: a number in the measure's own format (no display units, no axis digits) prints exactly what the
+        // shared formatter prints (src/shared/numberFormat.ts, checked pair by pair against Microsoft's formatter), with
+        // Forecast Gap's own layers on top: a sign it adds is U+2212 (item 9), a signed label carries "+", and a nonzero
+        // value that the format would print as zero keeps this file's "<" form (labels) or more digits (tooltips).
+        if (o.digits === undefined && o.divisor === undefined && !o.unit && !o.forceExp && o.mantissa === undefined && mode !== "tick" &&
+            !this.unrecorded && !(mode !== "plain" && this.roundsAway(n))) return this.shared(n, o.signed === true);
         const [pos, negative, zeroSection] = this.sections;
         const useNeg = n < 0 && !!negative && !negative.empty;
         const s = useNeg ? negative : pos;
@@ -301,6 +332,70 @@ export class NumberFormat {
             return this.zeroText(zero || pos, o);
         }
         return lead + this.wrap(s, this.fixed(s, v, min, max), o);
+    }
+    /** Fix round 13, L3: the shared formatter's text for `n`, kept per instance (one update's formatter); a mark's value
+     *  prints in its label, accessible name and tooltip, and a negative value's text is compared with its magnitude's.
+     *  Zero is not kept (the Map would merge 0 and -0). */
+    private readonly memo = new Map<number, string>();
+    private sharedText(n: number): string {
+        if (n === 0) return formatModelNumber(n, this.raw, this.sharedLocale);
+        let t = this.memo.get(n);
+        if (t === undefined) { t = formatModelNumber(n, this.raw, this.sharedLocale); this.memo.set(n, t); }
+        return t;
+    }
+    /** Fix round 13, L3: the shared formatter's text with this visual's sign layer (see text). */
+    private shared(n: number, signed: boolean): string {
+        let t = this.sharedText(n);
+        if (!Number.isFinite(n)) return t;
+        // Layer (f): a section with neither digits nor text (";" or "";) prints nothing. Power BI prints nothing there
+        // (the oracle records "" for ";", ";;", "";" and "";;0 at -12, 12, -0.5, -1234.5); the shared formatter prints
+        // the number, so this file keeps its own reading.
+        const [s0] = this.sectionFor(n);
+        if (this.raw && !s0.digits && !s0.pre && !s0.post) return "";
+        // Layer (b), item 9: a minus sign the formatter adds is U+2212; a hyphen the author wrote stays. The added sign is
+        // found exactly: the text of -n is the text of |n| with one "-" inserted.
+        if (n < 0) {
+            const p = this.sharedText(-n);
+            let i = 0;
+            while (i < p.length && t[i] === p[i]) i++;
+            if (t[i] === "-" && t.slice(0, i) + t.slice(i + 1) === p) t = t.slice(0, i) + MINUS + t.slice(i + 1);
+            // Where the sign takes a padding digit's place (D6: 51.75 prints "051.75", -51.75 prints "-51.75", as the
+            // oracle records), the texts differ by more than the sign: when the format itself has no hyphen (an exponent's
+            // aside), the first hyphen outside an exponent is the added sign.
+            else if (!/-/.test((this.raw || "").replace(/[Ee]-/g, ""))) t = t.replace(/(^|[^Ee])-/, "$1" + MINUS);
+        }
+        // An exponent's own sign is U+2212 too, unless the format's literal text could itself read "E-<digit>".
+        if (!this.literalExpMinus) t = t.replace(/([Ee])-(?=\d)/g, "$1" + MINUS);
+        // Layer (c): a signed label (gap labels) carries "+" before a positive number its section states in digits.
+        const [s] = this.sectionFor(n);
+        if (signed && n > 0 && s.digits) t = "+" + t;
+        return t;
+    }
+    /** The quoted and escaped literal text of the format handed to the shared formatter (read once per instance), and
+     *  whether it could itself read "E-<digit>". */
+    private pieces: string[] | null = null;
+    private get literalExpMinus(): boolean { return /[Ee]-\d/.test(this.literalPieces().join(" ")); }
+    private literalPieces(): string[] {
+        if (this.pieces) return this.pieces;
+        const f = this.raw || "", out: string[] = [];
+        this.pieces = out;
+        for (let i = 0; i < f.length; i++) {
+            const c = f[i];
+            if (c === "\\") { out.push(f[i + 1] ?? ""); i++; }
+            else if (c === '"' || c === "'") { const e = f.indexOf(c, i + 1); out.push(f.slice(i + 1, e < 0 ? f.length : e)); i = e < 0 ? f.length : e; }
+        }
+        return out;
+    }
+    /** Fix round 13, L3, layer (d): true where the shared formatter prints a nonzero value with no nonzero digit (its
+     *  literal text aside), the case a label prints as "<" and a tooltip prints with more digits, so no value that is not
+     *  zero reads as zero. A section with no digits (literal text only) prints its text. */
+    private roundsAway(n: number): boolean {
+        if (n === 0 || !Number.isFinite(n) || !this.raw || this.hex) return false;
+        const [s] = this.sectionFor(n);
+        if (!s.digits) return false;
+        let t = this.sharedText(n);
+        for (const p of this.literalPieces()) if (p) t = t.split(p).join("");
+        return !/[1-9]/.test(t);
     }
     private hexText(a: number): string {
         const h = this.hex as { upper: boolean; width: number };
@@ -340,18 +435,12 @@ export class NumberFormat {
         // fixed-point decimals of the tick step, so tick 25 printed 3E+01).
         const p = o.mantissa !== undefined ? Math.max(0, Math.min(20, Math.floor(o.mantissa))) : spec ? max : Math.max(0, Math.min(20, o.expDigits ?? 3));
         let [m, exponent] = expParts(a, shift, p);
-        // Fix round 6, item 10: engineering masks. With k > 1 integer placeholders including a '#' ("##0.0E+0") the
-        // exponent is a multiple of k and the mantissa carries 1..k integer digits (12345 -> 12.3E+3); with k zeros only
-        // ("00.0E+0") the mantissa always has k integer digits.
-        const k = spec && s.intPlaces > 1 ? s.intPlaces : 1;
-        if (k > 1 && a !== 0) {
-            const [mm, e0] = expParts(a, shift, 16);
-            let e = s.intHash ? Math.floor(e0 / k) * k : e0 - (k - 1);
-            let v = Number(mm) * Math.pow(10, e0 - e);
-            if (Number(v.toFixed(p)) >= Math.pow(10, k)) { e += s.intHash ? k : 1; v /= s.intHash ? Math.pow(10, k) : 10; }
-            m = v.toFixed(p); exponent = e;
-        }
-        const mantissa = this.F.fixed(k > 1 && !s.intHash ? k : 1, o.mantissa !== undefined ? p : spec ? min : p, p, false).format(Number(m));
+        // Fix round 13, L3 (replaces fix round 6, item 10's engineering masks): Power BI's formatter keeps one significant
+        // integer digit in the mantissa whatever the integer placeholders, and pads it with zeros to the mask's zero
+        // placeholders ("##0.0E+0": 12345 -> 1.2E+4; "00.0E+0": 99.5 -> 01.0E+2; the shared oracle's rows), so an axis
+        // reads like the tooltip beside it.
+        const k = spec ? Math.max(1, s.intZeros) : 1;
+        const mantissa = this.F.fixed(k, o.mantissa !== undefined ? p : spec ? min : p, p, false).format(Number(m));
         // Fix round 6, item 8: one exponent letter, the uppercase E Scientific prints.
         if (!spec) return `${mantissa}E${exponent < 0 ? MINUS : "+"}${Math.abs(exponent)}`;
         return `${mantissa}${spec.ch}${exponent < 0 ? MINUS : spec.plus ? "+" : ""}${String(Math.abs(exponent)).padStart(spec.zeros, "0")}`;

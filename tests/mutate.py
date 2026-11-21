@@ -196,7 +196,9 @@ MUTANTS = [
     ("own-named-fixed-three-digits", F, '"fixed": "0.00"', '"fixed": "0.000"', ("fix5", ["ITEM3-named"])),
     ("I5R3-general-number-grouped", F, '"general number": "0.###"', '"general number": GENERAL', ("fix5", ["ITEM3-named"])),
     ("I5R3-currency-general", F, 'if (key === "currency") { named = currencyFormat(F.locale);', 'if (key === "currency") { named = null;', ("fix5", ["ITEM3-named"])),
-    ("I5R3-literal-sign-back", F, "        if (!s.digits) return s.pre;\n        const lead", "        if (!s.digits) return (n < 0 && !useNeg ? MINUS : o.signed && n > 0 ? \"+\" : \"\") + s.pre;\n        const lead", ("fix5", ["ITEM3-named"])),
+    # Fix round 13, L3: a negative value in a literal-only format now prints "-" before the literal, as Power BI does; the
+    # mutant (was I5R3-literal-sign-back) drops that sign again.
+    ("I5R3-literal-sign-dropped", F, "        const [s0] = this.sectionFor(n);\n", "        const [s0] = this.sectionFor(n);\n        if (!s0.digits && s0.pre) return s0.pre;\n", ("fix5", ["ITEM3-named"])),
     ("I5R3-literal-ticks-kept", F, '    labels = labels.map((l, i) => nf.statesNumber(ticks[i]) ? l : "");\n', "", ("fix5", ["ITEM8-literal-section"])),
     ("I5R3-unknown-currency-silent", V, 'if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");', "", ("fix5", ["ITEM3-currency"])),
     # Item 4: a larger card never shows fewer labels.
@@ -233,7 +235,7 @@ MUTANTS = [
     ("own-density-rounds-down", R, "Math.ceil(capacity * density / 100)", "Math.floor(capacity * density / 100)", ("fix5", ["ITEM8-density-ends"])),
     ("own-microtick-six-digits", F, "const d = Math.max(decimalsFor(step * scale), minDigits);", "const d = Math.min(6, Math.max(decimalsFor(step * scale), minDigits));", ("fix5", ["ITEM8-micro-ticks"])),
     # Fix round 6 (independent Claude review 6 of dcaa6e8). Item 1: .NET standard format strings.
-    ("R6I1-standard-formats-ignored", F, "const standard = named === undefined ? standardFormat(format || \"\", F.locale) : null;", "const standard = null as StandardFormat | null;", ("fix6", ["ITEM1"])),
+    ("R6I1-standard-formats-ignored", F, "const standard = named === undefined && /^[a-z]\\d{0,2}$/i.test(format || \"\") ? standardFormat(format || \"\", F.locale) : null;", "const standard = null as StandardFormat | null;", ("fix6", ["ITEM1"])),  # fix round 13: re-anchored (L3 reads a standard letter as the shared formatter does)
     ("R6I1-N-ungrouped", F, 'case "N": return { format: `#,0${frac(given ? n : 2)}` };', 'case "N": return { format: `0${frac(given ? n : 2)}` };', ("unit", [])),
     ("R6I1-P-unscaled", F, 'case "P": return { format: `#,0${frac(given ? n : 2)}%` };', 'case "P": return { format: `#,0${frac(given ? n : 2)}"%"` };', ("unit", [])),
     ("R6I1-precision-ignored", F, 'case "C": return { format: currencyFormat(locale, given ? n : 2), currency: true };', 'case "C": return { format: currencyFormat(locale, 2), currency: true };', ("fix6", ["ITEM1"])),
@@ -262,7 +264,8 @@ MUTANTS = [
     ("R6I8-zero-in-exponent", F, "        if (labels !== fixed && !explicit) labels = labels.map((l, i) => ticks[i] === 0 && nf.statesNumber(0) ? nf.zeroPlain() : l);\n", "", ("fix6", ["ITEM8"])),
     ("R6I8-lowercase-e", F, "        if (!spec) return `${mantissa}E${exponent < 0 ? MINUS : \"+\"}${Math.abs(exponent)}`;", "        if (!spec) return `${mantissa}e${exponent < 0 ? MINUS : \"+\"}${Math.abs(exponent)}`;", ("fix6", ["ITEM8"])),
     # Item 10: engineering masks; exponents carry no display unit.
-    ("R6I10-engineering-off", F, "const k = spec && s.intPlaces > 1 ? s.intPlaces : 1;", "const k = 1;", ("fix6", ["ITEM10"])),
+    # Fix round 13, L3: engineering notation is gone (Power BI prints one significant integer digit); the mutant now puts it back.
+    ("R6I10-engineering-restored", F, "const k = spec ? Math.max(1, s.intZeros) : 1;", "const k = spec && s.intPlaces > 1 ? s.intPlaces : 1;", ("fix6", ["ITEM10"])),
     ("R6I10-exponent-keeps-unit", F, 'return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), { ...o, unit: "" });', "return lead + this.wrap(s, this.expBody(s, a, s.shift, min, max, o), o);", ("fix6", ["ITEM10"])),
     # Item 11: a label beside its bar has a leader and stays on the bar end.
     # Fix round 11 retired R6I11-no-attached-fallback with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
@@ -338,6 +341,8 @@ MUTANTS = [
     ("R13-L2-rows-legend-returns", V, "if (legendProto && compact && !scrolling) {", "if (legendProto && compact && !scrolling && false) {", ("fix13", ["R13-L2"])),
     ("R13-L2-lines-legend-returns", V, 'if (legendProto) tries.push(["wrap", true]);\n                    tries.push(["wrap", false], ["line", false]);',
      'for (const t of ["wrap", "line"] as const) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);\n                    if (legendProto) tries.push([null, true]);', ("fix13", ["R13-L2"])),
+    ("R13-L3-percent-on-the-old-path", F, 'mode !== "tick" &&\n', 'mode !== "tick" && !/%/.test(this.raw || "") &&\n', ("unit3", ["U6"])),
+    ("R13-L3-locale-tag-to-shared", F, "!this.unrecorded && !(mode", "!(mode", ("fix4", ["ITEM1-custom"])),
 ]
 
 
@@ -345,6 +350,8 @@ MUTANTS = [
 def run(cmd, cwd):
     # Fix round 5: FG_OUT never leaks into a mutant copy, so its build and its suites both use the copy's tests/out.
     env = {k: v for k, v in os.environ.items() if k != "FG_OUT"}
+    # Fix round 13: fix3-unit U6 reads the shared oracle; a copy is not beside _shared, so the folder is named.
+    env.setdefault("FG_SHARED", str(ROOT.parent / "_shared"))
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env=env)
 
 

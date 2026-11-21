@@ -73,18 +73,22 @@ def ticks_of(page):
 # ---------------- Item 1: .NET standard numeric format strings ----------------
 SYM = {"en-US": "$", "en-GB": "£", "en-AU": "$"}
 # (format, Actual text for 1234.5, Forecast text for 1000, tick pattern); {s} = the locale's currency symbol.
+# Fix round 13, L3: the accessible-name texts are the shared formatter's, which match Power BI's recorded output
+# (_shared/tests/numberFormat.sweep.oracle.json.gz): P puts a space before % ("P1" 0.5 -> "50.0 %"); D keeps a fraction
+# ("D" 1234.5678 -> "1234.5678"); X prints a fraction in hexadecimal ("X" 1234.5678 -> "4D2.915B573EAB4"). Ticks keep
+# this file's patterns (axis ticks stay on format.ts's own digits).
 STD = [
     ("C", "{s}1,234.50", "{s}1,000.00", r"^−?{s}[\d,]+\.\d\d$"),
     ("C0", "{s}1,235", "{s}1,000", r"^−?{s}[\d,]+$"),
     ("c2", "{s}1,234.50", "{s}1,000.00", r"^−?{s}[\d,]+\.\d\d$"),
     ("N2", "1,234.50", "1,000.00", r"^−?[\d,]+\.\d\d$"),
     ("N0", "1,235", "1,000", r"^−?[\d,]+$"),
-    ("P1", "123,450.0%", "100,000.0%", r"^−?[\d,]+\.\d%$"),
+    ("P1", "123,450.0 %", "100,000.0 %", r"^−?[\d,]+\.\d%$"),
     ("F2", "1234.50", "1000.00", r"^−?\d+\.\d\d$"),
     ("E3", "1.235E+003", "1.000E+003", r"^−?\d\.\d{3}E[+−]\d{3}$"),
     ("G", "1234.5", "1000", r"^−?\d+(\.\d+)?$"),
-    ("D", "1235", "1000", r"^−?\d+$"),
-    ("X", "1,234.5", "3E8", r"^[0-9A-F]+$"),
+    ("D", "1234.5", "1000", r"^−?\d+$"),
+    ("X", "4D2.8", "3E8", r"^[0-9A-F]+$"),
 ]
 
 
@@ -335,8 +339,11 @@ def item8(page):
 @check("ITEM10-engineering-masks-and-unitless-exponents")
 def item10(page):
     bad = []
-    for fmt, a, f, wa, wf in (("##0.0E+0", 12345, 12000, "12.3E+3", "12.0E+3"), ("##0.0E+0", 0.0137, 0.002, "13.7E" + M + "3", "2.0E" + M + "3"),
-                              ("##0.00E+00", 1234567, 98765, "1.23E+06", "98.77E+03")):
+    # Fix round 13, L3: Power BI does not print engineering notation for these masks: one significant integer digit,
+    # padded to the mask's integer zeros (oracle: "##0.0E+0" 1234567 -> "1.2E+6", "00.0E+0" 99.5 -> "01.0E+2"). The
+    # expected texts below are the shared formatter's (oracle-checked) with this visual's U+2212 for the exponent sign.
+    for fmt, a, f, wa, wf in (("##0.0E+0", 12345, 12000, "1.2E+4", "1.2E+4"), ("##0.0E+0", 0.0137, 0.002, "1.4E" + M + "2", "2.0E" + M + "3"),
+                              ("##0.00E+00", 1234567, 98765, "1.23E+06", "9.88E+04")):
         for style in ("lines", "columns", "rows"):
             mount(page, cfg(style, (720, 400), rows=[dict(category="A", actual=a, forecast=f), dict(category="B", actual=a * .5, forecast=f * 1.5)],
                             formats={"actual": fmt, "forecast": fmt}))
@@ -345,8 +352,10 @@ def item10(page):
                 bad.append((fmt, style, got.get("Actual"), got.get("Forecast"), wa, wf))
             for v, t in ticks_of(page):
                 m = re.match(r"^−?(\d+)\.\d+E([+−])(\d+)$", t or "")
-                if t and t != "0" and not t.startswith("0.0") and (not m or int(m.group(3)) % 3 or not 1 <= len(m.group(1)) <= 3):
-                    bad.append((fmt, style, "tick not engineering", v, t))
+                if t and t != "0" and not t.startswith("0.0") and (not m or len(m.group(1)) != 1 or m.group(1) == "0"):
+                    bad.append((fmt, style, "tick not one significant integer digit", v, t))
+                elif m and abs(read_value(t) - float(v)) > abs(float(v)) * .051:
+                    bad.append((fmt, style, "tick states another value", v, t))
     for fmt, units, a, f in (("0.0E+0", "thousands", 88000, 1370), ("Currency", "billions", 8e299, 1e299), ("0.0", "billions", 3e25, 1e25)):
         for style in ("lines", "columns", "rows"):
             mount(page, cfg(style, (720, 400), rows=[dict(category="A", actual=a, forecast=f), dict(category="B", actual=a * .5, forecast=f * .4)],

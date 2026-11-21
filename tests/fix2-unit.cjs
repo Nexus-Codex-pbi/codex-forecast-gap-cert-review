@@ -57,21 +57,26 @@ ok(Fm.scaledNumber("0", F, none, 0, 0, true)(141) === "+141", "signed gap +141")
 // (format, value, expected text with {s} for the locale's currency symbol). Written by hand from the .NET standard
 // numeric format strings page; negatives use U+2212 (the visual's one minus sign), exponent signs likewise.
 const SYM = { "en-US": "$", "en-GB": "£", "en-AU": "$" };
+// Fix round 13, L3: four rows now read as Power BI prints them (the shared oracle), not as the .NET page does: C puts a
+// negative in parentheses in en-US and a minus sign in en-GB and en-AU ({n}: the oracle prints "($1,234.57)" and
+// "-£1,234,567.89"), P puts a space before the percent sign, and Gn keeps n significant digits ("G6" at 9876543.21
+// prints "9.87654e+6" in the oracle).
+const NEG = { "en-US": ["(", ")"], "en-GB": ["−", ""], "en-AU": ["−", ""] };
 const STD = [
-    ["C", 1234.5, "{s}1,234.50"], ["C0", 1234.5, "{s}1,235"], ["c2", 1234.5, "{s}1,234.50"], ["C", -1234.5, "−{s}1,234.50"],
+    ["C", 1234.5, "{s}1,234.50"], ["C0", 1234.5, "{s}1,235"], ["c2", 1234.5, "{s}1,234.50"], ["C", -1234.5, "{n}{s}1,234.50{/n}"],
     ["C3", 0.5, "{s}0.500"],
     ["N2", 1234.5, "1,234.50"], ["N0", 1234.5, "1,235"], ["N", 1234567.891, "1,234,567.89"], ["n1", -1234.56, "−1,234.6"],
     ["F2", 1234.5, "1234.50"], ["F", 0.125, "0.13"], ["F0", 2.5, "3"], ["f3", 1234567.5, "1234567.500"],
-    ["P1", 0.25, "25.0%"], ["P", 0.1234, "12.34%"], ["P0", 0.5, "50%"], ["p2", 12.5, "1,250.00%"],
+    ["P1", 0.25, "25.0 %"], ["P", 0.1234, "12.34 %"], ["P0", 0.5, "50 %"], ["p2", 12.5, "1,250.00 %"],
     ["E3", 1234.5, "1.235E+003"], ["e3", 1234.5, "1.235e+003"], ["E", 1234.5, "1.234500E+003"], ["E2", 0.000123, "1.23E−004"],
-    ["G", 1234.5, "1234.5"], ["G", 0.25, "0.25"], ["g", -1234.5, "−1234.5"], ["G5", 1234567, "1234567"],
+    ["G", 1234.5, "1234.5"], ["G", 0.25, "0.25"], ["g", -1234.5, "−1234.5"], ["G5", 1234567, "1.2346e+6"],
     ["D", 1234, "1234"], ["D6", 1234, "001234"], ["d", -42, "−42"],
     ["X", 255, "FF"], ["x4", 255, "00ff"], ["X", 3054, "BEE"], ["X8", 0, "00000000"],
 ];
 for (const loc of Object.keys(SYM)) {
     const FL = new Fm.Formatters(loc);
     for (const [fmt, v, want0] of STD) {
-        const want = want0.replace("{s}", SYM[loc]);
+        const want = want0.replace("{s}", SYM[loc]).replace("{n}", NEG[loc][0]).replace("{/n}", NEG[loc][1]);
         const got = new Fm.NumberFormat(fmt, FL).text(v);
         ok(got === want, `std ${loc} ${fmt} ${v}: got ${got}, want ${want}`);
     }
@@ -110,9 +115,10 @@ const t8 = (ticks, step) => Fm.tickTexts(new Fm.NumberFormat("0.00", F), ticks, 
 ok(t8([0, 5e-10, 1e-9], 5e-10) === "0.0000000000|0.0000000005|0.0000000010", `3e-9 axis fixed: ${t8([0, 5e-10, 1e-9], 5e-10)}`);
 ok(t8([0, 5e-22, 1e-21], 5e-22) === "0|5.0E−22|1.0E−21", `exponent axis: zero is 0, uppercase E: ${t8([0, 5e-22, 1e-21], 5e-22)}`);
 
-// ---- fix round 6, item 10: engineering masks; an exponent carries no display units ----
-for (const [fmt, v, o, want] of [["##0.0E+0", 12345, {}, "12.3E+3"], ["##0.0E+0", 12000, {}, "12.0E+3"], ["##0.0E+0", 0.0137, {}, "13.7E−3"],
-    ["##0.0E+0", 999999, {}, "1.0E+6"], ["##0.0E+0", 1234567, {}, "1.2E+6"], ["00.0E+0", 12345, {}, "12.3E+3"], ["00.0E+0", 1234, {}, "12.3E+2"],
+// ---- fix round 6, item 10: an exponent carries no display units. Fix round 13, L3: no engineering masks; Power BI keeps
+// one significant integer digit, padded to the zero placeholders (oracle: "00.0E+0" at 99.5 prints "01.0E+2") ----
+for (const [fmt, v, o, want] of [["##0.0E+0", 12345, {}, "1.2E+4"], ["##0.0E+0", 12000, {}, "1.2E+4"], ["##0.0E+0", 0.0137, {}, "1.4E−2"],
+    ["##0.0E+0", 999999, {}, "1.0E+6"], ["##0.0E+0", 1234567, {}, "1.2E+6"], ["00.0E+0", 12345, {}, "01.2E+4"], ["00.0E+0", 1234, {}, "01.2E+3"],
     ["0.0E+0", 88000, { divisor: 1e3, unit: "K" }, "8.8E+4"], ["Currency", 8e299, { divisor: 1e9, unit: "bn", signed: true, digits: [0, 3] }, "+$8.000E+299"],
     ["0.0", 2e25, { divisor: 1e9, unit: "bn" }, "2.000E+25"]]) {
     const got = new Fm.NumberFormat(fmt, F).text(v, o);

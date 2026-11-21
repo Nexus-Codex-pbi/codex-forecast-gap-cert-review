@@ -170,8 +170,14 @@ NAMED = {
                   g=("51.75", M + "51.75", "0.00", "234.50"), gl=("+51.75", M + "51.75", "0.00", "+234.50")),
     "Scientific": dict(a=("6.33E+01", M + "6.33E+01", "0.00E+00", "1.23E+03"), f=("1.15E+01", M + "1.15E+01", "0.00E+00", "1.00E+03"),
                        g=("5.18E+01", M + "5.18E+01", "0.00E+00", "2.35E+02"), gl=("+5.18E+01", M + "5.18E+01", "0.00E+00", "+2.35E+02")),
-    # Codex review 5 ruling: a literal-only format prints its literal, with no invented sign, and draws no axis labels.
-    '"Confidential"': dict(a=("Confidential",) * 4, f=("Confidential",) * 4, g=("Confidential",) * 4, gl=("Confidential",) * 4),
+    # Codex review 5 ruling: a literal-only format prints its literal and draws no axis labels. Fix round 13, L3 (the owner
+    # rule: number formats match what Power BI prints): a negative value takes a minus sign before the literal, as Power BI
+    # prints it (shared oracle: '"<literal>"' at -1 prints "-<literal>", at -1e-20 the literal alone), U+2212 here (item 9);
+    # no "+" on the signed label (the section states no digits).
+    '"Confidential"': dict(a=("Confidential", M + "Confidential", "Confidential", "Confidential"),
+                           f=("Confidential", M + "Confidential", "Confidential", "Confidential"),
+                           g=("Confidential", M + "Confidential", "Confidential", "Confidential"),
+                           gl=("Confidential", M + "Confidential", "Confidential", "Confidential")),
 }
 # Axis: how a tick label must read (prefix symbol / suffix) and the factor between the tick and the printed number.
 AXIS = {"Currency": dict(scale=1), "Percent": dict(scale=100, suffix="%"), "Standard": dict(scale=1), "General Number": dict(scale=1, nogroup=True),
@@ -260,7 +266,9 @@ def item3_unknown(page):
     for style in STYLES:
         mount(page, cfg(style, (720, 400), rows=NAMED_ROWS, locale="en-001", formats={"actual": "Currency", "forecast": "Currency"}))
         fl = fields(marks_aria(page)[3])
-        if (fl.get("Actual"), fl.get("Forecast")) != ("1,234.5", "1,000"):
+        # Fix round 13, L3: the general number form has no thousands separator, as Power BI prints it (shared oracle: no
+        # format, en-US, 1234.56789 prints "1234.56789", 2024 prints "2024").
+        if (fl.get("Actual"), fl.get("Forecast")) != ("1234.5", "1000"):
             bad.append((style, "values", fl))
         notes = page.evaluate("[...document.querySelectorAll('.fg-notice, .fg-notices')].map(e=>e.textContent+' '+(e.title||'')).join(' ')")
         if "cannot tell which currency" not in notes:

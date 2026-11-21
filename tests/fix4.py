@@ -105,7 +105,10 @@ TABLE = {
                                   tick=lambda v, d: "zero" if v == 0 else ("loss " + plain(v, d) if v < 0 else plain(v, d)), fd=1, k=1),
     # Fix round 5, item 3 (Codex review 5 ruling): a literal-only format prints its literal with no invented sign; this
     # row used to expect "−Confidential" for the negative row and "+Confidential" for the positive gap label.
-    '"Confidential"': dict(a=("Confidential",) * 3, f=("Confidential",) * 3, g=("Confidential",) * 3, gl=("Confidential",) * 3,
+    # Fix round 13, L3 (number formats match what Power BI prints): the negative row takes a minus before the literal, as
+    # Power BI prints it (shared oracle: '"<literal>"' at -1 prints "-<literal>"), U+2212 here; still no "+".
+    '"Confidential"': dict(a=("Confidential", M + "Confidential", "Confidential"), f=("Confidential", M + "Confidential", "Confidential"),
+                           g=("Confidential", M + "Confidential", "Confidential"), gl=("Confidential", M + "Confidential", "Confidential"),
                            tick=None, fd=0, k=1),
     '00000': dict(a=("00043", M + "00043", "00000"), f=("00030", M + "00030", "00000"), g=("00013", M + "00013", "00000"),
                   gl=("+00013", M + "00013", "00000"), tick=lambda v, d: neg(v) + f"{abs(v):0{6 + d if d else 5}.{d}f}", fd=0, k=1),
@@ -199,9 +202,11 @@ SINGLE = [
     # Scaling commas sit immediately left of the decimal separator, explicit or implicit (Learn, "Thousands
     # separators"); commas after the fraction are not scaling there, so `0.00,` prints the unscaled value.
     ('0,,.0"M"', 1250000, 1000000, "1.3M", "1.0M"),
-    ('#,0,,"M"', 2500000, 1000000, "3M", "1M"),
+    # Fix round 13, L3: commas before a literal do not scale and a trailing comma prints as text, as Power BI prints them
+    # (shared oracle: '0,," u"' at 9876543.21 prints "9876543 u"; '0.00,' at 1.5 prints "1.50,").
+    ('#,0,,"M"', 2500000, 1000000, "2,500,000M", "1,000,000M"),
     ('0,.00', 1250000, 1000000, "1250.00", "1000.00"),
-    ('0.00,', 1250000, 1000000, "1250000.00", "1000000.00"),
+    ('0.00,', 1250000, 1000000, "1250000.00,", "1000000.00,"),
     ('#,0,', 1250000, 1000000, "1,250", "1,000"),
     ('(000) 000-0000', 5551234567, 5550000000, "(555) 123-4567", "(555) 000-0000"),
     ('0.00E+00', 42.5, 30, "4.25E+01", "3.00E+01"),
@@ -210,8 +215,10 @@ SINGLE = [
     ('$0.0', 1e13, 5e12, "$10000000000000.0", "$5000000000000.0"),
     ('$#,0.0', 1e13, 5e12, "$10,000,000,000,000.0", "$5,000,000,000,000.0"),
     # Fix round 6, item 8: the exponent letter is the uppercase E Scientific prints (was "e").
-    ('$0.0', 1e16, 5e15, "$1.000E+16", "$5.000E+15"),
-    ('0.0" kg"', 1e16, 5e15, "1.000E+16 kg", "5.000E+15 kg"),
+    # Fix round 13, L3: Power BI prints every digit of a huge value in a fixed format (shared oracle: '$0.0;-$0.0' at 1e15
+    # prints "$1000000000000000.0", at 1e21 every digit); tick labels stay on format.ts's own path (layer e).
+    ('$0.0', 1e16, 5e15, "$10000000000000000.0", "$5000000000000000.0"),
+    ('0.0" kg"', 1e16, 5e15, "10000000000000000.0 kg", "5000000000000000.0 kg"),
 ]
 
 
