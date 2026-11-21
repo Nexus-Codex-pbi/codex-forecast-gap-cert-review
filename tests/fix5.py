@@ -330,6 +330,7 @@ SHORT = """() => {
   const out = {plot: pr ? [pr.top, pr.bottom, pr.left, pr.right] : null, svgs: [], outside: [], title: !!document.querySelector('.fg-title'),
     periods: document.querySelectorAll('.fg-period').length, ticks: [...document.querySelectorAll('.fg-tick')].filter(t=>t.textContent).length,
     heads: document.querySelectorAll('.fg-colhead').length, compact: !!document.querySelector('.fg-noplot'), marks: document.querySelectorAll('[role=button][data-i]').length,
+    gaps: [...document.querySelectorAll('.fg-value, .fg-gaplabel')].filter(t => t.textContent.trim()).length,
     scrolls: [...document.querySelectorAll('.fg-rowbody')].some(b => b.scrollHeight > b.clientHeight + .5),
     summary: (() => { const s = document.querySelector('.fg-summary'); if (!s) return 0;
       return [...s.querySelectorAll(s.classList.contains('fg-scorecard') ? '.fg-metric' : '.fg-lead-value, .fg-bias, .fg-above')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length; })()};
@@ -393,7 +394,7 @@ def item5(page):
                         if not any(title in str(v) for pair in items for v in pair):
                             bad.append(key + ("shed title missing from the tooltip", items[:2]))
                     # Fix round 5, item 8: the shed order per ladder (0 all shown, 1 title shed, 2 axis labels shed, 3 summary).
-                    ladders.setdefault((style, bool(title), w), []).append((h, 3 if r["compact"] else 2 if not axis else 1 if title and not r["title"] else 0, r["scrolls"], r["summary"]))
+                    ladders.setdefault((style, bool(title), w), []).append((h, 3 if r["compact"] else 2 if not axis else 1 if title and not r["title"] else 0, r["scrolls"], r["summary"], r["gaps"]))
                     if r["compact"]:
                         seen["noplot"] += 1
                     elif not axis:
@@ -408,11 +409,16 @@ def item5(page):
     # list stops scrolling and becomes whole, the title (chrome ranked below every row) may leave, and once it returns it
     # never leaves again. R8: the title may also leave at a step where a summary line arrives (a summary line outranks
     # the title). Every other step that sheds more is a failure.
-    fits, r8 = [], []
+    # Fix round 13, L1: R8 for the axes too (Lines and Columns): the axis labels may leave at a step where gap labels arrive
+    # (the band's labels, priority 2, outrank both axes, priority 4); listed. 35f8566 lists none.
+    fits, r8, r8axes = [], [], []
     for key, steps in ladders.items():
         steps = sorted(steps)
         used, back = False, False
-        for (h0, a, s0, m0), (h1, b, s1, m1) in zip(steps, steps[1:]):
+        for (h0, a, s0, m0, g0), (h1, b, s1, m1, g1) in zip(steps, steps[1:]):
+            if key[0] != "rows" and a < 2 and b == 2 and g1 > g0:
+                r8axes.append((key, h0, h1, g0, g1))
+                continue
             if used and b < a:
                 back = True
             if b <= a:
@@ -427,6 +433,7 @@ def item5(page):
             bad.append(key + ("a taller card shed more", (h0, a, s0, m0), (h1, b, s1, m1), [x[:2] for x in steps]))
     print(f"    ITEM5 list-fits steps (Rows: the title leaves where the list becomes whole) {fits}")
     print(f"    ITEM5 R8 steps (the title leaves where a summary line arrives) {r8}")
+    print(f"    ITEM5 R8 axis steps (the axis labels leave where gap labels arrive) {r8axes}")
     missing = [s for s, c in seen.items() if not c]
     if missing:
         bad.append(("ladder never reached", missing))

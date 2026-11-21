@@ -73,7 +73,7 @@ MUTANTS = [
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored (R5 names the 60 px width floor)
-    ("ITEM4-period-axis-always", R, "if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;", "if (t && !fits) continue;", ('fix5', ['ITEM5'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop)
+    ("ITEM4-period-axis-always", R, "const axisRoomAll = axisRoom && n > 0 &&", "const axisRoomAll = n > 0 &&", ('fix5', ['ITEM5'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop); fix round 13: to L1's axis room
     ("ITEM5-head-never-yields", R, "for (const [hh, fh] of [[lineH + 4, lineH + 6], [0, lineH + 6], [0, 0]]) {", "for (const [hh, fh] of [[lineH + 4, lineH + 6], [lineH + 4, 0]]) {", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
@@ -169,7 +169,7 @@ MUTANTS = [
     # Fix round 4, item 6: one mutant per new density / placement / axis guard.
     # Fix round 5: density now draws the largest `quota` of one arrangement, so ignoring the quota keeps every count
     # monotone; "0 shows none" (fix5 ITEM8-density-ends) is the contract that kills it.
-    ("I6D-quota-ignored", R, "                if (labels.length >= quota) break;\n", "", ('fix5', ['ITEM8-density-ends'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("I6D-quota-ignored", R, "                if (labels.length >= q) break;\n", "", ('fix5', ['ITEM8-density-ends'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("I6D-largest-first-off", R, "const order = cands.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = cands;", ('fix4', ['ITEM6-density-monotone'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("I6D-setting-unbounded", V, "const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));", "const density = Number(s.comparison.labelDensity.value);", ("fix4", ["ITEM6-density-setting"])),
     # Fix round 11 retired I6D-line-avoid-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
@@ -316,8 +316,8 @@ MUTANTS = [
     ("R11-bias-clipped-not-ellipsised", V, "return { left: Math.max(c.left, R.left), top: Math.max(c.top, R.top), right: Math.min(c.right, R.right), bottom: Math.min(c.bottom, R.bottom) };", "return { left: c.left, top: c.top, right: c.right, bottom: c.bottom };", ("fix11", ["R11-R5-bias-whole-or-absent"])),
     ("R11-plot-clipped-by-a-narrow-box", R, "    return plotShort(p.width);\n}", "    return 0;\n}", ("fix11", ["R11-R5-plot-text-inside-the-plot-box"])),
     ("R11-tick-label-takes-the-period-line", R, "tickFloor = periodAxis ? periodY - font * .95 - 1 : height;", "tickFloor = height;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
-    ("R11-axis-taken-where-no-period-label-fits", R, "if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue;", "if (measure(lbl, font) > cap && !fit(lbl, cap, font) && cap < 0) continue;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
-    ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= quota) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
+    ("R11-axis-taken-where-no-period-label-fits", R, "return measure(lbl, font) <= cap || !!fit(lbl, cap, font);", "return measure(lbl, font) <= cap || !!fit(lbl, cap, font) || cap >= 0;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
+    ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= q) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
     ("R11-layout-depends-on-previous-size", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
     ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
     ("R12-R11-tick-cap-all-or-nothing", R, "const fits = allowed.length > 0;", "const fits = allowed.length === 7;", ("fix4", ["ITEM2"])),
@@ -329,6 +329,12 @@ MUTANTS = [
     # scrolling list only with 3 whole rows in view; the rowsPlan mutant above is the one that bites.)
     ("R12-R7-chrome-out-of-priority-order", V, "const chromeOrder = !scrolling || (base[1] > 0 && base[3] > 0);", "const chromeOrder = true;", ("fix12", ["R12-R7-rows-states-by-room-no-chrome-blink"])),
     ("R12-R7-scrolling-list-sheds-title-legend", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = chromeOrder && !scrolling ? tries.find(([t, l]) => holds(t, l)) : undefined;", ("fix12", ["R12-R7-rows-scrolling-list-draws-chrome"])),
+    # Fix round 13 (README, Fix Round 13): L1 the round 12 arrangement order restored (axis and ticks, axis only, ticks only:
+    # the first that prints as much); L2 the legend returns (Rows: tested without the expanded summary's height; Lines and
+    # Columns: drawn beside a one-line title or alone again); L3 one format class (percent) routed back to the old path.
+    ("R13-L1-old-arrangement-order", R, "let periodAxis = axisRoomAll, ticksOn = ticksRoom;\n    let g = geometry(periodAxis, ticksOn);",
+     "void ticksRoom; void axisRoomAll; let g = bare, periodAxis = false, ticksOn = false;\n    for (const [axis, t] of [[true, true], [true, false], [false, true]] as const) { if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue; const gi = geometry(axis, t); if (axis && n > 0 && !capOk(gi)) continue; if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; } }",
+     ("fix13", ["R13-L1"])),
 ]
 
 
@@ -342,7 +348,7 @@ def run(cmd, cwd):
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
            "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) ",
-           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) ", "fix12": r"^FIX12 \d+/(\d+) "}
+           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) ", "fix12": r"^FIX12 \d+/(\d+) ", "fix13": r"^FIX13 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -356,7 +362,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11", "fix12"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11", "fix12", "fix13"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 

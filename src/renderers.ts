@@ -333,7 +333,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // axis, no tick reserve and no last-value slot), so neither axis nor the last value lowers the quota; they cost a
     // gap label only where it can no longer stand in the band.
     const quota = band ? labelQuota(p.density, width - 8 - (columns ? 2 : 6), widest, order.length) : 0;
-    const geometry = (axis: boolean, ticksOn: boolean) => {
+    const geometry = (axis: boolean, ticksOn: boolean, q = quota) => {
         const chartLeft = Math.max(base(ticksOn), axis ? half(0) : 0);
         const chartRight = width - (columns ? 2 : Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7));
         const cell = (chartRight - chartLeft) / Math.max(1, columns ? n : n - 1);
@@ -347,7 +347,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
             // ticks' column (R2 then keeps the ticks only where they cost no gap label).
             const bl = ticksOn ? chartLeft - 2 : 1, br = width - 1;
             for (const c of order) {
-                if (labels.length >= quota) break;
+                if (labels.length >= q) break;
                 let l = x(c.i) - c.w / 2;
                 l += Math.max(0, bl - l) - Math.max(0, l + c.w - br);
                 // The first label that cannot stand ends the prefix.
@@ -363,17 +363,30 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     const lastFloor = () => (band ? bandBottom0 : 0) + 1 + (lastVm ? lastVm.ascent : 0);
     const lastFits = (axis: boolean) => !!lastVm && lastLimit(axis) - lastVm.descent >= lastFloor();
     // Fix round 11 (R1/R2): both axes are priority 4, so each is drawn only where it costs no gap label and not the last
-    // value. Without either axis the plot is widest, so it prints the most; the first arrangement (period axis and value
-    // ticks, period axis only, value ticks only) that prints as much is used.
+    // value. Fix round 13, L1 (two elements of the same priority never swap): each has its own room condition, and the one
+    // that waits is tested beside the other's room as if both were drawn, so where each fits alone but not together it
+    // stays out. Order measured over the round 12 growth grid (tests/README.md, Fix Round 13): the period axis keeps its
+    // place and the value ticks wait (551 cards lose ticks against 35f8566; ticks keeping lost the axis on 3891). The
+    // axis's room: axis room under the plot, the last period's label drawable, no gap label and not the last value. The
+    // ticks' room: a tick count whose labels fit and, beside the axis's insets (drawn or not), the last period's label
+    // drawable and no gap label. "No gap label" is tested with no Label density quota, on the longest prefix of labels
+    // each geometry can stand: the quota steps up as the card widens, and tested under it the ticks left at every step
+    // (Lines, 1 px width ladder at 163 px: at 183 and again at 205). Both rooms -> both drawn.
     const bare = geometry(false, false), bareLast = lastFits(false);
-    let g = bare, periodAxis = false, ticksOn = false;
-    for (const [axis, t] of [[true, true], [true, false], [false, true]] as const) {
-        if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue;
-        const gi = geometry(axis, t);
-        // The period axis is taken only where the last period's label can be drawn, whole or ellipsised.
-        if (axis && n > 0) { const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label; if (measure(lbl, font) > cap && !fit(lbl, cap, font)) continue; }
-        if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; }
-    }
+    const capOk = (gi: { chartLeft: number; chartRight: number }) => {
+        const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label;
+        return measure(lbl, font) <= cap || !!fit(lbl, cap, font);
+    };
+    const all = order.length, bareAll = band ? geometry(false, false, all).labels.length : 0;
+    const ticksTest = geometry(n > 0, true);
+    const ticksRoom = fits && (!band || geometry(n > 0, true, all).labels.length >= bareAll) && (n === 0 || capOk(ticksTest));
+    const axisOnly = geometry(true, false);
+    const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && (!band || geometry(true, false, all).labels.length >= bareAll) && (lastFits(true) || !bareLast);
+    let periodAxis = axisRoomAll, ticksOn = ticksRoom;
+    let g = geometry(periodAxis, ticksOn);
+    // Both rooms hold but the pair, at the ticks' own column, costs a gap label or the last period's label: the axis keeps
+    // its place.
+    if (periodAxis && ticksOn && (g.labels.length < bare.labels.length || !capOk(g))) { ticksOn = false; g = geometry(true, false); }
     const bottom = periodAxis ? height - lineH - gap : height - 4;
     const want = Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1));
     const { ticks, step } = niceTicks(lo, hi, ticksOn ? (allowed.filter(k => k <= want).pop() ?? allowed[0]) : want);
