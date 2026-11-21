@@ -105,6 +105,26 @@ VISIBLE = """sel => {
  });
 }"""
 
+# Fix round 12: where an axis may be absent by ruling, measured independently of the layout code. R10 (Columns/Lines):
+# the period axis gives way where the drawn data area (top to bottom value line), less one axis line, is under the
+# 48 px floor. R7 (Rows): over a scrolling list the scale gives way where adding it (one line + 8 px) would leave fewer
+# than min(3, periods) whole rows in view. Returns a reason string, or '' when the axis is owed.
+AXIS_EXCUSED = """() => {
+ const root=document.querySelector('.forecast-gap'), svg=root.querySelector('.fg-plot > svg'), body=root.querySelector('.fg-rowbody');
+ const anyText=root.querySelector('.fg-plot text'); const fs=anyText?parseFloat(getComputedStyle(anyText).fontSize):12;
+ const line=Math.ceil(Math.min(24,Math.max(9,fs))*1.3);
+ if(body){ const rh=(()=>{const g=body.querySelector('svg > g .fg-hit'); return g?parseFloat(g.getAttribute('height')):0;})();
+   const n=body.querySelectorAll('[role=button]').length; const scrolls=body.scrollHeight>body.clientHeight+.5;
+   if(scrolls&&rh>0&&body.clientHeight-(line+8)<Math.min(3,n)*rh) return 'R7 scale gives way to '+Math.min(3,n)+' rows ('+body.clientHeight+' px, row '+rh+')';
+   return ''; }
+ if(!svg) return '';
+ const ys=[...svg.querySelectorAll('.fg-grid, .fg-zero')].map(g=>+g.getAttribute('y1'));
+ if(!ys.length) return '';
+ const area=Math.max(...ys)-Math.min(...ys);
+ if(area-(line+6)<48) return 'R10 axis gives way to the floor (data area '+area.toFixed(1)+' px, axis line '+(line+6)+')';
+ return '';
+}"""
+
 SCROLLERS = """() => {
  const root=document.querySelector('.forecast-gap'), all=[root,...root.querySelectorAll('*')];
  const scrollable=all.filter(e=>{const cs=getComputedStyle(e);
@@ -277,6 +297,10 @@ def f6(page):
                 bad.append((style, size, "scrolls", s))
             axis = page.evaluate(VISIBLE, ".fg-period, .fg-tick")
             if not axis or not any(a["full"] for a in axis):
+                why = page.evaluate(AXIS_EXCUSED)
+                if why:
+                    print(f"    F6 {style} {size}: no axis by ruling: {why}")
+                    continue
                 bad.append((style, size, "no visible axis label"))
     assert not bad, bad
 

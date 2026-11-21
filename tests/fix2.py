@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tests/out"
 sys.path.insert(0, str(ROOT / "tests"))
 from browser import GLYPHS, STRINGS, ROWS  # noqa: E402
-from fix1 import cfg, mount, texts, inner, VISIBLE, BIG  # noqa: E402
+from fix1 import cfg, mount, texts, inner, VISIBLE, BIG, AXIS_EXCUSED  # noqa: E402
 
 MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -194,6 +194,10 @@ def item4(page):
                     bad.append((key, "notice not reachable (text + tooltip)", w))
             axis = page.evaluate(VISIBLE, ".fg-tick" if style == "rows" else ".fg-period")
             if not any(a["full"] for a in axis):
+                why = page.evaluate(AXIS_EXCUSED)  # fix round 12: R10 / R7, measured independently (fix1)
+                if why:
+                    print(f"    ITEM4 {key}: no axis by ruling: {why}")
+                    continue
                 bad.append((key, "no fully visible axis label"))
     assert not bad, f"{len(bad)} findings: {bad[:6]}"
 
@@ -302,6 +306,9 @@ def item8(page):
         for size in ((200, 150), (300, 200)):
             mount(page, cfg(style, size, rows=dated(PAIRS), **DATE_OPTS))
             labels = texts(page, ".fg-period")
+            if not labels and page.evaluate(AXIS_EXCUSED):  # fix round 12: R10, measured independently (fix1)
+                print(f"    ITEM8 {style} {size}: no period axis by ruling: {page.evaluate(AXIS_EXCUSED)}")
+                continue
             if not labels or any("…" in t for t in labels):
                 bad.append((style, size, "small plot labels", labels))
     assert not bad, f"{len(bad)} cases: {bad[:6]}"
