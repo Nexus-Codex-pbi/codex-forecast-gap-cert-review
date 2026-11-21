@@ -45,6 +45,23 @@ export class Visual implements IVisual {
     private cleanup: (() => void)[] = [];
     private marks: Mark[] = [];
     private tooltipFor: (row: PaintedRow) => VisualTooltipDataItem[] = () => [];
+    /** Fix round 14, F2: the formatters outlive one update while the locale and the format strings stay the same. Both
+     *  are pure caches of their inputs (Intl formatters per option set; a format's parse and the shared formatter's text
+     *  per value), so a resize or a selection redraw stops re-parsing every format and re-printing every value; the text
+     *  is the same text. A new locale starts a new set. */
+    private formatCache: { locale: string | undefined; F: Formatters; formats: Map<string, NumberFormat> } | null = null;
+    private formatters(locale: string | undefined): Formatters {
+        if (!this.formatCache || this.formatCache.locale !== locale) this.formatCache = { locale, F: new Formatters(locale), formats: new Map() };
+        return this.formatCache.F;
+    }
+    private numberFormat(format: string | null | undefined, F: Formatters): NumberFormat {
+        const cache = this.formatCache;
+        if (!cache || cache.F !== F) return new NumberFormat(format, F);
+        const key = `${typeof format}:${format ?? ""}`;
+        let nf = cache.formats.get(key);
+        if (!nf) { nf = new NumberFormat(format, F); cache.formats.set(key, nf); }
+        return nf;
+    }
     private signature?: CardSignatureHandle;
     private markAt = (target: EventTarget | null): number => {
         // Fix round 5, item 1: a data label's pointer target names its own period's mark (renderers.ts labelTarget).
@@ -309,7 +326,7 @@ export class Visual implements IVisual {
             if (!category.values.length) { notice("empty"); return; }
             const count = Math.min(1000, category.values.length);
             const model = compute(Array.from({ length: count }, (_, i) => ({ actual: actual.values[i], forecast: forecast.values[i] })));
-            const F = new Formatters(this.host.locale);
+            const F = this.formatters(this.host.locale);
             // F7: the limit notice fires only when the host says the data was cut (or more arrived than drawn).
             if (dv.metadata.segment || category.values.length > count) notice("rowCap", F.nf(0, 0).format(count));
             const count0 = (n: number) => F.nf(0, 0).format(n);
@@ -327,7 +344,7 @@ export class Visual implements IVisual {
             const pct1 = percentFn(F, 1, unavailable), pct2 = percentFn(F, 2, unavailable), biasPct = percentFn(F, 1, unavailable, true);
             // Fix round 4, item 1: one token-aware reading of each measure's format serves every surface (axis, gap
             // labels, tooltips, accessible names); "exact" raises precision rather than printing a nonzero value as zero.
-            const actualFormat = new NumberFormat(actual.source.format, F), forecastFormat = new NumberFormat(forecast.source.format, F);
+            const actualFormat = this.numberFormat(actual.source.format, F), forecastFormat = this.numberFormat(forecast.source.format, F);
             // Fix round 5, item 3: named Currency in a culture with no known currency prints the general number form and says so.
             if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");
             const exact = (nf: NumberFormat) => (n: number | null) => n === null ? unavailable : nf.text(n, { mode: "exact" });

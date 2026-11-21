@@ -352,6 +352,12 @@ MUTANTS = [
     ("R14-F1-quota-from-width", R, "const quota = band ? labelQuota(p.density, order.length) : 0;",
      "const quota = band ? Math.min(order.length, Math.ceil(Math.max(1, Math.floor((width - 8 - (columns ? 2 : 6)) / Math.max(1, Math.max(0, ...order.map(c => c.w)) + 8))) * p.density / 100)) : 0;",
      ("fix14", ["F1"])),
+    # Fix round 14, F2: the kept formatters keyed by nothing (the first format string serves every later one).
+    ("R14-F2-format-cache-ignores-the-format", V, 'const key = `${typeof format}:${format ?? ""}`;', 'const key = "one";',
+     ("fix14", ["F2"])),
+    # Fix round 14, F2: the finished-text memo shared between signed and unsigned text.
+    ("R14-F2-finished-memo-ignores-the-sign", F, "const kept = this.finished[signed ? 1 : 0];", "const kept = this.finished[0];",
+     ("fix14", ["F2"])),
 ]
 
 

@@ -333,18 +333,37 @@ export class NumberFormat {
         }
         return lead + this.wrap(s, this.fixed(s, v, min, max), o);
     }
-    /** Fix round 13, L3: the shared formatter's text for `n`, kept per instance (one update's formatter); a mark's value
-     *  prints in its label, accessible name and tooltip, and a negative value's text is compared with its magnitude's.
-     *  Zero is not kept (the Map would merge 0 and -0). */
+    /** Fix round 13, L3: the shared formatter's text for `n`, kept per instance; a mark's value prints in its label,
+     *  accessible name and tooltip, and a negative value's text is compared with its magnitude's. Zero is not kept (the
+     *  Map would merge 0 and -0). Fix round 14, F2: the visual keeps an instance across updates while its format and
+     *  locale stay the same, so the map is bounded (cleared past 50,000 values; one update holds at most about 3,000). */
     private readonly memo = new Map<number, string>();
     private sharedText(n: number): string {
         if (n === 0) return formatModelNumber(n, this.raw, this.sharedLocale);
         let t = this.memo.get(n);
-        if (t === undefined) { t = formatModelNumber(n, this.raw, this.sharedLocale); this.memo.set(n, t); }
+        if (t === undefined) {
+            t = formatModelNumber(n, this.raw, this.sharedLocale);
+            if (this.memo.size >= 50000) this.memo.clear();
+            this.memo.set(n, t);
+        }
+        return t;
+    }
+    /** Fix round 14, F2: the finished text per value and sign mode, kept like the shared text (same bound, zero not kept):
+     *  the sign layers below re-read the sections and ran three regular expressions per value on every update. */
+    private readonly finished = [new Map<number, string>(), new Map<number, string>()];
+    private shared(n: number, signed: boolean): string {
+        if (n === 0) return this.sharedFresh(n, signed);
+        const kept = this.finished[signed ? 1 : 0];
+        let t = kept.get(n);
+        if (t === undefined) {
+            t = this.sharedFresh(n, signed);
+            if (kept.size >= 50000) kept.clear();
+            kept.set(n, t);
+        }
         return t;
     }
     /** Fix round 13, L3: the shared formatter's text with this visual's sign layer (see text). */
-    private shared(n: number, signed: boolean): string {
+    private sharedFresh(n: number, signed: boolean): string {
         let t = this.sharedText(n);
         if (!Number.isFinite(n)) return t;
         // Layer (f): a section with neither digits nor text (";" or "";) prints nothing. Power BI prints nothing there

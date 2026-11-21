@@ -407,7 +407,17 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
 
 /** The widest a period label may be drawn (an ellipsis past it). */
 function periodCap(rows: PaintedRow[], font: number, width: number, chartLeft: number, chartRight: number): number {
-    return Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), Math.max(...rows.map(r => measure(r.label, font)))));
+    return Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), widestLabel(rows, font)));
+}
+/** Fix round 14, F2: the widest period label of a row set, measured once per rows array and font (the plan tests the
+ *  cap for several geometries, and each test measured every label of up to 1,000 rows again). Same number. */
+const widestLabels = new WeakMap<PaintedRow[], { font: number; w: number }>();
+function widestLabel(rows: PaintedRow[], font: number): number {
+    const kept = widestLabels.get(rows);
+    if (kept && kept.font === font) return kept.w;
+    const w = Math.max(...rows.map(r => measure(r.label, font)));
+    widestLabels.set(rows, { font, w });
+    return w;
 }
 /** One painting of a Lines or Columns plot from its plan. */
 function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan): void {

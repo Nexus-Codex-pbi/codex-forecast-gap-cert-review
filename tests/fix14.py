@@ -4,6 +4,7 @@
 F1   the value ticks wait only for the gap labels that will be drawn (those inside the Label density quota), and the
      quota is ceil(candidates x density / 100): a function of the data and the setting (and of the plot's height through
      the label band), never of the width, so it cannot step up on a width ladder and send the ticks out twice.
+F2   the formatters kept across updates (a performance change) print exactly what a fresh mount prints.
 
 Same exit semantics as fix7.py-fix13.py: a failed `assert` in THIS file prints FAIL and exits 1; any other exception, and
 an assertion raised inside an imported helper, prints ERROR and exits 2; an empty selection exits 2. English locale only.
@@ -76,6 +77,67 @@ def f1(page):
     for b in bad[:6]:
         print("     ", b, flush=True)
     assert not bad, f"{len(bad)} wrong: {bad[:4]}"
+
+
+GRAB = r"""() => {
+ const root = document.querySelector('.forecast-gap') || document.body; const out = [];
+ const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+ for (let n = walk.nextNode(); n; n = walk.nextNode()) { const t = n.textContent.trim(); if (t) out.push('T ' + t); }
+ for (const e of root.querySelectorAll('[aria-label]')) out.push('A ' + e.getAttribute('aria-label'));
+ for (const e of root.querySelectorAll('[title]')) out.push('H ' + e.getAttribute('title'));
+ return out; }"""
+F2_ROWS_B = [dict(category=m, actual=a, forecast=f) for m, a, f in
+             (("Jan", -1234.5678, -1000), ("Feb", 0.0004, 0.0012), ("Mar", 98765.4321, 99999.5), ("Apr", 2.5, 1.5), ("May", 1, 3))]
+
+
+@check("F2-formatters-kept-across-updates-print-what-a-fresh-mount-prints")
+def f2(page):
+    """F2 keeps the formatters across updates while the locale and the format strings stay the same. One mounted visual
+    is updated through format, data, size and display-unit changes (and back); after every update its text, accessible
+    names and titles equal a fresh mount of the same configuration; and a signed gap label and an unsigned value of the
+    same number keep their own texts (Columns: Apr's gap label +1.00 beside May's actual 1.00, format "0.00"; Lines draws
+    no label for Apr's gap on that card)."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    steps = [
+        dict(formats={"actual": "#,0", "forecast": "#,0"}),
+        dict(formats={"actual": "0.00", "forecast": "0.00"}),
+        dict(rows=F2_ROWS_B),
+        dict(width=300, height=200),
+        dict(formats={"actual": None, "forecast": None}),
+        dict(formats={"actual": "$#,0.0;($#,0.0)", "forecast": "$#,0.0;($#,0.0)"}, rows=BIG),
+        dict(objects={"comparison": {"style": "lines", "displayUnits": "thousands", "labelDensity": 100}}),
+        dict(formats={"actual": "#,0", "forecast": "#,0"}, width=720, height=400),
+    ]
+    bad, compared = [], 0
+    for style in ("lines", "columns", "rows"):
+        base = cfg(style, (720, 400), objects={"comparison": {"labelDensity": 100}})
+        mount(page, base)
+        current = dict(base)
+        for k, step in enumerate(steps):
+            step = dict(step)
+            if "objects" in step:
+                step["objects"] = {**current["objects"], "comparison": {**step["objects"]["comparison"], "style": style}}
+            current = {**current, **step}
+            page.evaluate("c => TBH.updateVisual('host', c)", step)
+            page.evaluate("TBH.settle()")
+            kept = page.evaluate(GRAB)
+            mount(page, current)
+            fresh = page.evaluate(GRAB)
+            compared += 1
+            if k == 2 and style == "columns" and not any(t.startswith("T +1.00") for t in fresh):
+                bad.append((style, k, "the Apr gap of 1 has no '+1.00' label (May's actual 1 prints '1.00')", [t for t in fresh if "1.00" in t][:4]))
+            if kept != fresh:
+                bad.append((style, k, sorted(set(kept) - set(fresh))[:2], sorted(set(fresh) - set(kept))[:2]))
+            # carry on from the kept instance's state: remount and replay up to this step
+            mount(page, base)
+            for s in steps[:k + 1]:
+                s = dict(s)
+                if "objects" in s:
+                    s["objects"] = {**base["objects"], "comparison": {**s["objects"]["comparison"], "style": style}}
+                page.evaluate("c => TBH.updateVisual('host', c)", s)
+            page.evaluate("TBH.settle()")
+    print(f"    F2 updates compared with a fresh mount {compared}; different {len(bad)} {bad[:2]}", flush=True)
+    assert not bad, f"{len(bad)} updates print other text than a fresh mount: {bad[:4]}"
 
 
 def main():
