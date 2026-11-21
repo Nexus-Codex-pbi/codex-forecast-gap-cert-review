@@ -278,7 +278,7 @@ MUTANTS = [
     # Fix round 11 retired R6I11-beside-off-the-end with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
     # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Item 12: the period labels' em box is in the fit.
-    ("R6I12-period-em-box-ignored", R, "const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3))", "const periodY = height - (tight ? 4 : 6)", ("fix6", ["ITEM12"])),
+    ("R6I12-period-em-box-ignored", R, "const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3))", "const periodY = height - (tight ? 4 : 6)", ("fix14", ["F6-period"])),  # fix round 14, F6: caught by its witness (it survived fix6 ITEM12)
     # Item 14: the reviewer's R4-R8 as permanent mutants (R6, the give-up pass, is gone with the pass: item 9).
     ("R6R4-gb-pays-dollars", F, 'GB: "GBP"', 'GB: "USD"', ("fix5", ["ITEM3-named"])),
     ("R6R5-shed-title-late", V, "return got.complete && got.counts.length", "return got.counts.length", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored to the R4 arrangement
@@ -343,7 +343,7 @@ MUTANTS = [
      ("fix13", ["R13-L1"])),
     ("R13-L2-rows-legend-returns", V, "if (legendProto && compact && !scrolling) {", "if (legendProto && compact && !scrolling && false) {", ("fix13", ["R13-L2"])),
     ("R13-L2-lines-legend-returns", V, 'if (legendProto) tries.push(["wrap", true]);\n                    tries.push(["wrap", false], ["line", false]);',
-     'for (const t of ["wrap", "line"] as const) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);\n                    if (legendProto) tries.push([null, true]);', ("fix13", ["R13-L2"])),
+     'for (const t of ["wrap", "line"] as const) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);\n                    if (legendProto) tries.push([null, true]);', ("fix14", ["F6-the-legend"])),  # fix round 14, F6: caught by its witness (it survived fix13 R13-L2)
     ("R13-L3-percent-on-the-old-path", F, 'mode !== "tick" &&\n', 'mode !== "tick" && !/%/.test(this.raw || "") &&\n', ("unit3", ["U6"])),
     # Fix round 14, F3: R13-L3-locale-tag-to-shared retired (layer g removed; its reverse is R14-F3-layer-g-returns).
     # Fix round 14 (coordinator rulings F1-F6 under delegation; tests/README.md, Fix Round 14).

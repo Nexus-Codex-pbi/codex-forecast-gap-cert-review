@@ -11,6 +11,8 @@ F4   Keep report colours is removed: the Codex Theme card lists the six certifie
 F5   selection behaves as Power BI's own visuals: a click selects one mark (the rest dim), ctrl-, cmd- and shift-click add,
      the selection follows the selection manager on update and on a fresh mount, empty space and padding clear, and the
      context menu opens on empty space.
+F6   catchers the ruling asked for: the period labels' em box at a large font (R6I12-period-em-box-ignored) and the
+     legend tried beside the title only (R13-L2-lines-legend-returns).
 
 Same exit semantics as fix7.py-fix13.py: a failed `assert` in THIS file prints FAIL and exits 1; any other exception, and
 an assertion raised inside an imported helper, prints ERROR and exits 2; an empty selection exits 2. English locale only.
@@ -25,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 from fix1 import cfg, mount, texts, BIG  # noqa: E402
 from fix3 import launch, setup  # noqa: E402
-from fix9 import depot  # noqa: E402
+from fix9 import depot, card, SHORT_TITLE  # noqa: E402
 from fix10 import ladder, falls12, flicker  # noqa: E402
 from harness_page import own_assertion  # noqa: E402
 
@@ -248,6 +250,44 @@ def f5(page):
         bad += [(style, k) for k, ok in want.items() if not ok]
     print(f"    F5 behaviours missing: {bad}", flush=True)
     assert not bad, bad
+
+
+@check("F6-period-labels-stay-inside-the-card-at-large-fonts")
+def f6_em(page):
+    """R6I12's witness (fix round 14, F6): the period axis's baseline keeps the label's em box (descenders included) inside
+    the svg. Lines and Columns, font 22, padding 0 and 8, no title and the short title, widths 200/300/440/720, 2 px
+    height ladders 120-240: no text is cut (fix10's geometry: outside its svg, the card or the row body). Placing the
+    period labels by a fixed 4/6 px inset, without the em box, cuts a period label on 47 of these 1952 renders (Lines at padding 0, heights 144 and up)."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    cut, renders = [], 0
+    for style in ("lines", "columns"):
+        for pad in (0, 8):
+            for title in (None, SHORT_TITLE):
+                for w in (200, 300, 440, 720):
+                    sizes = [(w, h) for h in range(120, 241, 2)]
+                    ms = ladder(page, card(style, sizes[0], pad=pad, font=22, title=title), sizes)
+                    renders += len(ms)
+                    cut += [(style, pad, bool(title), s, m["cut"], m.get("why")) for s, m in zip(sizes, ms) if m["cut"]]
+    print(f"    F6 em: renders {renders}; renders with cut text {len(cut)} {cut[:3]}", flush=True)
+    assert not cut, f"{len(cut)} renders cut text: {cut[:4]}"
+
+
+@check("F6-the-legend-never-stands-without-the-title-it-was-tested-beside")
+def f6_legend(page):
+    """R13-L2's witness (fix round 14, F6): in Lines and Columns with a title set, the legend is tried beside the title
+    only, so it is never drawn while the title is not (round 12/13 growth grid at F1: 0 of 77,088 such renders). Ladder:
+    the long title, padding 8, 7 periods, font 24, width 300, heights 230-300 (1 px), and the same at width 280 and 320.
+    Restoring 35f8566's title-and-legend order draws the legend alone on the Columns 300 px ladder at 258 and 259 px."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    bad, renders = [], 0
+    for style in ("lines", "columns"):
+        for w in (280, 300, 320):
+            sizes = [(w, h) for h in range(230, 301)]
+            ms = ladder(page, card(style, sizes[0], font=24), sizes)
+            renders += len(ms)
+            bad += [(style, s) for s, m in zip(sizes, ms) if m["legend"] and not m["title"]]
+    print(f"    F6 legend: renders {renders}; legend drawn without the title {len(bad)} {bad[:4]}", flush=True)
+    assert not bad, f"{len(bad)} renders draw the legend without the title: {bad[:6]}"
 
 
 def main():
