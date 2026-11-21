@@ -166,12 +166,13 @@ function labelTarget(svg: Element, el: SVGTextElement, row: number, surface: str
         class: "fg-labelhit", "data-hit-row": row });
 }
 
-/** Item 6 (fix round 4): how many gap labels a density allows: that share of the labels that could stand side by
- *  side across the plot (widest label plus 8 px), never more than there are candidates. Monotone in density;
- *  `density` arrives clamped to an integer 0..100 by the visual (0 gives 0). */
-export function labelQuota(density: number, room: number, widest: number, candidates: number): number {
-    const capacity = Math.max(1, Math.floor(room / Math.max(1, widest + 8)));
-    return Math.min(candidates, Math.ceil(capacity * density / 100));
+/** Item 6 (fix round 4): how many gap labels a density allows. Fix round 14, F1: that share of the candidates (the
+ *  periods with a gap), rounded up, never more than there are candidates: a function of the data and the setting only,
+ *  never of the card's width (a width-based quota stepped up as the card widened, and the value ticks, which wait for
+ *  the labels inside the quota, left at each step). The longest prefix of the fixed order that stands in the band, up to
+ *  the quota, is printed. Monotone in density; `density` arrives clamped to an integer 0..100 by the visual (0 gives 0). */
+export function labelQuota(density: number, candidates: number): number {
+    return Math.min(candidates, Math.ceil(candidates * density / 100));
 }
 /** True when segment (x1,y1)-(x2,y2) enters box b (Liang-Barsky clip). */
 export function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box): boolean {
@@ -328,11 +329,10 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         cands.push({ i, gap: r.gap, text, w: measure(text, font, true) });
     });
     const order = cands.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);
-    const widest = Math.max(0, ...order.map(c => c.w));
-    // Fix round 11 (R1/R2 follow-up): the Label density quota comes from the card's room alone (the plot width with no
-    // axis, no tick reserve and no last-value slot), so neither axis nor the last value lowers the quota; they cost a
-    // gap label only where it can no longer stand in the band.
-    const quota = band ? labelQuota(p.density, width - 8 - (columns ? 2 : 6), widest, order.length) : 0;
+    // Fix round 14, F1: the Label density quota comes from the data and the setting alone (labelQuota), and from the
+    // plot's height through the band; never from the width, so it cannot step up on a width ladder. Neither axis nor the
+    // last value lowers it; they cost a gap label only where it can no longer stand in the band.
+    const quota = band ? labelQuota(p.density, order.length) : 0;
     const geometry = (axis: boolean, ticksOn: boolean, q = quota) => {
         const chartLeft = Math.max(base(ticksOn), axis ? half(0) : 0);
         const chartRight = width - (columns ? 2 : Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7));
@@ -369,9 +369,12 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // place and the value ticks wait (551 cards lose ticks against 35f8566; ticks keeping lost the axis on 3891). The
     // axis's room: axis room under the plot, the last period's label drawable, no gap label and not the last value. The
     // ticks' room: a tick count whose labels fit and, beside the axis's insets (drawn or not), the last period's label
-    // drawable and no gap label. "No gap label" is tested with no Label density quota, on the longest prefix of labels
-    // each geometry can stand: the quota steps up as the card widens, and tested under it the ticks left at every step
-    // (Lines, 1 px width ladder at 163 px: at 183 and again at 205). Both rooms -> both drawn.
+    // drawable and no gap label. Fix round 14, F1: for the ticks, "no gap label" means no label that will be drawn: the
+    // labels inside the Label density quota keep their room; labels beyond it never hold the ticks back (round 13 tested
+    // every label the geometry could stand, and a wide Lines card at 720x400 lost its value ticks for a label it never
+    // draws). The quota no longer depends on the width, so it cannot make the ticks leave twice on a width ladder (round
+    // 13's width-based quota: Lines, 1 px width ladder at 163 px, ticks off at 183, back at 204, off at 205). The axis's
+    // room is tested on the longest prefix each geometry can stand (no quota), as in round 13. Both rooms -> both drawn.
     const bare = geometry(false, false), bareLast = lastFits(false);
     const capOk = (gi: { chartLeft: number; chartRight: number }) => {
         const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label;
@@ -379,7 +382,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     };
     const all = order.length, bareAll = band ? geometry(false, false, all).labels.length : 0;
     const ticksTest = geometry(n > 0, true);
-    const ticksRoom = fits && (!band || geometry(n > 0, true, all).labels.length >= bareAll) && (n === 0 || capOk(ticksTest));
+    const ticksRoom = fits && (!band || ticksTest.labels.length >= bare.labels.length) && (n === 0 || capOk(ticksTest));
     const axisOnly = geometry(true, false);
     const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && (!band || geometry(true, false, all).labels.length >= bareAll) && (lastFits(true) || !bareLast);
     let periodAxis = axisRoomAll, ticksOn = ticksRoom;

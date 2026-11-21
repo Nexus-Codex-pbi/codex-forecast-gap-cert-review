@@ -233,7 +233,7 @@ MUTANTS = [
     # Fix round 11 retired I5R6-columns-beyond-only with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
     # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
     # Codex review 5's other two survivors, each now pinned by a named contract check in tests/fix5.py (item 8).
-    ("own-density-rounds-down", R, "Math.ceil(capacity * density / 100)", "Math.floor(capacity * density / 100)", ("fix5", ["ITEM8-density-ends"])),
+    ("own-density-rounds-down", R, "Math.ceil(candidates * density / 100)", "Math.floor(candidates * density / 100)", ("fix5", ["ITEM8-density-ends"])),  # fix round 14: re-anchored (F1, the quota is a share of the candidates)
     ("own-microtick-six-digits", F, "const d = Math.max(decimalsFor(step * scale), minDigits);", "const d = Math.min(6, Math.max(decimalsFor(step * scale), minDigits));", ("fix5", ["ITEM8-micro-ticks"])),
     # Fix round 6 (independent Claude review 6 of dcaa6e8). Item 1: .NET standard format strings.
     ("R6I1-standard-formats-ignored", F, "const standard = named === undefined && /^[a-z]\\d{0,2}$/i.test(format || \"\") ? standardFormat(format || \"\", F.locale) : null;", "const standard = null as StandardFormat | null;", ("fix6", ["ITEM1"])),  # fix round 13: re-anchored (L3 reads a standard letter as the shared formatter does)
@@ -323,7 +323,7 @@ MUTANTS = [
     ("R11-plot-clipped-by-a-narrow-box", R, "    return plotShort(p.width);\n}", "    return 0;\n}", ("fix11", ["R11-R5-plot-text-inside-the-plot-box"])),
     ("R11-tick-label-takes-the-period-line", R, "tickFloor = periodAxis ? periodY - font * .95 - 1 : height;", "tickFloor = height;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
     ("R11-axis-taken-where-no-period-label-fits", R, "return measure(lbl, font) <= cap || !!fit(lbl, cap, font);", "return measure(lbl, font) <= cap || !!fit(lbl, cap, font) || cap >= 0;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
-    ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= q) break;\n", "                if (labels.length >= labelQuota(p.density, chartRight - chartLeft, widest, order.length)) break;\n", ["DRAWN-nice-ticks"]),
+    ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= q) break;\n", "                if (labels.length >= Math.min(order.length, Math.ceil(Math.max(1, Math.floor((chartRight - chartLeft) / (Math.max(0, ...order.map(c => c.w)) + 8))) * p.density / 100))) break;\n", ["DRAWN-nice-ticks"]),  # fix round 14: the width formula inlined (F1 removed it from labelQuota)
     ("R11-layout-depends-on-previous-size", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
     ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
     ("R12-R11-tick-cap-all-or-nothing", R, "const fits = allowed.length > 0;", "const fits = allowed.length === 7;", ("fix4", ["ITEM2"])),
@@ -346,6 +346,12 @@ MUTANTS = [
      'for (const t of ["wrap", "line"] as const) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);\n                    if (legendProto) tries.push([null, true]);', ("fix13", ["R13-L2"])),
     ("R13-L3-percent-on-the-old-path", F, 'mode !== "tick" &&\n', 'mode !== "tick" && !/%/.test(this.raw || "") &&\n', ("unit3", ["U6"])),
     ("R13-L3-locale-tag-to-shared", F, "!this.unrecorded && !(mode", "!(mode", ("fix4", ["ITEM1-custom"])),
+    # Fix round 14 (coordinator rulings F1-F6 under delegation; tests/README.md, Fix Round 14).
+    # F1: the Label density quota computed from the width again (round 13's formula: the share of the labels that could
+    # stand side by side across the plot).
+    ("R14-F1-quota-from-width", R, "const quota = band ? labelQuota(p.density, order.length) : 0;",
+     "const quota = band ? Math.min(order.length, Math.ceil(Math.max(1, Math.floor((width - 8 - (columns ? 2 : 6)) / Math.max(1, Math.max(0, ...order.map(c => c.w)) + 8))) * p.density / 100)) : 0;",
+     ("fix14", ["F1"])),
 ]
 
 
@@ -361,7 +367,8 @@ def run(cmd, cwd):
 SUMMARY = {"model": r"^MODEL \d+/(\d+) ", "unit": r"^FIX2-UNIT \d+/(\d+) ", "unit3": r"^FIX3-UNIT \d+/(\d+) ",
            "fix1": r"^FIX1 \d+/(\d+) ", "fix2": r"^FIX2 \d+/(\d+) ", "fix3": r"^FIX3 \d+/(\d+) ",
            "fix4": r"^FIX4 \d+/(\d+) ", "fix5": r"^FIX5 \d+/(\d+) ", "fix6": r"^FIX6 \d+/(\d+) ", "fix7": r"^FIX7 \d+/(\d+) ",
-           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) ", "fix12": r"^FIX12 \d+/(\d+) ", "fix13": r"^FIX13 \d+/(\d+) "}
+           "fix8": r"^FIX8 \d+/(\d+) ", "fix9": r"^FIX9 \d+/(\d+) ", "fix10": r"^FIX10 \d+/(\d+) ", "fix11": r"^FIX11 \d+/(\d+) ", "fix12": r"^FIX12 \d+/(\d+) ", "fix13": r"^FIX13 \d+/(\d+) ",
+           "fix14": r"^FIX14 \d+/(\d+) "}
 
 
 def gate_command(gate):
@@ -375,7 +382,7 @@ def gate_command(gate):
         return "unit", False, ["node", "tests/fix2-unit.cjs"], None
     if kind == "unit3":
         return "unit3", False, ["node", "tests/fix3-unit.cjs", *names], names
-    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11", "fix12", "fix13"):
+    if kind in ("fix2", "fix3", "fix4", "fix5", "fix6", "fix7", "fix8", "fix9", "fix10", "fix11", "fix12", "fix13", "fix14"):
         return kind, True, ["python3", "-B", f"tests/{kind}.py", *names], names
     raise ValueError(f"unknown gate {gate!r}")
 

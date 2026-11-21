@@ -1,0 +1,119 @@
+"""Fix round 14 browser assertions (coordinator rulings F1, F4, F5 and F6 under delegation, F4 and F5 from the owner,
+2026-11-21; they go to the owner for review; see tests/README.md, Fix Round 14).
+
+F1   the value ticks wait only for the gap labels that will be drawn (those inside the Label density quota), and the
+     quota is ceil(candidates x density / 100): a function of the data and the setting (and of the plot's height through
+     the label band), never of the width, so it cannot step up on a width ladder and send the ticks out twice.
+
+Same exit semantics as fix7.py-fix13.py: a failed `assert` in THIS file prints FAIL and exits 1; any other exception, and
+an assertion raised inside an imported helper, prints ERROR and exits 2; an empty selection exits 2. English locale only.
+Usage: python3 -B tests/fix14.py [name-substring ...]
+"""
+import math
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from fix1 import cfg, mount, texts, BIG  # noqa: E402
+from fix3 import launch, setup  # noqa: E402
+from fix9 import depot  # noqa: E402
+from fix10 import ladder, falls12, flicker  # noqa: E402
+from harness_page import own_assertion  # noqa: E402
+
+CHECKS = []
+
+
+def check(name):
+    def wrap(fn):
+        CHECKS.append((name, fn))
+        return fn
+    return wrap
+
+
+def dens_card(style, size, rows, density, fmt=None):
+    objects = {"comparison": {"labelDensity": density, "displayUnits": "none"},
+               "contentPadding": dict.fromkeys(("top", "right", "bottom", "left"), 8),
+               "titleSettings": {"showTitle": False}}
+    extra = {"formats": {"actual": fmt, "forecast": fmt}} if fmt else {}
+    return cfg(style, size, rows=rows, objects=objects, **extra)
+
+
+@check("F1-ticks-wait-only-for-drawn-labels-and-the-quota-ignores-width")
+def f1(page):
+    """(a) fix1 PANE-states' card (Lines 720x400, 10 periods of large values, "#,0", density 50) and its neighbours at
+    densities 25/50/75 draw value tick labels. (b) Width ladders (160..1280, 4 px) at heights 200 and 400 and a height
+    ladder (100..600, 4 px) at width 720, Lines and Columns, 10 large-value periods and 7 depot periods, densities 25/50/75:
+    no gap label ever exceeds ceil(candidates x density / 100) (the quota does not grow with the width); 0 steps outside the
+    named growth classes; the ticks and the axis each leave at most once per ladder."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    bad, n, renders = [], 0, 0
+    for d in (25, 50, 75):
+        mount(page, dens_card("lines", (720, 400), BIG, d, "#,0"))
+        ticks = texts(page, ".fg-tick")
+        print(f"    F1 Lines 720x400 BIG '#,0' density {d}: tick labels {ticks}", flush=True)
+        if not ticks:
+            bad.append(("no tick labels", d))
+    for style in ("lines", "columns"):
+        for name, rows in (("big10", BIG), ("depot7", depot(7))):
+            quota = {d: math.ceil(len(rows) * d / 100) for d in (25, 50, 75)}
+            for d in (25, 50, 75):
+                for kind, sizes in (("w-ladder h200", [(w, 200) for w in range(160, 1281, 4)]),
+                                    ("w-ladder h400", [(w, 400) for w in range(160, 1281, 4)]),
+                                    ("h-ladder w720", [(720, h) for h in range(100, 601, 4)])):
+                    ms = ladder(page, dens_card(style, sizes[0], rows, d), sizes)
+                    n += 1
+                    renders += len(ms)
+                    over = [(s, m["gaps"]) for s, m in zip(sizes, ms) if m["gaps"] > quota[d]]
+                    hard = [f for f in falls12(style, 12, sizes, ms) if f[0] == "fall"]
+                    fl = flicker(12, sizes, ms)
+                    if over or hard or len(fl["ticks"]) > 1 or len(fl["axis"]) > 1:
+                        bad.append((style, name, d, kind, "over quota", over[:3], "falls", [(f[1], f[2], f[3]) for f in hard[:2]],
+                                    "ticks off", fl["ticks"][:3], "axis off", fl["axis"][:3]))
+    print(f"    F1 ladders {n}, renders {renders}; over the quota, a fall outside the classes, or ticks/axis leaving twice: {len(bad)}",
+          flush=True)
+    for b in bad[:6]:
+        print("     ", b, flush=True)
+    assert not bad, f"{len(bad)} wrong: {bad[:4]}"
+
+
+def main():
+    wanted = sys.argv[1:]
+    selected = [c for c in CHECKS if not wanted or any(w in c[0] for w in wanted)]
+    if not selected:
+        print(f"ERROR no checks selected by {wanted}")
+        raise SystemExit(2)
+    failed, errored = [], []
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = setup(browser)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        for name, fn in selected:
+            try:
+                fn(page)
+                print(f"PASS {name}", flush=True)
+            except AssertionError as e:
+                if own_assertion(e, __file__):
+                    failed.append(name)
+                    print(f"FAIL {name}: {str(e)[:1500]}", flush=True)
+                else:
+                    errored.append(name)
+                    print(f"ERROR {name}: assertion inside a helper, not this suite: {str(e)[:600]}", flush=True)
+            except Exception as e:  # noqa: BLE001 - a harness error is reported, never counted as a finding
+                errored.append(name)
+                print(f"ERROR {name}: {type(e).__name__}: {str(e)[:600]}", flush=True)
+        if errors:
+            failed.append("page-errors")
+            print("FAIL page-errors:", errors[:3])
+        browser.close()
+    print(f"FIX14 {len(selected) - len([f for f in failed if f != 'page-errors']) - len(errored)}/{len(selected)} checks passed; {len(errored)} harness errors")
+    if errored:
+        raise SystemExit(2)
+    if failed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
