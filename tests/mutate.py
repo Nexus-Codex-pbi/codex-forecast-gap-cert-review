@@ -73,7 +73,7 @@ MUTANTS = [
     # Fix round 5: a short card now sheds its title first, so fix2 ITEM4's cards no longer reach a plot under 60 px;
     # fix5 ITEM5's 216 short renders do.
     ("ITEM4-svg-min-60", R, "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));", "Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(60, Math.floor(p.height));", ("fix5", ["ITEM5"])),  # fix round 11: re-anchored (R5 names the 60 px width floor)
-    ("ITEM4-period-axis-always", R, "const axisRoomAll = axisRoom && n > 0 &&", "const axisRoomAll = n > 0 &&", ('fix5', ['ITEM5'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop); fix round 13: to L1's axis room
+    ("ITEM4-period-axis-always", R, "const axisRoomAll = axisRoom && n > 0 &&", "const axisRoomAll = n > 0 &&", ('fix13', ['R13-L1-axis-only'])),  # fix round 11: re-anchored to plotPlan/paintPlot (R1b arrangement loop); fix round 13: to L1's axis room, and caught by fix13 (it survived fix5 ITEM5 on 35f8566 as well)
     ("ITEM5-head-never-yields", R, "for (const [hh, fh] of [[lineH + 4, lineH + 6], [0, lineH + 6], [0, 0]]) {", "for (const [hh, fh] of [[lineH + 4, lineH + 6], [lineH + 4, 0]]) {", ("fix2", ["ITEM5"])),
     ("ITEM5-gap-never-yields", R, "const showGap = withGap >= want;", "const showGap = true;", ("fix2", ["ITEM5"])),
     # Fix round 6, item 3: fix2's two tiny Rows sizes at fonts 18 and 24 now drop the scale (the 2 px gaps), so the
@@ -194,7 +194,8 @@ MUTANTS = [
     # Item 3: named formats (Codex review 5's two named-format survivors, now killed by the hand-written table).
     ("own-named-scientific-fixed", F, '"scientific": "0.00E+00"', '"scientific": "0.00"', ("fix5", ["ITEM3-named"])),
     ("own-named-fixed-three-digits", F, '"fixed": "0.00"', '"fixed": "0.000"', ("fix5", ["ITEM3-named"])),
-    ("I5R3-general-number-grouped", F, '"general number": "0.###"', '"general number": GENERAL', ("fix5", ["ITEM3-named"])),
+    # Fix round 13, L3: GENERAL is now "0.###" too, so the old replacement was the same text; the grouped form is written out.
+    ("I5R3-general-number-grouped", F, '"general number": "0.###"', '"general number": "#,0.###"', ("fix5", ["ITEM3-named"])),
     ("I5R3-currency-general", F, 'if (key === "currency") { named = currencyFormat(F.locale);', 'if (key === "currency") { named = null;', ("fix5", ["ITEM3-named"])),
     # Fix round 13, L3: a negative value in a literal-only format now prints "-" before the literal, as Power BI does; the
     # mutant (was I5R3-literal-sign-back) drops that sign again.
@@ -239,7 +240,9 @@ MUTANTS = [
     ("R6I1-N-ungrouped", F, 'case "N": return { format: `#,0${frac(given ? n : 2)}` };', 'case "N": return { format: `0${frac(given ? n : 2)}` };', ("unit", [])),
     ("R6I1-P-unscaled", F, 'case "P": return { format: `#,0${frac(given ? n : 2)}%` };', 'case "P": return { format: `#,0${frac(given ? n : 2)}"%"` };', ("unit", [])),
     ("R6I1-precision-ignored", F, 'case "C": return { format: currencyFormat(locale, given ? n : 2), currency: true };', 'case "C": return { format: currencyFormat(locale, 2), currency: true };', ("fix6", ["ITEM1"])),
-    ("R6I1-hex-lowercase-only", F, 'default: return { format: null, hex: { upper: m[1] === "X", width: given ? n : 0 } };', 'default: return { format: null, hex: { upper: false, width: given ? n : 0 } };', ("fix6", ["ITEM1"])),
+    # Fix round 13, L3: hex values and hex ticks print through the shared formatter, which reads "X" / "x" itself, so the
+    # hex.upper flag no longer reaches any text (the old mutant survived); re-anchored to the hex axis's labels.
+    ("R6I1-hex-lowercase-only", F, 'Number.isInteger(t) ? nf.text(t) : ""', 'Number.isInteger(t) ? nf.text(t).toLowerCase() : ""', ("fix6", ["ITEM1"])),
     # Item 2: the last-actual label shares the gap labels' solve.
     # Fix round 11 retired R6I2-last-label-first-free-spot with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
     # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).

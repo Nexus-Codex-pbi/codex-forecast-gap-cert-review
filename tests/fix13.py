@@ -82,6 +82,39 @@ def l1(page):
     assert not bad, f"{len(bad)} ladders: {bad[:4]}"
 
 
+AXIS_ROOM = r"""() => {
+ const svg = document.querySelector('.forecast-gap .fg-plot svg');
+ if (!svg) return {axis: 0, above: null};
+ const S = svg.getBoundingClientRect(), ps = [...svg.querySelectorAll('.fg-period')].filter(t => t.textContent.trim());
+ return {axis: ps.length ? 1 : 0, above: ps.length ? Math.min(...ps.map(t => t.getBoundingClientRect().top)) - S.top : null};
+}"""
+
+
+@check("R13-L1-axis-only-under-a-full-data-area")
+def l1_floor(page):
+    """Found by the touched mutants after L1 (ITEM4-period-axis-always survived): the period axis's own room (the data area
+    above it at least DATA_FLOOR, 48 px) was no longer witnessed, because on the fix5 cards the last value and the gap
+    labels already keep the axis out of short cards. Witness: no last value, no gap labels, no title, padding 0, 1 px
+    height ladders 40-140 at 300 and 520 px, Lines and Columns. Where a period label is drawn, the plot above its top is
+    at least 48 px, and the axis is drawn somewhere on each ladder (else vacuous)."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    bad, n, drawn = [], 0, 0
+    for style in ("lines", "columns"):
+        for w in (300, 520):
+            for density in (0, 100):
+                sizes = [(w, h) for h in range(40, 141)]
+                c = card(style, sizes[0], pad=0, title=None, objects={"comparison": {"labelLast": False, "labelDensity": density}})
+                ms = ladder(page, c, sizes, AXIS_ROOM)
+                n += 1
+                drawn += any(m["axis"] for m in ms)
+                low = [(s[1], round(m["above"], 1)) for s, m in zip(sizes, ms) if m["axis"] and m["above"] < 48]
+                if low:
+                    bad.append((style, w, density, low[:3]))
+    print(f"    axis floor ladders {n}; axis drawn on {drawn}; axis over a data area under 48 px on {len(bad)}", flush=True)
+    assert drawn == n, f"axis drawn on only {drawn} of {n} ladders: vacuous"
+    assert not bad, f"{len(bad)} ladders: {bad[:4]}"
+
+
 @check("R13-L2-legend-leaves-at-most-once")
 def l2(page):
     """Round 12 witnesses: Rows h-ladders at w300 and w180 (legend left where the list first fit, returned, then left for the
