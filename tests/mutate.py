@@ -110,7 +110,7 @@ MUTANTS = [
     ("allow-interactions-ignored", V, "if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;", "if (!this.marks[i]) return;", ("fix2", ["MUT2-allow-interactions"])),
     ("seps-always", R, "if (L.twoLine && i < n - 1)", "if (i < n - 1)", ("fix2", ["MUT2-row-separators"])),
     # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
-    ("MUT3-meta-select-gone", V, "this.select(i, e.ctrlKey || e.metaKey);\n        });", "this.select(i, e.ctrlKey);\n        });", ("fix3", ["MUT3-meta"])),
+    ("MUT3-meta-select-gone", V, "=> e.ctrlKey || e.metaKey || e.shiftKey;", "=> e.ctrlKey || e.shiftKey;", ("fix3", ["MUT3-meta"])),  # fix round 14: re-anchored (F5, one multi-select rule)
     ("MUT3-blur-tooltip-noop", V, '        on("focusout", () => this.hideTooltip());\n', '        on("focusout", () => undefined);\n', ("fix3", ["MUT3-blur"])),
     ("MUT3-menu-coordinate-zero", V, "{ x: event.clientX, y: event.clientY }", "{ x: 0, y: 0 }", ("fix3", ["MUT3-context-menu"])),
     ("MUT3-home-to-last", V, 'else if (e.key === "Home") this.moveFocus(0);', 'else if (e.key === "Home") this.moveFocus(this.marks.length - 1);', ("fix3", ["MUT3-home"])),
@@ -144,7 +144,7 @@ MUTANTS = [
     ("I2-tiny-tick-exponent-off", F, "    if (explicit || d > 20 || huge || !unique(ticks, labels)) {", "    if (explicit) {", ("fix4", ["ITEM2"])),
     # Fix round 4, item 5: Codex review 4's five survivors, each pinned by a named check in tests/fix4.py.
     ("MUT4-tooltip-coordinates-zero", V, "coordinates: point,", "coordinates: [0, 0],", ("fix4", ["MUT4-tooltip-coordinates"])),
-    ("MUT4-keyboard-select-single", V, "e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey); }", "e.stopPropagation(); this.select(i, false); }", ("fix4", ["MUT4-keyboard"])),
+    ("MUT4-keyboard-select-single", V, "e.stopPropagation(); this.select(i, multi(e)); }", "e.stopPropagation(); this.select(i, false); }", ("fix4", ["MUT4-keyboard"])),  # fix round 14: re-anchored (F5)
     ("MUT4-root-menu-not-cancelled", V, "    private context = (event: MouseEvent) => {\n        event.preventDefault();\n", "    private context = (event: MouseEvent) => {\n", ("fix4", ["MUT4-root-context-menu"])),
     ("MUT4-gap-tooltip-shows-actual", V, '{ displayName: this.t("gap"), value: gapText(row.gap) }', '{ displayName: this.t("gap"), value: actualText(row.actual) }', ("fix4", ["MUT4-tooltip-rows"])),
     ("MUT4-idle-escape-swallowed", V, "        else return;\n        event.preventDefault(); event.stopPropagation();\n    };", "        event.preventDefault(); event.stopPropagation();\n    };", ("fix4", ["MUT4-idle-escape"])),
@@ -365,6 +365,8 @@ MUTANTS = [
      "const mark = (key: ColorKey) => hc ? ink : set(key) && (theme.mode === \"auto\" || contrastRatio(s.comparison[key].value.value, surface) >= 1.3) ? s.comparison[key].value.value : defaults[key];",
      ("fix14", ["F4"])),
     ("R14-F4-explicit-text-guard-returns", V, "hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink", "hc || contrastRatio(c, surface) >= 4.5 ? c : ink", ("fix14", ["F4"])),
+    # F5: shift no longer adds to the selection.
+    ("R14-F5-shift-not-multi", V, "=> e.ctrlKey || e.metaKey || e.shiftKey;", "=> e.ctrlKey || e.metaKey;", ("fix14", ["F5"])),
 ]
 
 

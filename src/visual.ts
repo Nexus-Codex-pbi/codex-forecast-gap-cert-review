@@ -20,6 +20,8 @@ import VisualTooltipDataItem = powerbi.extensibility.VisualTooltipDataItem;
 type ColorKey = "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor";
 interface Mark { node: SVGElement; id: ISelectionId; row: PaintedRow }
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** Fix round 14, F5 (owner, 2026-11-21): ctrl, cmd or shift adds to the selection, as in Power BI's own visuals. */
+const multi = (e: MouseEvent | KeyboardEvent) => e.ctrlKey || e.metaKey || e.shiftKey;
 /** Fix round 7, finding 1: every header text the fit keeps whole (the plot's own text is paint's). */
 const FIT_TEXT = ".fg-title, .fg-notice, .fg-notice-marker, .fg-lead-value, .fg-bias, .fg-above, .fg-metric-label, .fg-metric-value, .fg-key-text";
 
@@ -85,7 +87,7 @@ export class Visual implements IVisual {
         event.preventDefault(); event.stopPropagation();
     };
     private backgroundClick = (event: MouseEvent) => {
-        if (this.host.hostCapabilities?.allowInteractions === false || event.ctrlKey || event.metaKey || this.markAt(event.target) >= 0) return;
+        if (this.host.hostCapabilities?.allowInteractions === false || multi(event) || this.markAt(event.target) >= 0) return;
         this.selection.clear().then(() => this.applySelection());
     };
     constructor(options: VisualConstructorOptions) {
@@ -207,7 +209,7 @@ export class Visual implements IVisual {
         on("click", e => {
             const i = this.markAt(e.target);
             if (i < 0 || this.host.hostCapabilities?.allowInteractions === false) return;
-            e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey);
+            e.stopPropagation(); this.select(i, multi(e));
         });
         on("mouseover", e => { const i = this.markAt(e.target); if (i >= 0 && i !== this.hovered) this.showTooltip(i, [e.clientX, e.clientY]); });
         on("mouseout", e => { if (this.markAt(e.relatedTarget) !== this.hovered) this.hideTooltip(); });
@@ -225,7 +227,7 @@ export class Visual implements IVisual {
             if (e.key in step) this.moveFocus(i + step[e.key]);
             else if (e.key === "Home") this.moveFocus(0);
             else if (e.key === "End") this.moveFocus(this.marks.length - 1);
-            else if (e.key === "Enter" || e.key === " ") { if (this.host.hostCapabilities?.allowInteractions !== false) e.stopPropagation(); this.select(i, e.ctrlKey || e.metaKey); }
+            else if (e.key === "Enter" || e.key === " ") { if (this.host.hostCapabilities?.allowInteractions !== false) e.stopPropagation(); this.select(i, multi(e)); }
             else return;
             e.preventDefault();
         });

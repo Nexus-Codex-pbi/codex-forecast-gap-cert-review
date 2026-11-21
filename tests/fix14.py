@@ -8,6 +8,9 @@ F2   the formatters kept across updates (a performance change) print exactly wha
 F4   Keep report colours is removed: the Codex Theme card lists the six certified properties, a saved
      keepReportColours loads without a page error, and an explicit colour is drawn verbatim under Light, Dark, Neon and
      Automatic (only high contrast replaces it).
+F5   selection behaves as Power BI's own visuals: a click selects one mark (the rest dim), ctrl-, cmd- and shift-click add,
+     the selection follows the selection manager on update and on a fresh mount, empty space and padding clear, and the
+     context menu opens on empty space.
 
 Same exit semantics as fix7.py-fix13.py: a failed `assert` in THIS file prints FAIL and exits 1; any other exception, and
 an assertion raised inside an imported helper, prints ERROR and exits 2; an empty selection exits 2. English locale only.
@@ -190,6 +193,61 @@ def f4(page):
     assert not bad, bad
     assert "#e6e6e6" not in hc, hc
     assert not errors, errors
+
+
+SELECTION = r"""async style => {
+  const inst = TBH.instances.host, root = inst.root, sm = inst.host.createSelectionManager();
+  const tick = () => new Promise(r => setTimeout(r, 30));
+  const mark = i => root.querySelector(`[data-i="${i}"]`);
+  const dimmed = () => [...root.querySelectorAll('[data-i]')].map(e => e.style.opacity === '.35' || e.style.opacity === '0.35' ? 1 : 0);
+  const labelsDim = () => [...root.querySelectorAll('.fg-plot [data-row]')].filter(e => e.style.opacity === '.35' || e.style.opacity === '0.35').length;
+  const click = (el, o = {}) => { el.dispatchEvent(new MouseEvent('click', Object.assign({bubbles: true, cancelable: true}, o))); return tick(); };
+  const key = (el, o = {}) => { el.dispatchEvent(new KeyboardEvent('keydown', Object.assign({bubbles: true, cancelable: true, key: 'Enter'}, o))); return tick(); };
+  const out = {marks: root.querySelectorAll('[data-i]').length};
+  await click(mark(1)); out.single = {selected: sm.getSelectionIds().length, dimmed: dimmed().reduce((a, b) => a + b, 0), first: dimmed()[1], labelsDim: labelsDim()};
+  await click(mark(3), {ctrlKey: true}); out.ctrl = sm.getSelectionIds().length;
+  await click(mark(5), {shiftKey: true}); out.shift = sm.getSelectionIds().length;
+  await key(mark(6), {shiftKey: true}); out.shiftKey = sm.getSelectionIds().length;
+  inst.visual.update(inst.options); await tick();
+  out.afterUpdate = {selected: sm.getSelectionIds().length, dimmed: dimmed().reduce((a, b) => a + b, 0)};
+  inst.visual.destroy?.();
+  const fresh = new window.ReviewVisual.Visual({element: root, host: inst.host});
+  inst.visual = fresh; fresh.update(inst.options); await tick();
+  out.freshMount = {selected: sm.getSelectionIds().length, dimmed: dimmed().reduce((a, b) => a + b, 0)};
+  const svg = root.querySelector('.fg-plot svg'), content = root.querySelector('.fg-content');
+  await click(svg); out.emptyPlot = {selected: sm.getSelectionIds().length, dimmed: dimmed().reduce((a, b) => a + b, 0)};
+  await click(mark(2)); await click(content); out.padding = sm.getSelectionIds().length;
+  await click(mark(2)); await click(root); out.edge = sm.getSelectionIds().length;
+  root.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 5, clientY: 5}));
+  svg.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 50, clientY: 50}));
+  mark(2).dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 60, clientY: 60}));
+  out.context = inst.receipts.contextMenus.slice(-3).map(c => c.empty ? 'empty' : c.keys.join());
+  return out;
+}"""
+
+
+@check("F5-selection-behaves-as-power-bi-visuals")
+def f5(page):
+    """Lines, Columns and Rows, 7 periods: a click selects one mark (the other marks and their labels dim to .35);
+    ctrl-click and shift-click (and shift-Enter) add to the selection; the selection survives update() and a fresh mount on
+    the same selection manager; a click on the empty plot, the padding or the card edge clears; the context menu opens on
+    empty space (no identity) and on a mark (its identity)."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    bad = []
+    for style in ("lines", "columns", "rows"):
+        mount(page, cfg(style, (720, 400), rows=depot(7)))
+        r = page.evaluate(SELECTION, style)
+        print(f"    F5 {style}: {r}", flush=True)
+        want = {"single": r["single"]["selected"] == 1 and r["single"]["dimmed"] == r["marks"] - 1 and r["single"]["first"] == 0,
+                "ctrl": r["ctrl"] == 2, "shift": r["shift"] == 3, "shiftKey": r["shiftKey"] == 4,
+                # The selection held before the update (whatever the modifier steps left) is the one drawn after it.
+                "afterUpdate": r["afterUpdate"] == {"selected": r["shiftKey"], "dimmed": r["marks"] - r["shiftKey"]},
+                "freshMount": r["freshMount"] == {"selected": r["shiftKey"], "dimmed": r["marks"] - r["shiftKey"]},
+                "emptyPlot": r["emptyPlot"] == {"selected": 0, "dimmed": 0}, "padding": r["padding"] == 0, "edge": r["edge"] == 0,
+                "context": r["context"][:2] == ["empty", "empty"] and r["context"][2] not in ("", "empty")}
+        bad += [(style, k) for k, ok in want.items() if not ok]
+    print(f"    F5 behaviours missing: {bad}", flush=True)
+    assert not bad, bad
 
 
 def main():
