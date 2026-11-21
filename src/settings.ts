@@ -49,16 +49,6 @@ class Comparison extends f.SimpleCard {
     slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.displayUnits,
         this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
 }
-class Theme extends CodexThemeSettings {
-    // Suite standard (fxbg brief): opt-in, default false; a forced mode guards report colours unless this is on.
-    keepReportColours = new f.ToggleSwitch({
-        name: "keepReportColours", displayName: "Keep report colours",
-        description: "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
-        descriptionKey: "Codex_KeepReportColours_Desc",
-        value: false
-    });
-    constructor() { super(); this.slices.push(this.keepReportColours); }
-}
 class Background extends BackgroundSettings {
     show = toggle("show", "Show background", true);
     constructor() { super(); this.slices.unshift(this.show); }
@@ -73,7 +63,8 @@ class Padding extends f.SimpleCard {
 }
 export class Settings extends f.Model {
     comparison = new Comparison();
-    codexTheme = new Theme();
+    // Fix round 14, F4 (owner, 2026-11-21): the certified Codex Theme card, its six properties and nothing added.
+    codexTheme = new CodexThemeSettings();
     background = new Background();
     titleSettings = new TitleSettings();
     contentPadding = new Padding();

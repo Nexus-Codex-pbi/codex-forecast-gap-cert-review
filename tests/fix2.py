@@ -55,31 +55,23 @@ def launch(pw):
     return b
 
 
-# ---------------- Item 1: Keep report colours defaults to false ----------------
-@check("ITEM1-keep-report-colours-default-false")
+# ---------------- Item 1 (fix round 14, F4, owner 2026-11-21): Keep report colours is removed ----------------
+@check("ITEM1-keep-report-colours-removed")
 def item1(page):
-    stroke = lambda: page.evaluate("document.querySelector('svg path.fg-actual-line').getAttribute('stroke')").lower()
-    ink = lambda: page.evaluate("getComputedStyle(document.querySelector('.forecast-gap')).getPropertyValue('--fg-ink').trim()").lower()
-    # Forced Dark, Keep report colours never touched: the guard must reject a near-invisible author colour
-    # and replace it with the default (the mode ink for Actual).
-    mount(page, cfg(mode="dark", page="#15151e", objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}}}))
-    assert stroke() != "#202030", ("default keepReportColours kept an invisible colour", stroke())
-    assert stroke() == ink(), ("guard-rejected colour not replaced by the default", stroke(), ink())
-    # The pane carries the suite description and its localisation key.
-    src = (ROOT / "src/settings.ts").read_text()
-    m = re.search(r"keepReportColours\s*=\s*new f\.ToggleSwitch\(\{(.*?)\}\)", src, re.S)
-    assert m, "keepReportColours is not a ToggleSwitch with its own options"
-    body = m.group(1)
-    assert re.search(r"value:\s*false", body), body
-    want = "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones"
-    assert want in body, "suite description missing"
-    key = re.search(r'descriptionKey:\s*"([^"]+)"', body)
-    assert key, "descriptionKey missing"
-    res = json.loads((ROOT / "stringResources/en-US/resources.resjson").read_text())
-    assert res.get(key.group(1)) == want, ("resjson description", key.group(1), res.get(key.group(1)))
+    # Replaces ITEM1-keep-report-colours-default-false. The certified Codex Theme card has six properties; Keep report
+    # colours was added during this work and is not part of the design. No reader, pane entry, capability or string is left.
+    for rel in ("src/settings.ts", "src/visual.ts", "capabilities.json", "stringResources/en-US/resources.resjson", "scripts/schema.mjs"):
+        text = (ROOT / rel).read_text()
+        assert "keepReportColours" not in text and "KeepReportColours" not in text, ("Keep report colours still in", rel)
     caps = json.loads((ROOT / "capabilities.json").read_text())
-    prop = caps["objects"]["codexTheme"]["properties"]["keepReportColours"]
-    assert prop.get("description") == want, prop
+    props = sorted(caps["objects"]["codexTheme"]["properties"])
+    assert props == sorted(["mode", "surfaceTransparency", "neon", "neonColor", "neonScope", "glowStrength"]), props
+    # A report saved with the property still loads, and draws an explicit colour verbatim either way.
+    stroke = lambda: page.evaluate("document.querySelector('svg path.fg-actual-line').getAttribute('stroke')").lower()
+    for keep in (False, True):
+        mount(page, cfg(mode="dark", page="#15151e", objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}},
+                                                                "codexTheme": {"keepReportColours": keep}}))
+        assert stroke() == "#202030", ("saved keepReportColours changed an explicit colour", keep, stroke())
 
 
 # ---------------- Item 2: the last-point label is never struck through ----------------

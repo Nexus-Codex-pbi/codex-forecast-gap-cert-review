@@ -36,7 +36,7 @@ MUTANTS = [
     ("padding-setting-ignored", V, "bound(v.value, 12, 0, 80) + 2", "12 + 2", ["MUT-padding"]),
     ("bracket-clearance-gone", V, "bound(v.value, 12, 0, 80) + 2", "bound(v.value, 12, 0, 80)", ["MUT-padding"]),
     ("showbias-ignored", V, "const showBias = s.comparison.showBias.value !== false;", "const showBias = true;", ["MUT-show-bias"]),
-    ("keep-report-colours-ignored", V, "const keep = s.codexTheme.keepReportColours.value === true;", "const keep = false;", ["F2-keep-report-colours"]),
+    # Fix round 14, F4: keep-report-colours-ignored retired (Keep report colours removed; R14-F4-* below).
     ("labellast-ignored", R, "const lastText = !columns && p.labelLast && last", "const lastText = !columns && true && last", ['MUT-label-last']),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("ratio-precision-49", M, "n.toString(2).length - 54", "n.toString(2).length - 49", "model"),
     ("crossing-split-off", R, "if (da * db < 0) {", "if (false) {", ["MUT-crossing-split"]),
@@ -44,7 +44,7 @@ MUTANTS = [
     ("F1-stylesheet-import-gone", V, 'import "./../style/visual.less";', "", ["F1"]),
     ("F2-page-ink-ignored", V, 'contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff")', '"#242433"', ["F2-background-off"]),
     ("F2-sign-text-guard-off", V, "contrastRatio(c, surface) >= 4.5 ? c : ink", "true ? c : ink", ["F2"]),
-    ("F2-mark-guard-off", V, "contrastRatio(user, surface) >= 1.3 ? user", "true ? user", ["F2"]),
+    # Fix round 14, F4: F2-mark-guard-off retired (an explicit mark colour is drawn verbatim; there is no mark guard).
     ("F3-bias-signed-denominator", M, "100n, aSum < 0n ? -aSum : aSum)", "100n, aSum)", "model"),
     # Fix round 5 retired F4-numbers-ellipsised as equivalent: item 6 removed the Columns cell-width cap, the last
     # numeric label with a maxWidth, so `if (s.numeric) return null;` is unreachable (grep: no numeric: true spec
@@ -62,7 +62,7 @@ MUTANTS = [
     ("DRAWN-last-dot-ink", R, "r: 4, fill: lastDot[0]", "r: 4, fill: p.ink", ['DRAWN-A']),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("DRAWN-shading-faint", R, '"fill-opacity": p.hc ? 0 : connect ? .3 :', '"fill-opacity": p.hc ? 0 : connect ? .08 :', ["DRAWN-shading"]),
     # Fix round 2: gate ("fix2", [check substrings]) runs tests/fix2.py; ("unit", None) runs tests/fix2-unit.cjs.
-    ("ITEM1-keep-default-true", "src/settings.ts", "        value: false\n    });", "        value: true\n    });", ("fix2", ["ITEM1"])),
+    # Fix round 14, F4: ITEM1-keep-default-true retired (the toggle is removed; fix2 ITEM1-keep-report-colours-removed).
     # Fix round 6, item 4: gap labels take the mark test in the solve (layout() keeps it for every other label).
     # Fix round 11 retired ITEM2-avoid-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
     # placeGapLabels, leaders); gap labels sit in the label band (the R11 band mutants cover the replacement).
@@ -360,6 +360,11 @@ MUTANTS = [
      ("fix14", ["F2"])),
     # F3: layer g returns (a locale tag or a fraction keeps format.ts's own reading).
     ("R14-F3-layer-g-returns", F, "if (this.hex || o.digits === undefined", "if (this.hex || !/\\[\\$|\\?/.test((this.raw || \"\").replace(/\"[^\"]*\"?|\\\\./g, \"\")) && o.digits === undefined", ("fix4", ["ITEM1-custom"])),
+    # F4: the forced-mode replacement of a low-contrast explicit colour returns (marks, then gap text).
+    ("R14-F4-forced-guard-returns", V, "const mark = (key: ColorKey) => hc ? ink : set(key) ? s.comparison[key].value.value : defaults[key];",
+     "const mark = (key: ColorKey) => hc ? ink : set(key) && (theme.mode === \"auto\" || contrastRatio(s.comparison[key].value.value, surface) >= 1.3) ? s.comparison[key].value.value : defaults[key];",
+     ("fix14", ["F4"])),
+    ("R14-F4-explicit-text-guard-returns", V, "hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink", "hc || contrastRatio(c, surface) >= 4.5 ? c : ink", ("fix14", ["F4"])),
 ]
 
 

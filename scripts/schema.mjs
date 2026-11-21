@@ -17,7 +17,6 @@ const objects = {
     contentPadding: { displayName: "Content padding", properties: Object.fromEntries(["top", "right", "bottom", "left"].map(n => [n, property(n[0].toUpperCase() + n.slice(1), num)])) },
     licence: { displayName: "Licence", properties: { key: property("Suite key", { text: true }) } }
 };
-objects.codexTheme.properties.keepReportColours = property("Keep report colours", bool);
 objects.background.properties.show = property("Show background", bool);
 const resources = {
     period: "Period", actual: "Actual", forecast: "Forecast",

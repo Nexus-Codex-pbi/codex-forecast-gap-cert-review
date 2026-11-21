@@ -5,6 +5,9 @@ F1   the value ticks wait only for the gap labels that will be drawn (those insi
      quota is ceil(candidates x density / 100): a function of the data and the setting (and of the plot's height through
      the label band), never of the width, so it cannot step up on a width ladder and send the ticks out twice.
 F2   the formatters kept across updates (a performance change) print exactly what a fresh mount prints.
+F4   Keep report colours is removed: the Codex Theme card lists the six certified properties, a saved
+     keepReportColours loads without a page error, and an explicit colour is drawn verbatim under Light, Dark, Neon and
+     Automatic (only high contrast replaces it).
 
 Same exit semantics as fix7.py-fix13.py: a failed `assert` in THIS file prints FAIL and exits 1; any other exception, and
 an assertion raised inside an imported helper, prints ERROR and exits 2; an empty selection exits 2. English locale only.
@@ -138,6 +141,55 @@ def f2(page):
             page.evaluate("TBH.settle()")
     print(f"    F2 updates compared with a fresh mount {compared}; different {len(bad)} {bad[:2]}", flush=True)
     assert not bad, f"{len(bad)} updates print other text than a fresh mount: {bad[:4]}"
+
+
+CERTIFIED_THEME = ["mode", "surfaceTransparency", "neon", "neonColor", "neonScope", "glowStrength"]
+# A hollow bar (every sign one colour: below-forecast bars are drawn hollow, renderers.ts hollowBelow) carries its colour
+# in the outline; every other bar in its fill.
+MARK_COLOURS = """() => [...document.querySelectorAll('.fg-actual-line, .fg-forecast-line, .fg-gap-tick, .fg-gaplabel, .fg-bar, .fg-gap')]
+  .map(e => [e.getAttribute('class'), ((e.tagName === 'rect' && (e.getAttribute('stroke') || 'none') !== 'none') ? e.getAttribute('stroke')
+    : e.tagName === 'text' || e.tagName === 'rect' ? e.getAttribute('fill') : e.getAttribute('stroke') || '').toLowerCase()])"""
+
+
+@check("F4-theme-card-is-certified-and-explicit-colours-are-verbatim")
+def f4(page):
+    """The Codex Theme card lists exactly the six certified properties; a report saved with keepReportColours loads with no
+    page error; an explicit #e6e6e6 on every colour key draws #e6e6e6 on a white page under Light, Dark, Neon and Automatic
+    (marks and gap text), and high contrast replaces it."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    # The pane shows a mode's own slices (Automatic hides the surface and flare settings); the card is their union.
+    union = set()
+    for mode in ("auto", "light", "neon"):
+        mount(page, cfg("lines", (720, 400), rows=depot(7), mode=mode))
+        props = page.evaluate("() => TBH.formattingDescriptors('host').found.filter(d => d.object === 'codexTheme').map(d => d.property)")
+        union |= set(props)
+        print(f"    F4 Codex Theme card ({mode}): {props}", flush=True)
+    print(f"    F4 Codex Theme card, every property any mode shows: {sorted(union)}", flush=True)
+    cards = [("union", sorted(union))]
+    keys = ("actualColor", "forecastColor", "positiveColor", "negativeColor", "neutralColor")
+    explicit = {k: {"solid": {"color": "#e6e6e6"}} for k in keys}
+    bad = []
+    for keep in (True, False):
+        mount(page, cfg("lines", (720, 400), rows=depot(7), mode="dark", objects={"codexTheme": {"keepReportColours": keep}}))
+    for mode in ("light", "dark", "neon", "auto"):
+        for style in ("lines", "columns", "rows"):
+            mount(page, cfg(style, (720, 400), rows=depot(7), mode=mode, page="#ffffff", objects={"comparison": explicit}))
+            used = page.evaluate(MARK_COLOURS)
+            got = sorted({c for _, c in used})
+            if mode == "light" and style == "lines":
+                print(f"    F4 Light page, every colour key #e6e6e6, Lines: {len(used)} marks/labels, colours {got}", flush=True)
+            if not used or got != ["#e6e6e6"]:
+                bad.append((mode, style, [u for u in used if u[1] != "#e6e6e6"][:3]))
+    mount(page, cfg("lines", (720, 400), rows=depot(7), mode="auto", highContrast=True, objects={"comparison": explicit}))
+    hc = sorted({c for _, c in page.evaluate(MARK_COLOURS)})
+    print(f"    F4 high contrast with every key #e6e6e6: colours {hc}", flush=True)
+    print(f"    F4 explicit colours replaced: {len(bad)} renders {bad[:4]}; page errors {errors[:2]}", flush=True)
+    assert all(p == sorted(CERTIFIED_THEME) for _, p in cards), cards
+    assert not bad, bad
+    assert "#e6e6e6" not in hc, hc
+    assert not errors, errors
 
 
 def main():

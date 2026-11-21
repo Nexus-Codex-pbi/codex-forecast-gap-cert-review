@@ -201,18 +201,17 @@ def f2b(page):
     assert bg is None or bg[3] == 0, bg
 
 
-@check("F2-keep-report-colours")
+@check("F2-explicit-colours-verbatim")
 def f2k(page):
+    # Fix round 14, F4 (owner rule, 2026-11-21; replaces F2-keep-report-colours): an explicit colour is drawn verbatim
+    # under Automatic and every forced mode; only high contrast replaces it. Keep report colours no longer exists.
     stroke = lambda: page.evaluate("document.querySelector('svg path.fg-actual-line').getAttribute('stroke')")
-    # Automatic: an explicit colour is the author's, guard or not.
-    mount(page, cfg(mode="auto", objects={"comparison": {"actualColor": {"solid": {"color": "#cc1100"}}}, "codexTheme": {"keepReportColours": False}}))
-    assert stroke().lower() == "#cc1100", ("auto keep off", stroke())
-    # Forced Dark, keep off: an invisible explicit ink is guarded to the mode colour.
-    mount(page, cfg(mode="dark", page="#15151e", objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}}, "codexTheme": {"keepReportColours": False}}))
-    assert stroke().lower() != "#202030", ("dark keep off kept an invisible colour", stroke())
-    # Keep on: verbatim.
-    mount(page, cfg(mode="dark", page="#15151e", objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}}, "codexTheme": {"keepReportColours": True}}))
-    assert stroke().lower() == "#202030", ("dark keep on", stroke())
+    mount(page, cfg(mode="auto", objects={"comparison": {"actualColor": {"solid": {"color": "#cc1100"}}}}))
+    assert stroke().lower() == "#cc1100", ("auto", stroke())
+    mount(page, cfg(mode="dark", page="#15151e", objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}}}))
+    assert stroke().lower() == "#202030", ("dark replaced an explicit colour", stroke())
+    mount(page, cfg(mode="auto", highContrast=True, objects={"comparison": {"actualColor": {"solid": {"color": "#202030"}}}}))
+    assert stroke().lower() != "#202030", ("high contrast kept an explicit colour", stroke())
 
 
 # ---------------- F3 ----------------

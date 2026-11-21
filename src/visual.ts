@@ -291,8 +291,6 @@ export class Visual implements IVisual {
             const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
             let compact = innerH < 190 || innerW < 240;
             if (compact) content.classList.add("fg-compact");
-            const keep = s.codexTheme.keepReportColours.value === true;
-            const forced = theme.mode !== "auto";
             const title = s.titleSettings;
             let titleEl: HTMLElement | null = null;
             if (title.showTitle.value && title.titleText.value) {
@@ -301,7 +299,7 @@ export class Visual implements IVisual {
                 Object.assign(el.style, { fontFamily: title.titleFontFamily.value, fontSize: `${bound(title.titleFontSize.value, 14, 9, 36)}px`,
                     fontWeight: title.titleBold.value ? "700" : "400", fontStyle: title.titleItalic.value ? "italic" : "normal",
                     textDecoration: title.titleUnderline.value ? "underline" : "none", textAlign: title.titleAlign.value,
-                    color: hc || !explicit ? ink : keep || !forced ? user : contrastRatio(user, surface) >= 4.5 ? user : ink });
+                    color: hc || !explicit ? ink : user });
                 content.appendChild(el);
             }
             let notices: HTMLElement | undefined;
@@ -375,16 +373,11 @@ export class Visual implements IVisual {
                 neutralColor: reach(marksDark ? "#edc65d" : "#a36309", 3.05, .85)
             };
             const set = (key: ColorKey) => !!explicit?.[key];
-            // Mark colours: Automatic or Keep report colours -> the author's colour verbatim; a forced mode
-            // without Keep keeps it only while it separates from the surface (>= 1.3:1).
-            const mark = (key: ColorKey) => {
-                if (hc) return ink;
-                const user = s.comparison[key].value.value;
-                if (!set(key)) return defaults[key];
-                return keep || !forced || contrastRatio(user, surface) >= 1.3 ? user : defaults[key];
-            };
-            // Text painted in a mark colour must read (>= 4.5:1) unless the author set it and asked to keep it.
-            const asText = (key: ColorKey, c: string) => hc || (set(key) && keep) || contrastRatio(c, surface) >= 4.5 ? c : ink;
+            // Mark colours (fix round 14, F4, owner rule): an explicit colour (pane or fx) is drawn verbatim under Light, Dark,
+            // Neon and Automatic; only high contrast replaces it. Unset keys take the mode's defaults.
+            const mark = (key: ColorKey) => hc ? ink : set(key) ? s.comparison[key].value.value : defaults[key];
+            // Text painted in a mark colour: the author's colour verbatim; a default colour must read (>= 4.5:1) or takes the ink.
+            const asText = (key: ColorKey, c: string) => hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink;
             const colors = { actual: mark("actualColor"), forecast: mark("forecastColor"), positive: mark("positiveColor"),
                 negative: mark("negativeColor"), neutral: mark("neutralColor") };
             const textColors = { positive: asText("positiveColor", colors.positive), negative: asText("negativeColor", colors.negative),
