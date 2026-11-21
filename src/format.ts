@@ -131,9 +131,10 @@ export function currencyFormat(locale: string | undefined, digits = 2): string |
 /** Fix round 6, item 1: a .NET standard numeric format string (one letter, optional precision digits; e.g. C, c2, N0, P1,
  *  F2, E3, G, D6, X4) read as the named rendering it stands for, instead of printing its letters as literal text
  *  (https://learn.microsoft.com/en-us/dotnet/standard/base-types/standard-numeric-format-strings). Returns a custom
- *  format, or a hex spec for X; null when `raw` is not a standard format string. Currency: null format + currency flag
- *  when the host locale names no region we know. Defaults per .NET: C/N/F/P two decimals, E six, D/X no padding. */
-export interface StandardFormat { format: string | null; hex?: { upper: boolean; width: number }; currency?: boolean }
+ *  format, or the hex flag for X (printed by the shared formatter); null when `raw` is not a standard format string.
+ *  Currency: null format + currency flag when the host locale names no region we know. Defaults per .NET: C/N/F/P two
+ *  decimals, E six, D no padding. */
+export interface StandardFormat { format: string | null; hex?: boolean; currency?: boolean }
 export function standardFormat(raw: string, locale: string | undefined): StandardFormat | null {
     const m = /^([CcDdEeFfGgNnPpXx])(\d{1,2})?$/.exec(raw.trim());
     if (!m) return null;
@@ -149,7 +150,7 @@ export function standardFormat(raw: string, locale: string | undefined): Standar
         case "G": return { format: "0.###############" };
         case "N": return { format: `#,0${frac(given ? n : 2)}` };
         case "P": return { format: `#,0${frac(given ? n : 2)}%` };
-        default: return { format: null, hex: { upper: m[1] === "X", width: given ? n : 0 } };
+        default: return { format: null, hex: true };
     }
 }
 const COLOUR_TAG =/^(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$/i;
@@ -238,15 +239,14 @@ export class NumberFormat {
     public readonly supported: boolean;
     /** False only for named Currency in a culture whose currency is unknown (shown as the general number form). */
     public readonly currencyKnown: boolean = true;
-    /** Fix round 6, item 1: X / Xn prints integers in hexadecimal (a non-integer prints the general number form). */
-    public readonly hex: { upper: boolean; width: number } | null = null;
+    /** Fix round 6, item 1: X / Xn is a hex format (fix round 14, F3: printed by the shared formatter; this flag keeps
+     *  display units off and labels the hex axis's integer ticks only). */
+    public readonly hex: boolean = false;
     private general: Section | null = null;
     /** Fix round 13, L3: the format string handed to the shared formatter (null: no format, the general number form) and
      *  the locale it reads, canonical so that "en-gb" names the same region as "en-GB" (see shared()). */
     private readonly raw: string | null;
     private readonly sharedLocale: string | undefined;
-    /** Layer (g), see the constructor. */
-    private readonly unrecorded: boolean;
     constructor(format: string | null | undefined, private F: Formatters) {
         // Fix round 13, L3: a name is read as the shared formatter reads it, with spaces around it only ("\tPercent" is a
         // pattern of literal text, as Microsoft's formatter prints it), and a standard string with no space at all.
@@ -266,12 +266,10 @@ export class NumberFormat {
         let loc = F.locale;
         try { loc = F.locale ? Intl.getCanonicalLocales(F.locale)[0] : F.locale; } catch { loc = F.locale; }
         this.sharedLocale = loc;
-        // Layer (g): forms Microsoft's recorded output never covers and the shared formatter does not read keep this file's
-        // reading: an Excel locale tag ("[$€-407]0.00": the shared formatter reads the tag's 0 as a digit and printed
-        // "[$€-447]2.50" for 42.5) and a fraction ("# ?/?": "43 ?/?"). The oracle has no row with "[$" or "?" outside
-        // quotes; Desktop is to confirm what Power BI prints for them (README, Fix Round 13).
-        const bare = (format || "").replace(/"[^"]*"?|\\./g, "");
-        this.unrecorded = /\[\$|\?/.test(bare);
+        // Fix round 14, F3: layer (g) is removed. An Excel locale tag ("[$€-407]0.00") and a fraction ("# ?/?") print what
+        // the shared formatter prints, as every other format does ("[$€-447]2.50" and "43 ?/?" at 42.5); the oracle holds
+        // no row for either form, so what Power BI prints for them is settled in the shared file for the whole suite, and
+        // only Desktop can confirm it (README, Fix Round 14).
         const parsed = parse(named ?? (format || GENERAL));
         this.supported = !!parsed;
         this.sections = parsed || (parse(GENERAL) as Section[]);
@@ -302,19 +300,19 @@ export class NumberFormat {
         // shared formatter prints (src/shared/numberFormat.ts, checked pair by pair against Microsoft's formatter), with
         // Forecast Gap's own layers on top: a sign it adds is U+2212 (item 9), a signed label carries "+", and a nonzero
         // value that the format would print as zero keeps this file's "<" form (labels) or more digits (tooltips).
-        if (o.digits === undefined && o.divisor === undefined && !o.unit && !o.forceExp && o.mantissa === undefined && mode !== "tick" &&
-            !this.unrecorded && !(mode !== "plain" && this.roundsAway(n))) return this.shared(n, o.signed === true);
+        // Fix round 14, F3: a hex format (X, Xn) prints only through the shared formatter, which reads "X" / "x" itself.
+        if (this.hex || o.digits === undefined && o.divisor === undefined && !o.unit && !o.forceExp && o.mantissa === undefined && mode !== "tick" &&
+            !(mode !== "plain" && this.roundsAway(n))) return this.shared(n, o.signed === true);
         const [pos, negative, zeroSection] = this.sections;
         const useNeg = n < 0 && !!negative && !negative.empty;
         const s = useNeg ? negative : pos;
         const zero = zeroSection && !zeroSection.empty ? zeroSection : null;
-        if (n === 0 || Number.isNaN(n)) return this.hex ? this.hexText(0) : this.zeroText(zero || pos, o);
+        if (n === 0 || Number.isNaN(n)) return this.zeroText(zero || pos, o);
         // Fix round 5, item 3 (Codex review 5 ruling): a section with no digit placeholders prints its own literal text,
         // with no invented sign; a sign the author wrote inside the literal stays.
         if (!s.digits) return s.pre;
         const lead = n < 0 && !useNeg ? MINUS : o.signed && n > 0 ? "+" : "";
         const a = Math.abs(n);
-        if (this.hex && Number.isInteger(n)) return lead + this.hexText(a);
         const shift = s.shift - Math.round(Math.log10(o.divisor || 1));
         const [min, max] = this.range(s, o);
         const lg = Math.log10(a) + shift;
@@ -415,11 +413,6 @@ export class NumberFormat {
         let t = this.sharedText(n);
         for (const p of this.literalPieces()) if (p) t = t.split(p).join("");
         return !/[1-9]/.test(t);
-    }
-    private hexText(a: number): string {
-        const h = this.hex as { upper: boolean; width: number };
-        const body = a.toString(16).padStart(h.width, "0");
-        return h.upper ? body.toUpperCase() : body;
     }
     private range(s: Section, o: TextOptions): [number, number] {
         const [min, max] = o.digits ?? [s.fracMin, s.fracMax];

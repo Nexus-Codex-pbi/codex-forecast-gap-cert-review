@@ -87,8 +87,11 @@ TABLE = {
     '0.0‰': dict(a=("42500.0‰", M + "42500.0‰", "0.0‰"), f=("30000.0‰", M + "30000.0‰", "0.0‰"),
                       g=("12500.0‰", M + "12500.0‰", "0.0‰"), gl=("+12500.0‰", M + "12500.0‰", "0.0‰"),
                       tick=lambda v, d: neg(v) + plain(v * 1000, d) + "‰", fd=1, k=1000),
-    '[$€-407]0.00': dict(a=("€42.50", M + "€42.50", "€0.00"), f=("€30.00", M + "€30.00", "€0.00"),
-                              g=("€12.50", M + "€12.50", "€0.00"), gl=("+€12.50", M + "€12.50", "€0.00"),
+    # Fix round 14, F3 (class layer-g-follows-shared): the value text is the shared formatter's, which reads the tag's 0
+    # as a digit place as Microsoft's FormattingUtils 6.1.2 does (42.5 -> "[$€-447]2.50"); Desktop settles what Power BI
+    # prints, in the shared file for the whole suite. Axis ticks stay on format.ts's own path (layer e), which reads the tag.
+    '[$€-407]0.00': dict(a=("[$€-447]2.50", M + "[$€-447]2.50", "[$€-407]0.00"), f=("[$€-437]0.00", M + "[$€-437]0.00", "[$€-407]0.00"),
+                              g=("[$€-417]2.50", M + "[$€-417]2.50", "[$€-407]0.00"), gl=("+[$€-417]2.50", M + "[$€-417]2.50", "[$€-407]0.00"),
                               tick=lambda v, d: neg(v) + "€" + plain(v, d), fd=2, k=1),
     '0.0" kg"': dict(a=("42.5 kg", M + "42.5 kg", "0.0 kg"), f=("30.0 kg", M + "30.0 kg", "0.0 kg"), g=("12.5 kg", M + "12.5 kg", "0.0 kg"),
                      gl=("+12.5 kg", M + "12.5 kg", "0.0 kg"), tick=lambda v, d: neg(v) + plain(v, d) + " kg", fd=1, k=1),
@@ -210,7 +213,8 @@ SINGLE = [
     ('#,0,', 1250000, 1000000, "1,250", "1,000"),
     ('(000) 000-0000', 5551234567, 5550000000, "(555) 123-4567", "(555) 000-0000"),
     ('0.00E+00', 42.5, 30, "4.25E+01", "3.00E+01"),
-    ('# ?/?', 42.5, 30, "42.5", "30"),
+    # Fix round 14, F3 (class layer-g-follows-shared): the shared formatter's text, as FormattingUtils 6.1.2 prints it.
+    ('# ?/?', 42.5, 30, "43 ?/?", "30 ?/?"),
     # `$0.0` has no thousands separator, so no grouping (my first table wrote "$10,000,000,000,000.0": wrong).
     ('$0.0', 1e13, 5e12, "$10000000000000.0", "$5000000000000.0"),
     ('$#,0.0', 1e13, 5e12, "$10,000,000,000,000.0", "$5,000,000,000,000.0"),

@@ -345,7 +345,7 @@ MUTANTS = [
     ("R13-L2-lines-legend-returns", V, 'if (legendProto) tries.push(["wrap", true]);\n                    tries.push(["wrap", false], ["line", false]);',
      'for (const t of ["wrap", "line"] as const) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);\n                    if (legendProto) tries.push([null, true]);', ("fix13", ["R13-L2"])),
     ("R13-L3-percent-on-the-old-path", F, 'mode !== "tick" &&\n', 'mode !== "tick" && !/%/.test(this.raw || "") &&\n', ("unit3", ["U6"])),
-    ("R13-L3-locale-tag-to-shared", F, "!this.unrecorded && !(mode", "!(mode", ("fix4", ["ITEM1-custom"])),
+    # Fix round 14, F3: R13-L3-locale-tag-to-shared retired (layer g removed; its reverse is R14-F3-layer-g-returns).
     # Fix round 14 (coordinator rulings F1-F6 under delegation; tests/README.md, Fix Round 14).
     # F1: the Label density quota computed from the width again (round 13's formula: the share of the labels that could
     # stand side by side across the plot).
@@ -358,6 +358,8 @@ MUTANTS = [
     # Fix round 14, F2: the finished-text memo shared between signed and unsigned text.
     ("R14-F2-finished-memo-ignores-the-sign", F, "const kept = this.finished[signed ? 1 : 0];", "const kept = this.finished[0];",
      ("fix14", ["F2"])),
+    # F3: layer g returns (a locale tag or a fraction keeps format.ts's own reading).
+    ("R14-F3-layer-g-returns", F, "if (this.hex || o.digits === undefined", "if (this.hex || !/\\[\\$|\\?/.test((this.raw || \"\").replace(/\"[^\"]*\"?|\\\\./g, \"\")) && o.digits === undefined", ("fix4", ["ITEM1-custom"])),
 ]
 
 
