@@ -1,4 +1,4 @@
-"""Fix round 13 browser assertions (coordinator ruling L1 under delegation, going to the owner for review; see
+"""Fix round 13 browser assertions (coordinator rulings L1 and L2 under delegation, going to the owner for review; see
 tests/README.md, Fix Round 13).
 
 L1   the value ticks and the period axis each have a room condition that stays true as the card grows; where each fits
@@ -6,6 +6,8 @@ L1   the value ticks and the period axis each have a room condition that stays t
      the round 12 growth grid; the brief's default, ticks keep, lost more: tests/README.md, Fix Round 13). "Costs no gap
      label" is tested on the longest prefix of labels each geometry can stand (no density quota), so the quota stepping
      up as the card widens cannot send an axis out a second time.
+L2   the legend leaves at most once per ladder: its room is tested beside the expanded summary and, in Columns and Lines,
+     beside the wrapped title, so a taller or wider card never takes it back for one of them.
 
 The ladders are round 12's witnesses (tests/fix10.py growth sweep at 35f8566: 26 Lines steps where the ticks fell as the
 axis arrived; Rows ladders where the legend left twice, Lines grid rows where it left twice). The full grid stays in
@@ -77,6 +79,30 @@ def l1(page):
                 bad.append((label, [(f[1], f[2], f[3], f[4]) for f in hard[:2]], fl["ticks"][:3], fl["axis"][:3]))
     print(f"    L1 ladders {n}; with a fall outside the classes or ticks/axis leaving twice {len(bad)}", flush=True)
     assert n >= 10, f"only {n} ladders"
+    assert not bad, f"{len(bad)} ladders: {bad[:4]}"
+
+
+@check("R13-L2-legend-leaves-at-most-once")
+def l2(page):
+    """Round 12 witnesses: Rows h-ladders at w300 and w180 (legend left where the list first fit, returned, then left for the
+    expanded summary), and the Lines grid row h240 with the long title, pad 0, font 24, 1 period (legend left when the title
+    wrapped, returned, then left for the expanded summary). On each: the legend goes from drawn to not drawn at most once,
+    and the legend is drawn somewhere on the ladder (a check that never draws it would be vacuous)."""
+    page.set_viewport_size({"width": 1400, "height": 800})
+    cases = [("rows", dict(), h_ladder(300), None), ("rows", dict(title=SHORT_TITLE), h_ladder(300), None),
+             ("rows", dict(), h_ladder(180), None), ("rows", dict(font=8), h_ladder(300), None),
+             ("lines", dict(title=LONG_TITLE, pad=0, font=24, n=1), None, {"row h240", "row h260", "row h300"}),
+             ("columns", dict(title=LONG_TITLE, pad=0, font=24, n=1), None, {"row h240", "row h260", "row h300"})]
+    bad, n, drawn = [], 0, 0
+    for style, v, sizes, pick in cases:
+        for label, s, ms in runs(page, style, v, sizes, pick):
+            n += 1
+            offs = flicker(v.get("font", 12), s, ms)["legend"]
+            drawn += any(m["legend"] for m in ms)
+            if len(offs) > 1:
+                bad.append((label, offs[:4]))
+    print(f"    L2 ladders {n}; legend drawn on {drawn}; legend leaving twice {len(bad)}", flush=True)
+    assert drawn >= 4, f"legend drawn on only {drawn} of {n} ladders: vacuous"
     assert not bad, f"{len(bad)} ladders: {bad[:4]}"
 
 

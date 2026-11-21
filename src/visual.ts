@@ -642,9 +642,24 @@ export class Visual implements IVisual {
                     if (legend && legendProto) content.insertBefore(legendProto, plot);
                     return el;
                 };
+                // Fix round 13, L2: the legend leaves at most once per ladder. Its room is tested beside every element
+                // that outranks it in that element's largest form, so a taller or wider card never takes it back for one:
+                // the summary in its expanded form (where it is compact, the legend is tested with the expanded form's
+                // extra height kept free), and in Columns and Lines the title wrapped (below). Over a scrolling Rows list the
+                // summary is always compact (the expanded form needs every row whole), so the test there is unchanged.
+                let summaryGrow = 0;
+                if (legendProto && compact && !scrolling) {
+                    // Measured by building the expanded summary in place, then putting the compact one back node for node.
+                    const h0 = summary.getBoundingClientRect().height, kept = Array.from(summary.childNodes), keptClass = summary.className, keptSub = sub;
+                    compact = false; content.classList.remove("fg-compact"); buildSummary();
+                    summaryGrow = Math.max(0, summary.getBoundingClientRect().height - h0);
+                    compact = true; content.classList.add("fg-compact");
+                    summary.replaceChildren(...kept); summary.className = keptClass; sub = keptSub;
+                }
                 const holds = (title: "wrap" | "line" | null, legend: boolean) => {
                     place(title, legend);
-                    if (plot.clientHeight < needs.any || this.headerOverflow(content, pads)) return false;
+                    if (legend && summaryGrow > 0) setPads([prePads[0], prePads[1], prePads[2] + summaryGrow, prePads[3]]);
+                    if (plot.clientHeight < needs.any || this.headerOverflow(content, pads)) { setPads(prePads); return false; }
                     const got = count();
                     if (scrolling) return got.complete && got.scroll && got.counts[1] === base[1] && got.counts[3] === base[3] &&
                         got.cols === baseGot.cols && got.counts[0] >= Math.min(3, rows.length);
@@ -659,10 +674,12 @@ export class Visual implements IVisual {
                     const forms = titleProto ? (scrolling ? ["line"] as const : ["wrap", "line"] as const) : [];
                     if (legendProto) { for (const t of forms) tries.push([t, true]); tries.push([null, true]); }
                     else for (const t of forms) tries.push([t, false]);
-                } else {
-                    for (const t of titleProto ? ["wrap", "line"] as const : []) for (const l of legendProto ? [true, false] : [false]) tries.push([t, l]);
-                    if (legendProto) tries.push([null, true]);
-                }
+                } else if (titleProto) {
+                    // Fix round 13, L2: the legend ranks below the title here, so it is drawn only beside the title's largest
+                    // form (wrapped): beside a one-line title, or alone, it would give way when the title wraps or arrives.
+                    if (legendProto) tries.push(["wrap", true]);
+                    tries.push(["wrap", false], ["line", false]);
+                } else if (legendProto) tries.push([null, true]);
                 const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;
                 const el = place(pick?.[0] ?? null, pick?.[1] ?? false);
                 if (el) {
