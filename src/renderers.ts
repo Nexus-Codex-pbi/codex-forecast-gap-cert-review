@@ -492,26 +492,37 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     }
     periods.sort((a, b) => a[0] - b[0]).forEach(([, el]) => svg.appendChild(el)); // placed by priority, kept in reading order
     if (!columns) {
-        // Split the shaded polygon at a sign crossing; neither half inherits the wrong polarity.
+        // Split the shaded polygon at a sign crossing; neither half inherits the wrong polarity. Desktop fix round 1, fix 3
+        // (selection dims every unselected mark): each piece names the period it belongs to (data-row, read by the visual's
+        // applySelection), and outside high contrast a span is also split at its midpoint, so each period owns the shading
+        // from half-way to its left neighbour to half-way to its right one. High contrast draws the shading as a dashed
+        // outline, where a midpoint cut would draw an edge that is not there; there a piece belongs to its colour's period.
         for (let i = 1; i < n; i++) {
             const a = rows[i - 1], b = rows[i];
             if (a.actual === null || a.forecast === null || b.actual === null || b.forecast === null) continue;
             const m = Math.max(Math.abs(a.actual), Math.abs(a.forecast), Math.abs(b.actual), Math.abs(b.forecast)) || 1;
             const da = a.actual / m - a.forecast / m, db = b.actual / m - b.forecast / m;
-            const polygon = (points: number[][], row: GapRow) => node(svg, "polygon", {
+            const polygon = (points: number[][], row: GapRow, owner: number) => node(svg, "polygon", {
                 points: points.map(pt => pt.join(",")).join(" "), fill: p.color(row), "fill-opacity": p.hc ? 0 : connect ? .3 : p.shadeAlpha(row),
-                stroke: p.hc ? p.color(row) : "none", "stroke-dasharray": p.hc ? "2 3" : "none", class: "fg-shade"
+                stroke: p.hc ? p.color(row) : "none", "stroke-dasharray": p.hc ? "2 3" : "none", class: "fg-shade", "data-row": owner
             });
-            if (da * db < 0) {
-                const t = Math.abs(da) / (Math.abs(da) + Math.abs(db));
-                const cx = x(i - 1) + t * (x(i) - x(i - 1)), cy = y(a.actual) + t * (y(b.actual) - y(a.actual));
-                polygon([[x(i - 1), y(a.actual)], [cx, cy], [x(i - 1), y(a.forecast)]], a);
-                polygon([[cx, cy], [x(i), y(b.actual)], [x(i), y(b.forecast)]], b);
-            } else polygon([[x(i - 1), y(a.actual)], [x(i), y(b.actual)], [x(i), y(b.forecast)], [x(i - 1), y(a.forecast)]], da === 0 ? b : a);
+            const cross = da * db < 0 ? Math.abs(da) / (Math.abs(da) + Math.abs(db)) : -1;
+            const X = (t: number) => x(i - 1) + t * (x(i) - x(i - 1));
+            const YA = (t: number) => y(a.actual as number) + t * (y(b.actual as number) - y(a.actual as number));
+            const YF = (t: number) => y(a.forecast as number) + t * (y(b.forecast as number) - y(a.forecast as number));
+            const cuts = [0, ...(cross > 0 ? [cross] : []), ...(p.hc ? [] : [.5]), 1].sort((u, v) => u - v).filter((t, k, s) => k === 0 || t > s[k - 1]);
+            for (let k = 1; k < cuts.length; k++) {
+                const t0 = cuts[k - 1], t1 = cuts[k], mid = (t0 + t1) / 2;
+                const row = cross > 0 ? (mid < cross ? a : b) : da === 0 ? b : a;
+                const owner = p.hc ? (row === a ? i - 1 : i) : mid < .5 ? i - 1 : i;
+                const pts = [[X(t0), YA(t0)], [X(t1), YA(t1)], [X(t1), YF(t1)], [X(t0), YF(t0)]];
+                // A piece that ends on the crossing is a triangle (its actual and forecast meet there).
+                polygon(pts.filter((pt, j) => !(j === 2 && t1 === cross) && !(j === 3 && t0 === cross)), row, owner);
+            }
         }
         if (connect) rows.forEach((r, i) => {
             if (r.actual === null || r.forecast === null || r.actual === r.forecast) return;
-            node(svg, "line", { x1: x(i), x2: x(i), y1: y(r.actual), y2: y(r.forecast), stroke: p.color(r), "stroke-width": 1.5, class: "fg-gap-tick" });
+            node(svg, "line", { x1: x(i), x2: x(i), y1: y(r.actual), y2: y(r.forecast), stroke: p.color(r), "stroke-width": 1.5, class: "fg-gap-tick", "data-row": i });
         });
         for (const key of ["forecast", "actual"] as const) {
             let path = "", open = false;

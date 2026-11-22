@@ -182,9 +182,15 @@ export class Visual implements IVisual {
         }
         // Fix round 6, item 7: a data label (gap, value or last-actual label, and a Columns leader) sits outside its mark's
         // group, so it takes its mark's opacity here; data-row is the mark index (paint binds one mark per row, in order).
+        // Desktop fix round 1, fix 3: the shading and the gap connectors carry their period's data-row too (renderers.ts), and
+        // the Actual and Forecast lines, which run through every period, dim whenever anything is selected; the selected
+        // periods stay full strength in their points, connectors, shading and labels.
         this.root.querySelectorAll<SVGElement>(".fg-plot [data-row]").forEach(el => {
             const k = Number(el.getAttribute("data-row"));
             el.style.opacity = dim[k] ? ".35" : "";
+        });
+        this.root.querySelectorAll<SVGElement>(".fg-plot .fg-actual-line, .fg-plot .fg-forecast-line").forEach(el => {
+            el.style.opacity = selected.length ? ".35" : "";
         });
     }
     private select(i: number, multi: boolean): void {
