@@ -65,10 +65,15 @@ export class Visual implements IVisual {
         return nf;
     }
     private signature?: CardSignatureHandle;
-    private markAt = (target: EventTarget | null): number => {
+    /** `pick` (a click or a context menu, not a hover): Desktop fix round 1, fix 2, selection as Power BI's own visuals. In
+     *  Lines and Columns a period's hit cell (`.fg-hit`) is empty plot area for a click: it clears the selection, and the
+     *  context menu there carries no identity. A point, a bar, a gap label or the last value still picks its period; a hover
+     *  over the cell still shows that period's tooltip. A Rows row stays one target, as a table row is. */
+    private markAt = (target: EventTarget | null, pick = false): number => {
         // Fix round 5, item 1: a data label's pointer target names its own period's mark (renderers.ts labelTarget).
         const proxy = (target as Element | null)?.closest?.("[data-hit-row]");
         if (proxy && this.root.contains(proxy)) { const k = Number(proxy.getAttribute("data-hit-row")); return this.marks[k] ? k : -1; }
+        if (pick && (target as Element | null)?.classList?.contains("fg-hit") && !(target as Element).closest(".fg-plot-rows")) return -1;
         const el = (target as Element | null)?.closest?.("[data-i]");
         if (!el || !this.root.contains(el)) return -1;
         const i = Number(el.getAttribute("data-i"));
@@ -76,7 +81,7 @@ export class Visual implements IVisual {
     };
     private context = (event: MouseEvent) => {
         event.preventDefault();
-        const i = this.markAt(event.target);
+        const i = this.markAt(event.target, true);
         this.selection.showContextMenu(i >= 0 ? this.marks[i].id : {}, { x: event.clientX, y: event.clientY });
     };
     private key = (event: KeyboardEvent) => {
@@ -87,7 +92,7 @@ export class Visual implements IVisual {
         event.preventDefault(); event.stopPropagation();
     };
     private backgroundClick = (event: MouseEvent) => {
-        if (this.host.hostCapabilities?.allowInteractions === false || multi(event) || this.markAt(event.target) >= 0) return;
+        if (this.host.hostCapabilities?.allowInteractions === false || multi(event) || this.markAt(event.target, true) >= 0) return;
         this.selection.clear().then(() => this.applySelection());
     };
     constructor(options: VisualConstructorOptions) {
@@ -213,7 +218,7 @@ export class Visual implements IVisual {
             plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
         };
         on("click", e => {
-            const i = this.markAt(e.target);
+            const i = this.markAt(e.target, true);
             if (i < 0 || this.host.hostCapabilities?.allowInteractions === false) return;
             e.stopPropagation(); this.select(i, multi(e));
         });

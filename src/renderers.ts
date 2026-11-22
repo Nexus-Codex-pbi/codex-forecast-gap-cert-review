@@ -548,7 +548,12 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
         }
         if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
-        if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
+        if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) {
+            // Desktop fix round 1, fix 2: a click on empty plot area clears the selection, so a drawn point carries a
+            // transparent pick target (radius 7, inside its cell) that a click on or near the point reaches.
+            node(group, "circle", { cx: x(i), cy: y(r.actual), r: Math.max(2.5, Math.min(7, cell / 2)), fill: p.surface, "fill-opacity": 0, class: "fg-pick" });
+            node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
+        }
         // Item 4 (fix round 3): the highlighted last Actual dot lives inside its own row's bound group, so a
         // click, hover or context menu on it carries that row's identity. The last group is painted last.
         if (lastDot && i === n - 1) node(group, "circle", { cx: lastDot[1], cy: lastDot[2], r: 4, fill: lastDot[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
