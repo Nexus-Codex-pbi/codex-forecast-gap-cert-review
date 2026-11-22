@@ -1,7 +1,7 @@
 // Number, percent and date formatting for one render. Every Intl formatter is built once per
 // distinct option set and reused for all rows (fix round 1, F10): Number.toLocaleString builds a
 // fresh formatter on each call, which cost several hundred milliseconds at 1,000 rows.
-import { formatModelNumber } from "./shared/numberFormat";
+import { formatModelNumber, formatModelNumberInUnits } from "./shared/numberFormat";
 
 export type NumberFn = (n: number) => string;
 
@@ -247,6 +247,7 @@ export class NumberFormat {
      *  the locale it reads, canonical so that "en-gb" names the same region as "en-GB" (see shared()). */
     private readonly raw: string | null;
     private readonly sharedLocale: string | undefined;
+    private readonly currency: boolean;
     constructor(format: string | null | undefined, private F: Formatters) {
         // Fix round 13, L3: a name is read as the shared formatter reads it, with spaces around it only ("\tPercent" is a
         // pattern of literal text, as Microsoft's formatter prints it), and a standard string with no space at all.
@@ -266,6 +267,9 @@ export class NumberFormat {
         let loc = F.locale;
         try { loc = F.locale ? Intl.getCanonicalLocales(F.locale)[0] : F.locale; } catch { loc = F.locale; }
         this.sharedLocale = loc;
+        // Owner rule 2026-11-22: a currency format (a currency sign or locale-tag symbol in the positive section, as the
+        // shared formatter reads it) prints 2 decimals under display units.
+        this.currency = !!this.raw && !this.hex && /[$¢-¥₠-⃏]/.test(this.raw.split(";")[0]);
         // Fix round 14, F3: layer (g) is removed. An Excel locale tag ("[$€-407]0.00") and a fraction ("# ?/?") print what
         // the shared formatter prints, as every other format does ("[$€-447]2.50" and "43 ?/?" at 42.5); the oracle holds
         // no row for either form, so what Power BI prints for them is settled in the shared file for the whole suite, and
@@ -303,6 +307,13 @@ export class NumberFormat {
         // Fix round 14, F3: a hex format (X, Xn) prints only through the shared formatter, which reads "X" / "x" itself.
         if (this.hex || o.digits === undefined && o.divisor === undefined && !o.unit && !o.forceExp && o.mantissa === undefined && mode !== "tick" &&
             !(mode !== "plain" && this.roundsAway(n))) return this.shared(n, o.signed === true);
+        // Owner rule 2026-11-22: a currency value under display units (labels and gap labels, not axis ticks) prints
+        // through the shared formatter with 2 decimals ("$1.23M"); a value that would print no nonzero digit keeps the
+        // "<" form below.
+        if (this.currency && (o.divisor ?? 1) > 1 && mode !== "tick" && !o.forceExp && o.mantissa === undefined) {
+            const t = this.unitsText(n, o.divisor as number, o.unit || "", o.signed === true, mode);
+            if (t !== null) return t;
+        }
         const [pos, negative, zeroSection] = this.sections;
         const useNeg = n < 0 && !!negative && !negative.empty;
         const s = useNeg ? negative : pos;
@@ -358,6 +369,28 @@ export class NumberFormat {
             if (kept.size >= 50000) kept.clear();
             kept.set(n, t);
         }
+        return t;
+    }
+    /** Owner rule 2026-11-22: a currency format under display units, as formatModelNumberInUnits prints it, with this
+     *  visual's sign layers (an added minus is U+2212; a signed positive carries "+"). Null where the text would state no
+     *  nonzero digit for a nonzero value outside plain mode, so the caller's "<" form applies. */
+    private unitsText(n: number, divisor: number, unit: string, signed: boolean, mode: string): string | null {
+        if (!Number.isFinite(n)) return null;
+        const [s] = this.sectionFor(n);
+        if (!s.digits) return null;
+        let t = formatModelNumberInUnits(n, this.raw, divisor, unit, this.sharedLocale);
+        if (n !== 0 && mode !== "plain") {
+            let digits = t;
+            for (const p of this.literalPieces()) if (p) digits = digits.split(p).join("");
+            if (!/[1-9]/.test(digits)) return null;
+        }
+        if (n < 0) {
+            const p = formatModelNumberInUnits(-n, this.raw, divisor, unit, this.sharedLocale);
+            let i = 0;
+            while (i < p.length && t[i] === p[i]) i++;
+            if (t[i] === "-" && t.slice(0, i) + t.slice(i + 1) === p) t = t.slice(0, i) + MINUS + t.slice(i + 1);
+        }
+        if (signed && n > 0) t = "+" + t;
         return t;
     }
     /** Fix round 13, L3: the shared formatter's text with this visual's sign layer (see text). */
