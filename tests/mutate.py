@@ -342,7 +342,7 @@ MUTANTS = [
     # the first that prints as much); L2 the legend returns (Rows: tested without the expanded summary's height; Lines and
     # Columns: drawn beside a one-line title or alone again); L3 one format class (percent) routed back to the old path.
     ("R13-L1-old-arrangement-order", R, "let periodAxis = axisRoomAll, ticksOn = ticksRoom;\n    let g = geometry(periodAxis, ticksOn);",
-     "void ticksRoom; void axisRoomAll; let g = bare, periodAxis = false, ticksOn = false;\n    for (const [axis, t] of [[true, true], [true, false], [false, true]] as const) { if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue; const gi = geometry(axis, t); if (axis && n > 0 && !capOk(gi)) continue; if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; } }",
+     "void ticksRoom; void axisRoomAll; const bare = geometry(false, false); let g = bare, periodAxis = false, ticksOn = false;\n    for (const [axis, t] of [[true, true], [true, false], [false, true]] as const) { if ((axis && !(axisRoom && n > 0)) || (t && !fits)) continue; const gi = geometry(axis, t); if (axis && n > 0 && !capOk(gi)) continue; if (gi.labels.length >= bare.labels.length && (lastFits(axis) || !bareLast)) { g = gi; periodAxis = axis; ticksOn = t; break; } }",
      ("fix13", ["R13-L1"])),
     ("R13-L2-rows-legend-returns", V, "if (legendProto && compact && !scrolling) {", "if (legendProto && compact && !scrolling && false) {", ("fix13", ["R13-L2"])),
     ("R13-L2-lines-legend-returns", V, 'if (legendProto) tries.push(["wrap", true]);\n                    tries.push(["wrap", false], ["line", false]);',

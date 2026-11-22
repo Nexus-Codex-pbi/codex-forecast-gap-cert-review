@@ -44,7 +44,7 @@ PLOT = r"""() => { const root = document.querySelector('.forecast-gap'), s = roo
   const grid = s ? [...s.querySelectorAll('.fg-grid')].map(g => +g.getAttribute('y1')) : [];
   return {svg: s ? [+s.getAttribute('width'), +s.getAttribute('height')] : null,
     labels: s ? [...s.querySelectorAll('.fg-value[data-row], .fg-gaplabel[data-row]')].filter(t => t.textContent.trim()).map(t => +t.getAttribute('data-row')).sort((a, b) => a - b) : [],
-    last: s ? s.querySelectorAll('.fg-last').length : 0, axis: s ? s.querySelectorAll('.fg-period').length : 0,
+    last: s ? s.querySelectorAll('.fg-last').length : 0, axis: s ? s.querySelectorAll('.fg-period').length : 0, ticks: s ? s.querySelectorAll('.fg-tick').length : 0,
     gridTop: grid.length ? Math.min(...grid) : null, plotBottom: s ? Math.max(-1, ...[...s.querySelectorAll('line.fg-grid, line.fg-zero')].map(g => +g.getAttribute('y1'))) : null, compact: !!root.querySelector('.fg-compact'), noplot: !!root.querySelector('.fg-noplot'),
     title: !!root.querySelector('.fg-title'), legend: !!root.querySelector('.fg-legend')}; }"""
 
@@ -92,11 +92,19 @@ def labels_room_only(page):
                 for h in (200, 400):
                     sizes = [(w, h) for w in range(90, 641, 5)]
                     got = ladder(page, card(style, sizes[0], n=n, font=font, title=None), sizes, PLOT)
-                    prev = None
+                    prev, used = None, set()
                     for size, st in zip(sizes, got):
                         if not st["svg"]:
                             continue
                         cards += 1
+                        # Desktop fix round 1: the value ticks no longer wait for every gap label (owner: the value axis
+                        # prints numbers), so R10's R9 class 'axis-arrives' applies here too: the ticks or the period axis
+                        # arrive and only gap labels fall, once per element per ladder.
+                        arrived = {x for x in ("ticks", "axis") if prev and prev[1][x] == 0 and st[x] > 0} - used
+                        if prev and arrived and not set(prev[1]["labels"]) <= set(st["labels"]) and prev[1]["last"] <= st["last"]:
+                            used |= arrived
+                            prev = (size, st)
+                            continue
                         if prev and not set(prev[1]["labels"]) <= set(st["labels"]):
                             bad.append((style, n, font, "width", prev[0], size, prev[1]["labels"], st["labels"]))
                             break
