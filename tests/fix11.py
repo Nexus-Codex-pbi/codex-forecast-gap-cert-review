@@ -76,12 +76,19 @@ def labels_room_only(page):
                 for w in (180, 300, 640):
                     sizes = [(w, h) for h in range(60, 401, 4)]
                     got = ladder(page, card(style, sizes[0], n=n, font=font, title=None), sizes, PLOT)
-                    ref = None
+                    ref, prev_h, used_h = None, None, set()
                     for size, st in zip(sizes, got):
                         if not st["svg"] or not band_geometry(font, st["svg"][1])[2]:
                             continue
                         cards += 1
                         key = (st["labels"], st["last"])
+                        # Desktop fix round 1: R10's R9 class 'axis-arrives' on the height ladder too (see the width
+                        # ladder below): the period axis or the ticks arrive and only gap labels fall, once per element.
+                        arrived = {x for x in ("ticks", "axis") if prev_h and prev_h[x] == 0 and st[x] > 0} - used_h
+                        prev_h = st
+                        if ref is not None and key != ref[1] and arrived and set(key[0]) < set(ref[1][0]) and key[1] == ref[1][1]:
+                            used_h |= arrived
+                            ref = (size, key)
                         if ref is None:
                             ref = (size, key)
                         elif key != ref[1]:
