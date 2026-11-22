@@ -397,13 +397,14 @@ def item11(page):
                 if lab["b"] > lab["top"] + .5 or lab["l"] < -.5 or lab["r"] > lab["W"] + .5:
                     bad.append((name, size, "label outside the band", lab["text"], round(lab["b"], 1), lab["top"]))
                 off = abs((lab["l"] + lab["r"]) / 2 - lab["bx"])
+                # Desktop fix round 1, fix 4: neighbouring labels slide apart (up to half their own width) before one is
+                # dropped, so a label may sit off-centre without reaching a band end; its box still spans its bar's centre.
+                # Expected before: centred unless at a band end, and within half a period of its bar.
                 if off > .51:
                     shifted += 1
                     edge = lab["l"] < 1.5 or lab["r"] > lab["W"] - 1.5
-                    if not edge:
-                        bad.append((name, size, "label off its period without reaching a band end", lab["text"], round(off, 1)))
-                    if off > lab["cell"] / 2 + .5 and lab["row"] not in (0, lab["n"] - 1):
-                        bad.append((name, size, "more than half a period from its bar", lab["text"], round(off, 1), round(lab["cell"], 1)))
+                    if not edge and not (lab["l"] - .5 <= lab["bx"] <= lab["r"] + .5):
+                        bad.append((name, size, "label box off its period without reaching a band end", lab["text"], round(off, 1)))
     print(f"    ITEM11 labels {n}, shifted to stay inside the band {shifted}; wrong {len(bad)}")
     assert n and not bad, f"{len(bad)} wrong: {bad[:8]}"
 

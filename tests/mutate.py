@@ -39,7 +39,8 @@ MUTANTS = [
     # Fix round 14, F4: keep-report-colours-ignored retired (Keep report colours removed; R14-F4-* below).
     ("labellast-ignored", R, "const lastText = !columns && p.labelLast && last", "const lastText = !columns && true && last", ['MUT-label-last']),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("ratio-precision-49", M, "n.toString(2).length - 54", "n.toString(2).length - 49", "model"),
-    ("crossing-split-off", R, "if (da * db < 0) {", "if (false) {", ["MUT-crossing-split"]),
+    # Desktop fix round 1, fix 3: re-anchored (the shading is cut at the crossing and at the period midpoint).
+    ("crossing-split-off", R, "const cross = da * db < 0 ?", "const cross = false ?", ["MUT-crossing-split"]),
     # Per-item mutants for this round.
     ("F1-stylesheet-import-gone", V, 'import "./../style/visual.less";', "", ["F1"]),
     ("F2-page-ink-ignored", V, 'contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff")', '"#242433"', ["F2-background-off"]),
@@ -112,7 +113,8 @@ MUTANTS = [
     # Fix round 3. Codex review 3's five survivors, each pinned by an exact witness in tests/fix3.py.
     ("MUT3-meta-select-gone", V, "=> e.ctrlKey || e.metaKey || e.shiftKey;", "=> e.ctrlKey || e.shiftKey;", ("fix3", ["MUT3-meta"])),  # fix round 14: re-anchored (F5, one multi-select rule)
     ("MUT3-blur-tooltip-noop", V, '        on("focusout", () => this.hideTooltip());\n', '        on("focusout", () => undefined);\n', ("fix3", ["MUT3-blur"])),
-    ("MUT3-menu-coordinate-zero", V, "{ x: event.clientX, y: event.clientY }", "{ x: 0, y: 0 }", ("fix3", ["MUT3-context-menu"])),
+    # Desktop fix round 1, fix 2: re-anchored (markAt now also takes the pointer position, so the bare object is not unique).
+    ("MUT3-menu-coordinate-zero", V, "this.marks[i].id : {}, { x: event.clientX, y: event.clientY }", "this.marks[i].id : {}, { x: 0, y: 0 }", ("fix3", ["MUT3-context-menu"])),
     ("MUT3-home-to-last", V, 'else if (e.key === "Home") this.moveFocus(0);', 'else if (e.key === "Home") this.moveFocus(this.marks.length - 1);', ("fix3", ["MUT3-home"])),
     ("MUT3-forecast-tooltip-actual", V, "value: forecastText(row.forecast) }", "value: actualText(row.actual) }", ("fix3", ["MUT3-tooltip"])),
     # Item 1: sign and zero decided numerically. Fix round 4 retired I1-currency-ascii-test-back,
@@ -169,7 +171,7 @@ MUTANTS = [
     # Fix round 4, item 6: one mutant per new density / placement / axis guard.
     # Fix round 5: density now draws the largest `quota` of one arrangement, so ignoring the quota keeps every count
     # monotone; "0 shows none" (fix5 ITEM8-density-ends) is the contract that kills it.
-    ("I6D-quota-ignored", R, "                if (labels.length >= q) break;\n", "", ('fix5', ['ITEM8-density-ends'])),  # fix round 11: re-anchored to plotPlan/paintPlot
+    ("I6D-quota-ignored", R, "                if (picked.length >= q) break;\n", "", ('fix5', ['ITEM8-density-ends'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("I6D-largest-first-off", R, "const order = cands.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || b.i - a.i);", "const order = cands;", ('fix4', ['ITEM6-density-monotone'])),  # fix round 11: re-anchored to plotPlan/paintPlot
     ("I6D-setting-unbounded", V, "const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));", "const density = Number(s.comparison.labelDensity.value);", ("fix4", ["ITEM6-density-setting"])),
     # Fix round 11 retired I6D-line-avoid-off with its code: R1 removed the spot/leader placement (SpotSpec, spotPlace,
@@ -318,12 +320,13 @@ MUTANTS = [
     ("R11-columns-summary-over-incomplete-plot", R, "    const q = plotPlan(rows, { ...o, style });\n    return q.band && q.axisRoom;", "    const q = plotPlan(rows, { ...o, style });\n    return style === \"columns\" || (q.band && q.axisRoom);", ("fix11", ["R11-R3-summary-expands-only-over-a-complete-plot"])),
     ("R11-lines-summary-over-incomplete-plot", R, "    const q = plotPlan(rows, { ...o, style });\n    return q.band && q.axisRoom;", "    const q = plotPlan(rows, { ...o, style });\n    return style === \"lines\" || (q.band && q.axisRoom);", ("fix11", ["R11-R3-summary-expands-only-over-a-complete-plot"])),
     ("R11-title-kept-where-it-costs-a-label", V, "got.counts.every((v, i) => v >= base[i])", "true", ("fix11", ["R11-R4-title-and-legend-cost-nothing"])),
-    ("R11-value-ticks-cost-a-label", R, "const bare = geometry(false, false), bareLast", "const bare = geometry(false, fits), bareLast", ("fix11", ["R11-R1-labels-depend-on-room-only"])),
+    # Desktop fix round 1, fix 1 retired R11-value-ticks-cost-a-label with its code: the value ticks no longer wait for gap
+    # labels (Desktop 760x400 under K units drew no tick labels), so the bare geometry it mutated is gone.
     ("R11-bias-clipped-not-ellipsised", V, "return { left: Math.max(c.left, R.left), top: Math.max(c.top, R.top), right: Math.min(c.right, R.right), bottom: Math.min(c.bottom, R.bottom) };", "return { left: c.left, top: c.top, right: c.right, bottom: c.bottom };", ("fix11", ["R11-R5-bias-whole-or-absent"])),
     ("R11-plot-clipped-by-a-narrow-box", R, "    return plotShort(p.width);\n}", "    return 0;\n}", ("fix11", ["R11-R5-plot-text-inside-the-plot-box"])),
     ("R11-tick-label-takes-the-period-line", R, "tickFloor = periodAxis ? periodY - font * .95 - 1 : height;", "tickFloor = height;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
     ("R11-axis-taken-where-no-period-label-fits", R, "return measure(lbl, font) <= cap || !!fit(lbl, cap, font);", "return measure(lbl, font) <= cap || !!fit(lbl, cap, font) || cap >= 0;", ("fix11", ["R11-R2-axis-chosen-is-axis-painted"])),
-    ("R11-quota-from-the-arranged-plot", R, "                if (labels.length >= q) break;\n", "                if (labels.length >= Math.min(order.length, Math.ceil(Math.max(1, Math.floor((chartRight - chartLeft) / (Math.max(0, ...order.map(c => c.w)) + 8))) * p.density / 100))) break;\n", ["DRAWN-nice-ticks"]),  # fix round 14: the width formula inlined (F1 removed it from labelQuota)
+    ("R11-quota-from-the-arranged-plot", R, "                if (picked.length >= q) break;\n", "                if (picked.length >= Math.min(order.length, Math.ceil(Math.max(1, Math.floor((chartRight - chartLeft) / (Math.max(0, ...order.map(c => c.w)) + 8))) * p.density / 100))) break;\n", ["DRAWN-nice-ticks"]),  # fix round 14: the width formula inlined (F1 removed it from labelQuota)
     ("R11-layout-depends-on-previous-size", V, "const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;", "const pick = (this as unknown as { prevPick?: [\"wrap\" | \"line\" | null, boolean] }).prevPick ??= tries.find(([t, l]) => holds(t, l));", ("fix11", ["R11-R4-same-size-same-layout"])),
     ("R12-data-area-floor-removed", R, "export const DATA_FLOOR = 48;", "export const DATA_FLOOR = 0;", ("fix12", ["R12-R10-data-area-floor-grid"])),
     ("R12-R11-tick-cap-all-or-nothing", R, "const fits = allowed.length > 0;", "const fits = allowed.length === 7;", ("fix4", ["ITEM2"])),

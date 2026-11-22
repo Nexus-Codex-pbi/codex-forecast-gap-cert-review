@@ -114,9 +114,12 @@ def main():
         assert "Bias \u22128.8%, forecast ran low" in page.locator(".fg-summary").inner_text()
         assert "6 of 10 above forecast" in page.locator(".fg-summary").inner_text()
         marks=page.locator("svg [role=button]")
-        marks.nth(2).click()
+        # Desktop fix round 1, fix 2: a click on a period's empty cell clears (Power BI's own visuals); the clicks aim at the
+        # drawn mark (Lines: the point) instead of the centre of the whole period cell.
+        point=lambda i:marks.nth(i).locator("circle").first
+        point(2).click()
         assert page.evaluate("TBH.instances.host.receipts.selectCalls.at(-1).keys")==["cat:2"]
-        marks.nth(4).click(modifiers=["Control"])
+        point(4).click(modifiers=["Control"])
         assert page.evaluate("TBH.instances.host.receipts.selectCalls.at(-1).multi")
         marks.nth(1).focus()
         assert page.evaluate("TBH.instances.host.receipts.tooltipShows.at(-1).keys")==["cat:1"]
@@ -127,7 +130,7 @@ def main():
         assert page.evaluate("TBH.instances.host.receipts.clearCalls")==before+1
         page.locator("#host").click(position={"x":1,"y":1},button="right")
         assert page.evaluate("TBH.instances.host.receipts.contextMenus.at(-1).empty")
-        marks.nth(3).click(button="right")
+        point(3).click(button="right")
         assert page.evaluate("TBH.instances.host.receipts.contextMenus.at(-1).keys")==["cat:3"]
         assert page.evaluate("TBH.formattingDescriptors().error") is None
         desc=page.evaluate("TBH.formattingDescriptors().found")

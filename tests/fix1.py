@@ -579,9 +579,12 @@ def mut_labellast(page):
 def mut_crossing(page):
     mount(page, cfg("lines"))
     # Gaps -36,-61,-67,+14,+18,+3,+28,+21,-2,+141: 9 segments, 3 sign crossings -> 12 polygons.
+    # Desktop fix round 1, fix 3: each segment is also cut at its midpoint (each half belongs to its own period, so a
+    # selection dims it with that period): 9 x 2 + 3 crossings = 21 pieces; segment 3 (-67 -> +14) crosses at t = .83,
+    # so its pieces are red, red, green at indices 4, 5, 6. Expected before: 12 pieces, red at 2 and green at 3.
     polys = page.evaluate("()=>[...document.querySelectorAll('polygon')].map(p=>p.getAttribute('fill'))")
-    assert len(polys) == 12, polys
-    assert polys[2].lower() == "#b52a65" and polys[3].lower() == "#217a40", polys[:5]
+    assert len(polys) == 21, polys
+    assert polys[5].lower() == "#b52a65" and polys[6].lower() == "#217a40", polys[:8]
 
 
 # ---------------- Format pane states beyond defaults ----------------

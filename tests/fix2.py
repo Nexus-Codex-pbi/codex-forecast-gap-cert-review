@@ -402,13 +402,14 @@ def mut2_bg(page):
     # Fix round 5, item 1: a gap label's pointer target (rect.fg-labelhit, data-hit-row = its own period) lies over its
     # bar, so Playwright's actionability check sees it "intercept" the click and times out. The pointer still reaches
     # the same period (fix5 ITEM1 pins that), so the mark clicks are dispatched at the mark's centre with force.
-    page.locator("svg [role=button]").nth(2).click(force=True)
+    # Desktop fix round 1, fix 2: the cell's empty area now clears, so the mark clicks aim at the bar itself.
+    page.locator("svg [role=button]").nth(2).locator(".fg-bar").click(force=True)
     before = page.evaluate("TBH.instances.host.receipts.clearCalls")
     page.locator(".fg-summary").click(modifiers=["Control"])
     assert page.evaluate("TBH.instances.host.receipts.clearCalls") == before, "Ctrl+click on the background cleared"
     page.locator(".fg-summary").click()
     assert page.evaluate("TBH.instances.host.receipts.clearCalls") == before + 1, "background click did not clear"
-    page.locator("svg [role=button]").nth(3).click(force=True)
+    page.locator("svg [role=button]").nth(3).locator(".fg-bar").click(force=True)
     assert page.evaluate("TBH.instances.host.receipts.clearCalls") == before + 1, "a mark click cleared"
 
 
