@@ -307,10 +307,11 @@ export class NumberFormat {
         // Fix round 14, F3: a hex format (X, Xn) prints only through the shared formatter, which reads "X" / "x" itself.
         if (this.hex || o.digits === undefined && o.divisor === undefined && !o.unit && !o.forceExp && o.mantissa === undefined && mode !== "tick" &&
             !(mode !== "plain" && this.roundsAway(n))) return this.shared(n, o.signed === true);
-        // Owner rule 2026-11-22: a currency value under display units (labels and gap labels, not axis ticks) prints
+        // Owner rule 2026-11-22: a currency value under display units (labels and gap labels, mode "less"; axis ticks use
+        // "plain" and keep their step digits) prints
         // through the shared formatter with 2 decimals ("$1.23M"); a value that would print no nonzero digit keeps the
         // "<" form below.
-        if (this.currency && (o.divisor ?? 1) > 1 && mode !== "tick" && !o.forceExp && o.mantissa === undefined) {
+        if (this.currency && (o.divisor ?? 1) > 1 && mode === "less" && !o.forceExp && o.mantissa === undefined) {
             const t = this.unitsText(n, o.divisor as number, o.unit || "", o.signed === true, mode);
             if (t !== null) return t;
         }
