@@ -4,7 +4,7 @@ import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel
 import { Settings, bound } from "./settings";
 import { compute, GapRow } from "./model";
 import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
-import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, dateFn, tickTexts } from "./format";
+import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter, backgroundColorIsUnset } from "./shared/codexThemeSettings";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
@@ -352,7 +352,7 @@ export class Visual implements IVisual {
 
             // ---- formatting: one set of formatters per render (F10) ----
             const unavailable = this.t("unavailable");
-            const pct1 = percentFn(F, 1, unavailable), pct2 = percentFn(F, 2, unavailable), biasPct = percentFn(F, 1, unavailable, true);
+            const pct1 = percentFn(F, 1, unavailable), miss1 = percentOneDecimal(F, unavailable), pct2 = percentFn(F, 2, unavailable), biasPct = percentFn(F, 1, unavailable, true);
             // Fix round 4, item 1: one token-aware reading of each measure's format serves every surface (axis, gap
             // labels, tooltips, accessible names); "exact" raises precision rather than printing a nonzero value as zero.
             const actualFormat = this.numberFormat(actual.source.format, F), forecastFormat = this.numberFormat(forecast.source.format, F);
@@ -505,7 +505,7 @@ export class Visual implements IVisual {
             // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
             // Fix round 11, R3: the same rule for Columns (the scorecard) and Lines (the Above forecast line): the expanded
             // summary only over a complete plot (plotComplete, which is rowsComplete for Rows); elsewhere the compact form.
-            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => pct1(n), text: key => this.t(key),
+            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => miss1(n), text: key => this.t(key),
                 density, labelLast: s.comparison.labelLast.value !== false })) {
                 compact = true; content.classList.add("fg-compact");
                 buildSummary();
@@ -617,7 +617,7 @@ export class Visual implements IVisual {
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
-                axis, percent: n => pct1(n), text: key => this.t(key), bind });
+                axis, percent: n => miss1(n), text: key => this.t(key), bind });
             // Fix round 8, finding 1: Rows lacks `need` px to show Miss whole beside the category. The saved side padding
             // gives way first (split right and left, never under the 2 px bracket stroke) and the plot is painted again at
             // the wider width (again while it still lacks room: a scrollbar can appear at the new width); what is still

@@ -615,6 +615,22 @@ export function percentFn(F: Formatters, digits: number, unavailable: string, si
     };
 }
 
+/** Desktop fix round 1, fix 5 (coordinator ruling, owner veto open): the Rows Miss column always prints one decimal
+ *  ("6.0%" beside "10.6%"; percentFn's 0-1 digits printed "6%"), through the shared formatter with "0.0%" so the
+ *  locale's decimal separator is the one Power BI prints. percentFn's guards stay: a nonzero value under 0.1 prints its
+ *  "<0.1%" form and a value from 1,000,000% its exponent form. `n` is already in percent units (APE). */
+export function percentOneDecimal(F: Formatters, unavailable: string): (n: number | null) => string {
+    const guard = percentFn(F, 1, unavailable);
+    let locale = F.locale;
+    try { locale = F.locale ? Intl.getCanonicalLocales(F.locale)[0] : F.locale; } catch { locale = F.locale; }
+    return n => {
+        if (n === null || !Number.isFinite(n)) return unavailable;
+        const a = Math.abs(n);
+        if ((a !== 0 && a < .1) || a >= 1e6) return guard(n);
+        return uminus(formatModelNumber(n / 100, "0.0%", locale));
+    };
+}
+
 const DATE_TOKENS = /yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|ss|tt|"[^"]*"|'[^']*'|\\./g;
 /** A Date printed with the column's .NET-style format string (MMM yyyy, dd/MM/yyyy, ...). Named
  *  formats map to Intl styles; no format falls back to the locale's short date. */
