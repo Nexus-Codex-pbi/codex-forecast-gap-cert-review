@@ -254,7 +254,8 @@ interface BandLabel { i: number; text: string; x: number; l: number; r: number }
 /** Desktop fix round 1, fix 4: a band label being placed: its period, text, width and centred left edge `b` (already
  *  shifted inside the band's ends). */
 interface Slot { i: number; text: string; w: number; b: number }
-/** Desktop fix round 1, fix 4: left edges for labels in period order, each within a quarter of its own width of `b` and
+/** Desktop fix round 1, fix 4: left edges for labels in period order, each within half its own width of `b` (its box
+ *  still spans its own period's centre) and
  *  inside [bl, br], with 1 px between neighbours (the clearance the band always kept); null when no such placement exists.
  *  The edges are the least-squares fit to `b` under the spacing (pool-adjacent-violators on b minus the running widths),
  *  kept inside the feasible range, so a label that touches no neighbour stays exactly at `b`, and two that touch slide
@@ -263,7 +264,7 @@ interface Slot { i: number; text: string; w: number; b: number }
 export function arrange(s: Slot[], bl: number, br: number): number[] | null {
     const n = s.length, lo: number[] = [], hi: number[] = [], L: number[] = [], R: number[] = [];
     for (let k = 0; k < n; k++) {
-        const d = s[k].w / 4;
+        const d = s[k].w / 2;
         lo[k] = Math.max(bl, s[k].b - d); hi[k] = Math.min(br - s[k].w, s[k].b + d);
         L[k] = k ? Math.max(lo[k], L[k - 1] + s[k - 1].w + 1) : lo[k];
         if (L[k] > hi[k] + .01) return null;
@@ -384,8 +385,8 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
             // period's label is centred on it (shifted only to stay inside the band); with tick labels it starts at the
             // ticks' column (R2 then keeps the ticks only where they cost no gap label).
             const bl = ticksOn ? chartLeft - 2 : 1, br = width - 1;
-            // Desktop fix round 1, fix 4: neighbouring labels slide apart (each up to a quarter of its own width, so it still
-            // sits over its period) before one is dropped. Before, two neighbours that touched ended the prefix, and with the
+            // Desktop fix round 1, fix 4: neighbouring labels slide apart (each up to half its own width, so its box still spans
+            // its period's centre) before one is dropped. Before, two neighbours that touched ended the prefix, and with the
             // owner's alternating gaps every positive label (the smaller miss beside each larger negative one) vanished
             // under Display units None. Still the longest prefix of the fixed order whose labels all stand.
             let picked: Slot[] = [], lefts: number[] = [];
