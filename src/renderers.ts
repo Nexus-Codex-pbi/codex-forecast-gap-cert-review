@@ -255,25 +255,29 @@ interface BandLabel { i: number; text: string; x: number; l: number; r: number }
  *  shifted inside the band's ends). */
 interface Slot { i: number; text: string; w: number; b: number }
 /** Desktop fix round 1, fix 4: left edges for labels in period order, each within half its own width of `b` (its box
- *  still spans its own period's centre) and
- *  inside [bl, br], with 1 px between neighbours (the clearance the band always kept); null when no such placement exists.
+ *  still spans its own period's centre) and inside [bl, br], with LABEL_GAP between neighbours; null when no such
+ *  placement exists.
  *  The edges are the least-squares fit to `b` under the spacing (pool-adjacent-violators on b minus the running widths),
  *  kept inside the feasible range, so a label that touches no neighbour stays exactly at `b`, and two that touch slide
  *  apart by equal amounts. Feasibility only grows as the periods spread (a wider card), so the printed prefix never
  *  shortens as the card widens. */
+/** Desktop fix round 1, fix 4: the space between two neighbouring band labels. The band kept 1 px, which read
+ *  "+$12,500.10($18,000.25)" as one run once neighbours slide together; 6 px is about two spaces at the 11 px label
+ *  font. */
+const LABEL_GAP = 6;
 export function arrange(s: Slot[], bl: number, br: number): number[] | null {
     const n = s.length, lo: number[] = [], hi: number[] = [], L: number[] = [], R: number[] = [];
     for (let k = 0; k < n; k++) {
         const d = s[k].w / 2;
         lo[k] = Math.max(bl, s[k].b - d); hi[k] = Math.min(br - s[k].w, s[k].b + d);
-        L[k] = k ? Math.max(lo[k], L[k - 1] + s[k - 1].w + 1) : lo[k];
+        L[k] = k ? Math.max(lo[k], L[k - 1] + s[k - 1].w + LABEL_GAP) : lo[k];
         if (L[k] > hi[k] + .01) return null;
     }
-    for (let k = n - 1; k >= 0; k--) R[k] = k < n - 1 ? Math.min(hi[k], R[k + 1] - s[k].w - 1) : hi[k];
+    for (let k = n - 1; k >= 0; k--) R[k] = k < n - 1 ? Math.min(hi[k], R[k + 1] - s[k].w - LABEL_GAP) : hi[k];
     // Isotonic fit of t_k = b_k - S_k (S_k: the widths and gaps before label k): the spacing is u non-decreasing.
     const S: number[] = [], blocks: { sum: number; count: number }[] = [];
     for (let k = 0; k < n; k++) {
-        S[k] = k ? S[k - 1] + s[k - 1].w + 1 : 0;
+        S[k] = k ? S[k - 1] + s[k - 1].w + LABEL_GAP : 0;
         blocks.push({ sum: s[k].b - S[k], count: 1 });
         while (blocks.length > 1) {
             const a = blocks[blocks.length - 2], z = blocks[blocks.length - 1];
@@ -285,7 +289,7 @@ export function arrange(s: Slot[], bl: number, br: number): number[] | null {
     let k = 0;
     for (const blk of blocks) for (let j = 0; j < blk.count; j++, k++) {
         let l = Math.min(Math.max(blk.sum / blk.count + S[k], L[k]), R[k]);
-        if (k) l = Math.max(l, out[k - 1] + s[k - 1].w + 1);
+        if (k) l = Math.max(l, out[k - 1] + s[k - 1].w + LABEL_GAP);
         out.push(l);
     }
     return out;
