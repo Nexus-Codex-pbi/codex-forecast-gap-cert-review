@@ -426,13 +426,18 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // every label the geometry could stand, and a wide Lines card at 720x400 lost its value ticks for a label it never
     // draws). The quota no longer depends on the width, so it cannot make the ticks leave twice on a width ladder (round
     // 13's width-based quota: Lines, 1 px width ladder at 163 px, ticks off at 183, back at 204, off at 205). The axis's
-    // room is tested on the longest prefix each geometry can stand (no quota), as in round 13. Both rooms -> both drawn.
+    // room was tested on the longest prefix each geometry can stand (no quota) until Desktop fix round 1 (below). Both
+    // rooms -> both drawn.
     const bareLast = lastFits(false);
     const capOk = (gi: { chartLeft: number; chartRight: number }) => {
         const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label;
         return measure(lbl, font) <= cap || !!fit(lbl, cap, font);
     };
-    const all = order.length, bareAll = band ? geometry(false, false, all).labels.length : 0;
+    // Desktop fix round 1, fix 4: the axis's room is now tested, like the ticks', on the labels that will be drawn (the
+    // Label density quota). With labels sliding apart, the longest prefix with no axis gains a label a few px of width
+    // before the prefix beside the axis does, so testing every label the geometry could stand made the period axis leave
+    // and return every ~20 px of width with no drawn label changing (fix9 A1: 499 'lines:axis' falls).
+    const bareQ = band ? geometry(false, false).labels.length : 0;
     // Desktop fix round 1 (owner, 2026-11-22: "the value axis prints no numbers" at 760x400 under K units): the value ticks
     // no longer wait for gap labels. Their room is a tick count whose labels fit (40% of the width) and the last period's
     // label drawable beside their column; the gap labels are then laid out beside the ticks. Before, a tick column that
@@ -442,7 +447,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     const ticksTest = geometry(n > 0, true);
     const ticksRoom = fits && (n === 0 || capOk(ticksTest));
     const axisOnly = geometry(true, false);
-    const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && (!band || geometry(true, false, all).labels.length >= bareAll) && (lastFits(true) || !bareLast);
+    const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && (!band || axisOnly.labels.length >= bareQ) && (lastFits(true) || !bareLast);
     let periodAxis = axisRoomAll, ticksOn = ticksRoom;
     let g = geometry(periodAxis, ticksOn);
     // Both rooms hold but the pair, at the ticks' own column, costs the last period's label: the axis keeps its place.
