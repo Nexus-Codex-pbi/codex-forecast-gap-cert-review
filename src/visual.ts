@@ -31,6 +31,9 @@ function chromeOn(ink: string, surface: string): string {
     return ink;
 }
 
+/** Desktop fix round 1, fix 2: how far (px) outside a drawn point or bar a click still picks it. */
+const PICK_SLOP = 4;
+
 export class Visual implements IVisual {
     private root: HTMLElement;
     private host: IVisualHost;
@@ -65,15 +68,24 @@ export class Visual implements IVisual {
         return nf;
     }
     private signature?: CardSignatureHandle;
-    /** `pick` (a click or a context menu, not a hover): Desktop fix round 1, fix 2, selection as Power BI's own visuals. In
-     *  Lines and Columns a period's hit cell (`.fg-hit`) is empty plot area for a click: it clears the selection, and the
-     *  context menu there carries no identity. A point, a bar, a gap label or the last value still picks its period; a hover
-     *  over the cell still shows that period's tooltip. A Rows row stays one target, as a table row is. */
-    private markAt = (target: EventTarget | null, pick = false): number => {
+    /** `pick` (a click or a context menu, at its pointer position; not a hover): Desktop fix round 1, fix 2, selection as
+     *  Power BI's own visuals. In Lines and Columns a period's hit cell (`.fg-hit`) is empty plot area for a click: it
+     *  clears the selection, and the context menu there carries no identity, unless the pointer is within PICK_SLOP px of
+     *  one of that period's drawn marks (a 2.5 px point is otherwise hard to hit). A bar, a point, a gap label or the last
+     *  value picks its period; a hover over the cell still shows that period's tooltip. A Rows row stays one target, as a
+     *  table row is. */
+    private markAt = (target: EventTarget | null, pick?: { x: number; y: number }): number => {
         // Fix round 5, item 1: a data label's pointer target names its own period's mark (renderers.ts labelTarget).
         const proxy = (target as Element | null)?.closest?.("[data-hit-row]");
         if (proxy && this.root.contains(proxy)) { const k = Number(proxy.getAttribute("data-hit-row")); return this.marks[k] ? k : -1; }
-        if (pick && (target as Element | null)?.classList?.contains("fg-hit") && !(target as Element).closest(".fg-plot-rows")) return -1;
+        if (pick && (target as Element | null)?.classList?.contains("fg-hit") && !(target as Element).closest(".fg-plot-rows")) {
+            const cell = (target as Element).closest("[data-i]");
+            const near = !!cell && Array.from(cell.querySelectorAll("circle, rect.fg-bar")).some(m => {
+                const r = m.getBoundingClientRect();
+                return pick.x >= r.left - PICK_SLOP && pick.x <= r.right + PICK_SLOP && pick.y >= r.top - PICK_SLOP && pick.y <= r.bottom + PICK_SLOP;
+            });
+            if (!near) return -1;
+        }
         const el = (target as Element | null)?.closest?.("[data-i]");
         if (!el || !this.root.contains(el)) return -1;
         const i = Number(el.getAttribute("data-i"));
@@ -81,7 +93,7 @@ export class Visual implements IVisual {
     };
     private context = (event: MouseEvent) => {
         event.preventDefault();
-        const i = this.markAt(event.target, true);
+        const i = this.markAt(event.target, { x: event.clientX, y: event.clientY });
         this.selection.showContextMenu(i >= 0 ? this.marks[i].id : {}, { x: event.clientX, y: event.clientY });
     };
     private key = (event: KeyboardEvent) => {
@@ -92,7 +104,7 @@ export class Visual implements IVisual {
         event.preventDefault(); event.stopPropagation();
     };
     private backgroundClick = (event: MouseEvent) => {
-        if (this.host.hostCapabilities?.allowInteractions === false || multi(event) || this.markAt(event.target, true) >= 0) return;
+        if (this.host.hostCapabilities?.allowInteractions === false || multi(event) || this.markAt(event.target, { x: event.clientX, y: event.clientY }) >= 0) return;
         this.selection.clear().then(() => this.applySelection());
     };
     constructor(options: VisualConstructorOptions) {
@@ -218,7 +230,7 @@ export class Visual implements IVisual {
             plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
         };
         on("click", e => {
-            const i = this.markAt(e.target, true);
+            const i = this.markAt(e.target, { x: e.clientX, y: e.clientY });
             if (i < 0 || this.host.hostCapabilities?.allowInteractions === false) return;
             e.stopPropagation(); this.select(i, multi(e));
         });
