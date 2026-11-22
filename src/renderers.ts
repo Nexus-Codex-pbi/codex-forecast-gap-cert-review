@@ -447,8 +447,11 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // period's centre (no sliding): the axis yields only where its insets cost a label that stands unmoved. Testing it
     // against a plot with no ticks made the period axis leave with no drawn label changing (fix9 A1: 499 'lines:axis'
     // falls at 9f3396f), and testing it on sliding labels made it leave and return every ~20 px of a Lines width ladder
-    // (fix13 L1: 193 and 218 px at 163 px high), as a slid label gains its room a few px before the axis's does.
-    const axisCost = !band || geometry(true, ticksRoom, quota, false).labels.length >= geometry(false, ticksRoom, quota, false).labels.length;
+    // (fix13 L1: 193 and 218 px at 163 px high), as a slid label gains its room a few px before the axis's does. The
+    // unslid test alone made it leave where every label was drawn either way (fix9 A1: 65 falls at af317e4), so the axis
+    // yields only where both tests say it costs a label.
+    const cost = (slide: boolean) => geometry(true, ticksRoom, quota, slide).labels.length < geometry(false, ticksRoom, quota, slide).labels.length;
+    const axisCost = !band || !cost(false) || !cost(true);
     const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && axisCost && (lastFits(true) || !bareLast);
     let periodAxis = axisRoomAll, ticksOn = ticksRoom;
     let g = geometry(periodAxis, ticksOn);
