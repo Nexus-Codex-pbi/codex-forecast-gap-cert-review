@@ -356,10 +356,12 @@ export class Visual implements IVisual {
                 const stepDigits = decimalsFor(step * Math.pow(10, actualFormat.shift) / u.divisor);
                 const ticks = (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0);
                 const short: [number, number] = [0, Math.min(3, stepDigits + 1)];
-                const value = u.divisor === 1 ? (n: number) => actualText(n) : (n: number) => actualFormat.text(n, { digits: short, divisor: u.divisor, unit: u.suffix, mode: "less" });
+                // Desktop fix round 1 (owner ruling 2026-11-22): the last value and the gap labels are in-plot text, compact
+                // under display units ("$62.01K", "+$12.5K", "($18K)"); tooltips and accessible names keep 2 decimals.
+                const value = u.divisor === 1 ? (n: number) => actualText(n) : (n: number) => actualFormat.text(n, { digits: short, divisor: u.divisor, unit: u.suffix, mode: "less", compact: true });
                 // Item 9 (round 2) / item 4 (round 4): gap labels share the ticks' convention and always carry a sign; a
                 // nonzero gap that would round to zero prints a "<" form in the measure's format.
-                const gap = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less" });
+                const gap = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: true });
                 return { ticks, value, gap };
             };
             const catFormat = category.source.format;

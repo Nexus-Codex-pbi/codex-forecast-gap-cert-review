@@ -1,7 +1,7 @@
 // Number, percent and date formatting for one render. Every Intl formatter is built once per
 // distinct option set and reused for all rows (fix round 1, F10): Number.toLocaleString builds a
 // fresh formatter on each call, which cost several hundred milliseconds at 1,000 rows.
-import { formatModelNumber, formatModelNumberInUnits } from "./shared/numberFormat";
+import { formatModelNumber, formatModelNumberInUnits, formatModelNumberInUnitsCompact } from "./shared/numberFormat";
 
 export type NumberFn = (n: number) => string;
 
@@ -95,6 +95,10 @@ export interface TextOptions {
     expDigits?: number; forceExp?: boolean;
     /** Fix round 5, item 2: mantissa digits (min = max) for an exponent, explicit or forced; axis ticks choose it. */
     mantissa?: number;
+    /** Desktop fix round 1 (owner ruling 2026-11-22): text inside the plot (axis ticks, gap labels, data labels). A
+     *  currency value under display units prints through formatModelNumberInUnitsCompact ("+$12.5K", "($18K)", "$500K");
+     *  tooltips, cards and accessible names never set it (formatModelNumberInUnits, 2 decimals). */
+    compact?: boolean;
 }
 // Fix round 13, L3: the general number form has no thousands separator (the shared formatter's no-format form; the
 // owner's rule: a separator only where the format has a grouping comma). Axis ticks and display-unit labels read it.
@@ -311,8 +315,11 @@ export class NumberFormat {
         // "plain" and keep their step digits) prints
         // through the shared formatter with 2 decimals ("$1.23M"); a value that would print no nonzero digit keeps the
         // "<" form below.
-        if (this.currency && (o.divisor ?? 1) > 1 && mode === "less" && !o.forceExp && o.mantissa === undefined) {
-            const t = this.unitsText(n, o.divisor as number, o.unit || "", o.signed === true, mode);
+        // Desktop fix round 1 (owner ruling 2026-11-22): in-plot text (compact) takes the compact form, axis ticks included
+        // where that form states every tick (step digits of at most 2, the most the compact form prints).
+        const compactTick = o.compact === true && mode === "plain" && (o.digits?.[1] ?? 0) <= 2;
+        if (this.currency && (o.divisor ?? 1) > 1 && (mode === "less" || compactTick) && !o.forceExp && o.mantissa === undefined) {
+            const t = this.unitsText(n, o.divisor as number, o.unit || "", o.signed === true, mode, o.compact === true);
             if (t !== null) return t;
         }
         const [pos, negative, zeroSection] = this.sections;
@@ -375,18 +382,19 @@ export class NumberFormat {
     /** Owner rule 2026-11-22: a currency format under display units, as formatModelNumberInUnits prints it, with this
      *  visual's sign layers (an added minus is U+2212; a signed positive carries "+"). Null where the text would state no
      *  nonzero digit for a nonzero value outside plain mode, so the caller's "<" form applies. */
-    private unitsText(n: number, divisor: number, unit: string, signed: boolean, mode: string): string | null {
+    private unitsText(n: number, divisor: number, unit: string, signed: boolean, mode: string, compact = false): string | null {
         if (!Number.isFinite(n)) return null;
         const [s] = this.sectionFor(n);
         if (!s.digits) return null;
-        let t = formatModelNumberInUnits(n, this.raw, divisor, unit, this.sharedLocale);
+        const print = compact ? formatModelNumberInUnitsCompact : formatModelNumberInUnits;
+        let t = print(n, this.raw, divisor, unit, this.sharedLocale);
         if (n !== 0 && mode !== "plain") {
             let digits = t;
             for (const p of this.literalPieces()) if (p) digits = digits.split(p).join("");
             if (!/[1-9]/.test(digits)) return null;
         }
         if (n < 0) {
-            const p = formatModelNumberInUnits(-n, this.raw, divisor, unit, this.sharedLocale);
+            const p = print(-n, this.raw, divisor, unit, this.sharedLocale);
             let i = 0;
             while (i < p.length && t[i] === p[i]) i++;
             if (t[i] === "-" && t.slice(0, i) + t.slice(i + 1) === p) t = t.slice(0, i) + MINUS + t.slice(i + 1);
@@ -519,7 +527,8 @@ export function tickTexts(nf: NumberFormat, ticks: number[], step: number, u: Un
     if (nf.hex) return dedupe(ticks.map(t => Number.isInteger(t) ? nf.text(t) : ""));
     const scale = Math.pow(10, nf.shift) / u.divisor;
     const d = Math.max(decimalsFor(step * scale), minDigits);
-    const base = { divisor: u.divisor, unit: u.suffix, mode: "plain" as const };
+    // Desktop fix round 1: tick labels are in-plot text (compact; see TextOptions.compact).
+    const base = { divisor: u.divisor, unit: u.suffix, mode: "plain" as const, compact: true };
     const huge = ticks.some(t => t !== 0 && Math.log10(Math.abs(t)) + nf.shift - Math.log10(u.divisor) >= 15);
     const explicit = nf.sections.some(s => !!s.exp);
     let labels = ticks.map(t => nf.text(t, { ...base, digits: [d, d] }));
