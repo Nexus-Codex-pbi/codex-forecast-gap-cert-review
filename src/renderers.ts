@@ -265,10 +265,10 @@ interface Slot { i: number; text: string; w: number; b: number }
  *  "+$12,500.10($18,000.25)" as one run once neighbours slide together; 6 px is about two spaces at the 11 px label
  *  font. */
 const LABEL_GAP = 6;
-export function arrange(s: Slot[], bl: number, br: number): number[] | null {
+export function arrange(s: Slot[], bl: number, br: number, slide = true): number[] | null {
     const n = s.length, lo: number[] = [], hi: number[] = [], L: number[] = [], R: number[] = [];
     for (let k = 0; k < n; k++) {
-        const d = s[k].w / 2;
+        const d = slide ? s[k].w / 2 : 0;
         lo[k] = Math.max(bl, s[k].b - d); hi[k] = Math.min(br - s[k].w, s[k].b + d);
         L[k] = k ? Math.max(lo[k], L[k - 1] + s[k - 1].w + LABEL_GAP) : lo[k];
         if (L[k] > hi[k] + .01) return null;
@@ -376,7 +376,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // plot's height through the band; never from the width, so it cannot step up on a width ladder. Neither axis nor the
     // last value lowers it; they cost a gap label only where it can no longer stand in the band.
     const quota = band ? labelQuota(p.density, order.length) : 0;
-    const geometry = (axis: boolean, ticksOn: boolean, q = quota) => {
+    const geometry = (axis: boolean, ticksOn: boolean, q = quota, slide = true) => {
         const chartLeft = Math.max(base(ticksOn), axis ? half(0) : 0);
         const chartRight = width - (columns ? 2 : Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7));
         const cell = (chartRight - chartLeft) / Math.max(1, columns ? n : n - 1);
@@ -401,7 +401,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
                 // The first label that cannot stand ends the prefix.
                 if (b < bl - .01 || b + c.w > br + .01) break;
                 const trial = [...picked, { i: c.i, text: c.text, w: c.w, b }].sort((u, v) => u.i - v.i);
-                const at = arrange(trial, bl, br);
+                const at = arrange(trial, bl, br, slide);
                 if (!at) break;
                 picked = trial; lefts = at;
             }
@@ -433,11 +433,6 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
         const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label;
         return measure(lbl, font) <= cap || !!fit(lbl, cap, font);
     };
-    // Desktop fix round 1, fix 4: the axis's room is now tested, like the ticks', on the labels that will be drawn (the
-    // Label density quota). With labels sliding apart, the longest prefix with no axis gains a label a few px of width
-    // before the prefix beside the axis does, so testing every label the geometry could stand made the period axis leave
-    // and return every ~20 px of width with no drawn label changing (fix9 A1: 499 'lines:axis' falls).
-    const bareQ = band ? geometry(false, false).labels.length : 0;
     // Desktop fix round 1 (owner, 2026-11-22: "the value axis prints no numbers" at 760x400 under K units): the value ticks
     // no longer wait for gap labels. Their room is a tick count whose labels fit (40% of the width) and the last period's
     // label drawable beside their column; the gap labels are then laid out beside the ticks. Before, a tick column that
@@ -447,7 +442,14 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     const ticksTest = geometry(n > 0, true);
     const ticksRoom = fits && (n === 0 || capOk(ticksTest));
     const axisOnly = geometry(true, false);
-    const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && (!band || axisOnly.labels.length >= bareQ) && (lastFits(true) || !bareLast);
+    // Desktop fix round 1: the axis's "no gap label" test is made beside the ticks as they will be drawn (the ticks no
+    // longer wait for labels, so they are settled first), on the labels inside the Label density quota, each at its own
+    // period's centre (no sliding): the axis yields only where its insets cost a label that stands unmoved. Testing it
+    // against a plot with no ticks made the period axis leave with no drawn label changing (fix9 A1: 499 'lines:axis'
+    // falls at 9f3396f), and testing it on sliding labels made it leave and return every ~20 px of a Lines width ladder
+    // (fix13 L1: 193 and 218 px at 163 px high), as a slid label gains its room a few px before the axis's does.
+    const axisCost = !band || geometry(true, ticksRoom, quota, false).labels.length >= geometry(false, ticksRoom, quota, false).labels.length;
+    const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && axisCost && (lastFits(true) || !bareLast);
     let periodAxis = axisRoomAll, ticksOn = ticksRoom;
     let g = geometry(periodAxis, ticksOn);
     // Both rooms hold but the pair, at the ticks' own column, costs the last period's label: the axis keeps its place.
