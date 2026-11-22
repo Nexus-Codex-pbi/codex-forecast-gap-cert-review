@@ -251,6 +251,44 @@ const plotShort = (width: number) => Math.max(0, PLOT_MIN_W - Math.floor(width))
 
 /** Fix round 11, R1: a gap label in the label band: its period, text, anchor x and box edges. */
 interface BandLabel { i: number; text: string; x: number; l: number; r: number }
+/** Desktop fix round 1, fix 4: a band label being placed: its period, text, width and centred left edge `b` (already
+ *  shifted inside the band's ends). */
+interface Slot { i: number; text: string; w: number; b: number }
+/** Desktop fix round 1, fix 4: left edges for labels in period order, each within a quarter of its own width of `b` and
+ *  inside [bl, br], with 1 px between neighbours (the clearance the band always kept); null when no such placement exists.
+ *  The edges are the least-squares fit to `b` under the spacing (pool-adjacent-violators on b minus the running widths),
+ *  kept inside the feasible range, so a label that touches no neighbour stays exactly at `b`, and two that touch slide
+ *  apart by equal amounts. Feasibility only grows as the periods spread (a wider card), so the printed prefix never
+ *  shortens as the card widens. */
+export function arrange(s: Slot[], bl: number, br: number): number[] | null {
+    const n = s.length, lo: number[] = [], hi: number[] = [], L: number[] = [], R: number[] = [];
+    for (let k = 0; k < n; k++) {
+        const d = s[k].w / 4;
+        lo[k] = Math.max(bl, s[k].b - d); hi[k] = Math.min(br - s[k].w, s[k].b + d);
+        L[k] = k ? Math.max(lo[k], L[k - 1] + s[k - 1].w + 1) : lo[k];
+        if (L[k] > hi[k] + .01) return null;
+    }
+    for (let k = n - 1; k >= 0; k--) R[k] = k < n - 1 ? Math.min(hi[k], R[k + 1] - s[k].w - 1) : hi[k];
+    // Isotonic fit of t_k = b_k - S_k (S_k: the widths and gaps before label k): the spacing is u non-decreasing.
+    const S: number[] = [], blocks: { sum: number; count: number }[] = [];
+    for (let k = 0; k < n; k++) {
+        S[k] = k ? S[k - 1] + s[k - 1].w + 1 : 0;
+        blocks.push({ sum: s[k].b - S[k], count: 1 });
+        while (blocks.length > 1) {
+            const a = blocks[blocks.length - 2], z = blocks[blocks.length - 1];
+            if (a.sum / a.count <= z.sum / z.count) break;
+            a.sum += z.sum; a.count += z.count; blocks.pop();
+        }
+    }
+    const out: number[] = [];
+    let k = 0;
+    for (const blk of blocks) for (let j = 0; j < blk.count; j++, k++) {
+        let l = Math.min(Math.max(blk.sum / blk.count + S[k], L[k]), R[k]);
+        if (k) l = Math.max(l, out[k - 1] + s[k - 1].w + 1);
+        out.push(l);
+    }
+    return out;
+}
 /** Fix round 11, R1: the paint-free layout of a Lines or Columns plot. */
 interface PlotPlan {
     width: number; height: number; columns: boolean; font: number; lineH: number; n: number; tight: boolean;
@@ -346,14 +384,23 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
             // period's label is centred on it (shifted only to stay inside the band); with tick labels it starts at the
             // ticks' column (R2 then keeps the ticks only where they cost no gap label).
             const bl = ticksOn ? chartLeft - 2 : 1, br = width - 1;
+            // Desktop fix round 1, fix 4: neighbouring labels slide apart (each up to a quarter of its own width, so it still
+            // sits over its period) before one is dropped. Before, two neighbours that touched ended the prefix, and with the
+            // owner's alternating gaps every positive label (the smaller miss beside each larger negative one) vanished
+            // under Display units None. Still the longest prefix of the fixed order whose labels all stand.
+            let picked: Slot[] = [], lefts: number[] = [];
             for (const c of order) {
-                if (labels.length >= q) break;
-                let l = x(c.i) - c.w / 2;
-                l += Math.max(0, bl - l) - Math.max(0, l + c.w - br);
+                if (picked.length >= q) break;
+                let b = x(c.i) - c.w / 2;
+                b += Math.max(0, bl - b) - Math.max(0, b + c.w - br);
                 // The first label that cannot stand ends the prefix.
-                if (l < bl - .01 || l + c.w > br + .01 || labels.some(o => Math.min(o.r, l + c.w) - Math.max(o.l, l) > -1)) break;
-                labels.push({ i: c.i, text: c.text, x: l + c.w / 2, l, r: l + c.w });
+                if (b < bl - .01 || b + c.w > br + .01) break;
+                const trial = [...picked, { i: c.i, text: c.text, w: c.w, b }].sort((u, v) => u.i - v.i);
+                const at = arrange(trial, bl, br);
+                if (!at) break;
+                picked = trial; lefts = at;
             }
+            picked.forEach((s, k) => labels.push({ i: s.i, text: s.text, x: lefts[k] + s.w / 2, l: lefts[k], r: lefts[k] + s.w }));
         }
         return { chartLeft, chartRight, cell, x, labels };
     };
