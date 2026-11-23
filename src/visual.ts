@@ -6,7 +6,8 @@ import { compute, GapRow } from "./model";
 import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
-import { resolveCodexTheme, neonFilter, backgroundColorIsUnset } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk } from "./shared/codexThemeSettings";
+import { hueKeptInk } from "./textInk";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
 import { mix } from "./shared/designTokens";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
@@ -324,7 +325,9 @@ export class Visual implements IVisual {
                 Object.assign(el.style, { fontFamily: title.titleFontFamily.value, fontSize: `${bound(title.titleFontSize.value, 14, 9, 36)}px`,
                     fontWeight: title.titleBold.value ? "700" : "400", fontStyle: title.titleItalic.value ? "italic" : "normal",
                     textDecoration: title.titleUnderline.value ? "underline" : "none", textAlign: title.titleAlign.value,
-                    color: hc || !explicit ? ink : user });
+                    // Desk round 12 (owner rule 2026-11-23): under a forced mode an explicit title colour goes through forcedInk
+                    // on the surface it sits on, like every text paint; Automatic keeps it as set.
+                    color: hc ? ink : forcedInk(user, ink, theme, !explicit, surface) });
                 content.appendChild(el);
             }
             let notices: HTMLElement | undefined;
@@ -403,8 +406,13 @@ export class Visual implements IVisual {
             // Mark colours (fix round 14, F4, owner rule): an explicit colour (pane or fx) is drawn verbatim under Light, Dark,
             // Neon and Automatic; only high contrast replaces it. Unset keys take the mode's defaults.
             const mark = (key: ColorKey) => hc ? ink : set(key) ? s.comparison[key].value.value : defaults[key];
-            // Text painted in a mark colour: the author's colour verbatim; a default colour must read (>= 4.5:1) or takes the ink.
-            const asText = (key: ColorKey, c: string) => hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink;
+            // Text painted in a mark colour. Automatic: the author's colour verbatim; a default colour must read (>= 4.5:1) or
+            // takes the ink. Light/Dark (desk round 12, owner rules 2026-11-23 and 2026-11-24): the mark keeps the colour, its
+            // text is guarded on the surface it sits on: a hued colour keeps its hue at a lighter/darker shade, a near-neutral
+            // one takes the forcedInk result.
+            const forced = !hc && theme.mode !== "auto";
+            const asText = (key: ColorKey, c: string) => forced && set(key) ? hueKeptInk(c, forcedInk(c, ink, theme, false, surface), surface) :
+                hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink;
             const colors = { actual: mark("actualColor"), forecast: mark("forecastColor"), positive: mark("positiveColor"),
                 negative: mark("negativeColor"), neutral: mark("neutralColor") };
             const textColors = { positive: asText("positiveColor", colors.positive), negative: asText("negativeColor", colors.negative),
