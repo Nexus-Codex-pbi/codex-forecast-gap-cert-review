@@ -13,6 +13,27 @@ import { contrastRatio } from "./shared/colorHelpers";
 
 export const HUE_KEEP_MIN_SATURATION = 0.25;
 
+let hexCanvas: HTMLCanvasElement | null = null;
+
+/** A CSS colour as #rrggbb when the browser can say so (a colour NAME from a conditional-formatting rule, "Orange",
+ *  or a short hex), else the value unchanged. contrastRatio reads only #rrggbb: a name read as black (luminance 0),
+ *  so "Orange" on Dark (9.7:1) failed the 4.5:1 test and lost its colour (desk round 12, measured on Now vs Then K02). */
+export function cssHex(css: string): string {
+    if (/^#[0-9a-f]{6}$/i.test(css ?? "") || typeof document === "undefined") return css;
+    const ctx = (hexCanvas ??= document.createElement("canvas")).getContext("2d");
+    if (!ctx) return css;
+    ctx.fillStyle = "#000000";
+    ctx.fillStyle = css;
+    const out = String(ctx.fillStyle);
+    return /^#[0-9a-f]{6}$/i.test(out) && (out !== "#000000" || /^(black|#000(000)?)$/i.test(css.trim())) ? out : css;
+}
+
+/** `ink` computed from cssHex(css): the author's own spelling when the ink is that colour unchanged (so a kept
+ *  colour paints exactly as it did before), else the new ink. */
+export function keepName(css: string, ink: string): string {
+    return ink === cssHex(css) ? css : ink;
+}
+
 function hexToHsl(hex: string): [number, number, number] | null {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex ?? "");
     if (!m) return null;

@@ -7,7 +7,7 @@ import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } 
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk } from "./shared/codexThemeSettings";
-import { hueKeptInk } from "./textInk";
+import { hueKeptInk, cssHex, keepName } from "./textInk";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
 import { mix } from "./shared/designTokens";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
@@ -327,7 +327,7 @@ export class Visual implements IVisual {
                     textDecoration: title.titleUnderline.value ? "underline" : "none", textAlign: title.titleAlign.value,
                     // Desk round 12 (owner rule 2026-11-23): under a forced mode an explicit title colour goes through forcedInk
                     // on the surface it sits on, like every text paint; Automatic keeps it as set.
-                    color: hc ? ink : forcedInk(user, ink, theme, !explicit, surface) });
+                    color: hc ? ink : keepName(user, forcedInk(cssHex(user), ink, theme, !explicit, surface)) });
                 content.appendChild(el);
             }
             let notices: HTMLElement | undefined;
@@ -411,7 +411,7 @@ export class Visual implements IVisual {
             // text is guarded on the surface it sits on: a hued colour keeps its hue at a lighter/darker shade, a near-neutral
             // one takes the forcedInk result.
             const forced = !hc && theme.mode !== "auto";
-            const asText = (key: ColorKey, c: string) => forced && set(key) ? hueKeptInk(c, forcedInk(c, ink, theme, false, surface), surface) :
+            const asText = (key: ColorKey, c: string) => forced && set(key) ? keepName(c, hueKeptInk(cssHex(c), forcedInk(cssHex(c), ink, theme, false, surface), surface)) :
                 hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink;
             const colors = { actual: mark("actualColor"), forecast: mark("forecastColor"), positive: mark("positiveColor"),
                 negative: mark("negativeColor"), neutral: mark("neutralColor") };

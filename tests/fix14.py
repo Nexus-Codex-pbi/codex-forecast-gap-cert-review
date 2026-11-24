@@ -6,8 +6,10 @@ F1   the value ticks wait only for the gap labels that will be drawn (those insi
      the label band), never of the width, so it cannot step up on a width ladder and send the ticks out twice.
 F2   the formatters kept across updates (a performance change) print exactly what a fresh mount prints.
 F4   Keep report colours is removed: the Codex Theme card lists the six certified properties, a saved
-     keepReportColours loads without a page error, and an explicit colour is drawn verbatim under Light, Dark, Neon and
-     Automatic (only high contrast replaces it).
+     keepReportColours loads without a page error, and an explicit colour is drawn verbatim on the marks under Light,
+     Dark, Neon and Automatic (only high contrast replaces it). Desk round 12 (owner rule 2026-11-23) moved the TEXT
+     half on purpose: under a forced mode a gap label in an explicit colour that does not read (4.5:1) on the surface
+     takes the readable ink, so #e6e6e6 gap labels flip under Light and stay under Dark, Neon and Automatic.
 F5   selection behaves as Power BI's own visuals: a click selects one mark (the rest dim), ctrl-, cmd- and shift-click add,
      the selection follows the selection manager on update and on a fresh mount, empty space and padding clear, and the
      context menu opens on empty space.
@@ -185,8 +187,13 @@ def f4(page):
             got = sorted({c for _, c in used})
             if mode == "light" and style == "lines":
                 print(f"    F4 Light page, every colour key #e6e6e6, Lines: {len(used)} marks/labels, colours {got}", flush=True)
-            if not used or got != ["#e6e6e6"]:
-                bad.append((mode, style, [u for u in used if u[1] != "#e6e6e6"][:3]))
+            # Text: the gap labels (Lines, Columns) and the Rows gap column (renderers.ts label "fg-gap").
+            is_text = lambda u: "fg-gaplabel" in (u[0] or "").split() or (style == "rows" and "fg-gap" in (u[0] or "").split())
+            marks = [u for u in used if not is_text(u)]
+            texts = [u for u in used if is_text(u)]
+            text_ok = (all(c != "#e6e6e6" for _, c in texts) and (bool(texts) or style != "lines")) if mode == "light" else all(c == "#e6e6e6" for _, c in texts)
+            if (not marks and style != "rows") or (marks and sorted({c for _, c in marks}) != ["#e6e6e6"]) or not text_ok:
+                bad.append((mode, style, [u for u in marks if u[1] != "#e6e6e6"][:3], sorted({c for _, c in texts})))
     mount(page, cfg("lines", (720, 400), rows=depot(7), mode="auto", highContrast=True, objects={"comparison": explicit}))
     hc = sorted({c for _, c in page.evaluate(MARK_COLOURS)})
     print(f"    F4 high contrast with every key #e6e6e6: colours {hc}", flush=True)
