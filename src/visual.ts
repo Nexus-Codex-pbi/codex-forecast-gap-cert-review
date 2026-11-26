@@ -1,0 +1,776 @@
+import powerbi from "powerbi-visuals-api";
+import "./../style/visual.less";
+import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
+import { Settings, bound } from "./settings";
+import { compute, GapRow } from "./model";
+import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
+import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
+import { LicenseGate } from "./shared/licensing";
+import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk } from "./shared/codexThemeSettings";
+import { hueKeptInk, cssHex, keepName } from "./textInk";
+import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
+import { mix } from "./shared/designTokens";
+import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
+import IVisual = powerbi.extensibility.visual.IVisual;
+import IVisualHost = powerbi.extensibility.visual.IVisualHost;
+import VisualUpdateOptions = powerbi.extensibility.visual.VisualUpdateOptions;
+import VisualConstructorOptions = powerbi.extensibility.visual.VisualConstructorOptions;
+import ISelectionId = powerbi.visuals.ISelectionId;
+import VisualTooltipDataItem = powerbi.extensibility.VisualTooltipDataItem;
+
+type ColorKey = "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor";
+interface Mark { node: SVGElement; id: ISelectionId; row: PaintedRow }
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** Fix round 14, F5 (owner, 2026-11-21): ctrl, cmd or shift adds to the selection, as in Power BI's own visuals. */
+const multi = (e: MouseEvent | KeyboardEvent) => e.ctrlKey || e.metaKey || e.shiftKey;
+/** Fix round 7, finding 1: every header text the fit keeps whole (the plot's own text is paint's). */
+const FIT_TEXT = ".fg-title, .fg-notice, .fg-notice-marker, .fg-lead-value, .fg-bias, .fg-above, .fg-metric-label, .fg-metric-value, .fg-key-text";
+
+/** The faintest blend of ink into the surface that still separates from it (chrome >= 1.5:1). */
+function chromeOn(ink: string, surface: string): string {
+    for (let t = .2; t <= 1.0001; t += .05) { const c = mix(surface, ink, t); if (contrastRatio(c, surface) >= 1.5) return c; }
+    return ink;
+}
+
+/** Desktop fix round 1, fix 2: how far (px) outside a drawn point or bar a click still picks it. */
+const PICK_SLOP = 4;
+
+export class Visual implements IVisual {
+    private root: HTMLElement;
+    private host: IVisualHost;
+    private settings = new Settings();
+    private service: FormattingSettingsService;
+    private gate: LicenseGate;
+    private selection: powerbi.extensibility.ISelectionManager;
+    private loc: powerbi.extensibility.ILocalizationManager;
+    private last?: VisualUpdateOptions;
+    private destroyed = false;
+    private tooltipOpen = false;
+    private hovered = -1;
+    private focusIndex = 0;
+    private cleanup: (() => void)[] = [];
+    private marks: Mark[] = [];
+    private tooltipFor: (row: PaintedRow) => VisualTooltipDataItem[] = () => [];
+    /** Fix round 14, F2: the formatters outlive one update while the locale and the format strings stay the same. Both
+     *  are pure caches of their inputs (Intl formatters per option set; a format's parse and the shared formatter's text
+     *  per value), so a resize or a selection redraw stops re-parsing every format and re-printing every value; the text
+     *  is the same text. A new locale starts a new set. */
+    private formatCache: { locale: string | undefined; F: Formatters; formats: Map<string, NumberFormat> } | null = null;
+    private formatters(locale: string | undefined): Formatters {
+        if (!this.formatCache || this.formatCache.locale !== locale) this.formatCache = { locale, F: new Formatters(locale), formats: new Map() };
+        return this.formatCache.F;
+    }
+    private numberFormat(format: string | null | undefined, F: Formatters): NumberFormat {
+        const cache = this.formatCache;
+        if (!cache || cache.F !== F) return new NumberFormat(format, F);
+        const key = `${typeof format}:${format ?? ""}`;
+        let nf = cache.formats.get(key);
+        if (!nf) { nf = new NumberFormat(format, F); cache.formats.set(key, nf); }
+        return nf;
+    }
+    private signature?: CardSignatureHandle;
+    /** `pick` (a click or a context menu, at its pointer position; not a hover): Desktop fix round 1, fix 2, selection as
+     *  Power BI's own visuals. In Lines and Columns a period's hit cell (`.fg-hit`) is empty plot area for a click: it
+     *  clears the selection, and the context menu there carries no identity, unless the pointer is within PICK_SLOP px of
+     *  one of that period's drawn marks (a 2.5 px point is otherwise hard to hit). A bar, a point, a gap label or the last
+     *  value picks its period; a hover over the cell still shows that period's tooltip. A Rows row stays one target, as a
+     *  table row is. */
+    private markAt = (target: EventTarget | null, pick?: { x: number; y: number }): number => {
+        // Fix round 5, item 1: a data label's pointer target names its own period's mark (renderers.ts labelTarget).
+        const proxy = (target as Element | null)?.closest?.("[data-hit-row]");
+        if (proxy && this.root.contains(proxy)) { const k = Number(proxy.getAttribute("data-hit-row")); return this.marks[k] ? k : -1; }
+        if (pick && (target as Element | null)?.classList?.contains("fg-hit") && !(target as Element).closest(".fg-plot-rows")) {
+            const cell = (target as Element).closest("[data-i]");
+            const near = !!cell && Array.from(cell.querySelectorAll("circle, rect.fg-bar")).some(m => {
+                const r = m.getBoundingClientRect();
+                return pick.x >= r.left - PICK_SLOP && pick.x <= r.right + PICK_SLOP && pick.y >= r.top - PICK_SLOP && pick.y <= r.bottom + PICK_SLOP;
+            });
+            if (!near) return -1;
+        }
+        const el = (target as Element | null)?.closest?.("[data-i]");
+        if (!el || !this.root.contains(el)) return -1;
+        const i = Number(el.getAttribute("data-i"));
+        return this.marks[i]?.node === el ? i : -1;
+    };
+    private context = (event: MouseEvent) => {
+        event.preventDefault();
+        const i = this.markAt(event.target, { x: event.clientX, y: event.clientY });
+        this.selection.showContextMenu(i >= 0 ? this.marks[i].id : {}, { x: event.clientX, y: event.clientY });
+    };
+    private key = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        if (this.tooltipOpen) this.hideTooltip();
+        else if (this.selection.getSelectionIds().length) this.selection.clear().then(() => this.applySelection());
+        else return;
+        event.preventDefault(); event.stopPropagation();
+    };
+    private backgroundClick = (event: MouseEvent) => {
+        if (this.host.hostCapabilities?.allowInteractions === false || multi(event) || this.markAt(event.target, { x: event.clientX, y: event.clientY }) >= 0) return;
+        this.selection.clear().then(() => this.applySelection());
+    };
+    constructor(options: VisualConstructorOptions) {
+        this.root = options.element; this.host = options.host;
+        this.root.classList.add("forecast-gap");
+        this.loc = this.host.createLocalizationManager();
+        this.service = new FormattingSettingsService(this.loc);
+        this.selection = this.host.createSelectionManager();
+        this.selection.registerOnSelectCallback?.(() => this.applySelection());
+        this.root.addEventListener("contextmenu", this.context);
+        this.root.addEventListener("keydown", this.key);
+        this.root.addEventListener("click", this.backgroundClick);
+        this.gate = new LicenseGate(this.host, () => { if (!this.destroyed && this.last) this.update(this.last); }, "forecast-gap");
+    }
+    private t(key: string, ...args: (string | number)[]): string {
+        return args.reduce<string>((s, a, i) => s.split(`{${i}}`).join(String(a)), this.loc.getDisplayName(key));
+    }
+    /** Fix round 11, R5: the content box measured inside the card. Padding taller than the card makes the border-box
+     *  content taller than the card itself, and a text inside that box but below the card's edge was judged whole. */
+    private contentBox(content: HTMLElement): { left: number; top: number; right: number; bottom: number } {
+        const c = content.getBoundingClientRect(), R = this.root.getBoundingClientRect();
+        return { left: Math.max(c.left, R.left), top: Math.max(c.top, R.top), right: Math.min(c.right, R.right), bottom: Math.min(c.bottom, R.bottom) };
+    }
+    /** Fix round 7, finding 1: a header text runs past the padded card (or past its own box with no ellipsis). */
+    private headerOverflow(content: HTMLElement, pads: number[]): boolean {
+        const c = this.contentBox(content);
+        const l = c.left + pads[3], t = c.top + pads[0], r = c.right - pads[1], b = c.bottom - pads[2];
+        for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
+            const q = el.getBoundingClientRect();
+            if (!q.width && !q.height) continue;
+            if (q.bottom > b + .5 || q.top < t - .5 || q.right > r + .5 || q.left < l - .5) return true;
+            if (el.scrollWidth > el.clientWidth + .5 && getComputedStyle(el).textOverflow !== "ellipsis") return true;
+        }
+        return false;
+    }
+    /** Fix round 7, finding 1: the saved padding gives way by what the header lacks, bottom then top, right then left,
+     *  never under the 2 px bracket stroke. Returns false when there was nothing left to give. */
+    private yieldPadding(content: HTMLElement, pads: number[]): boolean {
+        const before = pads.join();
+        for (let k = 0; k < 4 && this.headerOverflow(content, pads); k++) {
+            const c = this.contentBox(content);
+            let down = 0, across = 0;
+            for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
+                const q = el.getBoundingClientRect();
+                if (!q.width && !q.height) continue;
+                down = Math.max(down, q.bottom - (c.bottom - pads[2]));
+                across = Math.max(across, q.right - (c.right - pads[1]), el.scrollWidth - el.clientWidth);
+            }
+            const give = (need: number, i: number, j: number) => {
+                const a = Math.min(Math.max(0, pads[i] - 2), Math.ceil(need)); pads[i] -= a;
+                pads[j] -= Math.min(Math.max(0, pads[j] - 2), Math.ceil(need) - a);
+            };
+            if (down > .5) give(down, 2, 0);
+            if (across > .5) give(across, 1, 3);
+            content.style.padding = pads.map(v => `${v}px`).join(" ");
+            if (pads.join() === before && k === 0) break;
+        }
+        // Still short: the rest of the padding goes too (a wider line can put two summary pieces side by side) before
+        // any line is shed.
+        if (this.headerOverflow(content, pads)) {
+            for (let i = 0; i < 4; i++) pads[i] = Math.min(pads[i], 2);
+            content.style.padding = pads.map(v => `${v}px`).join(" ");
+        }
+        return pads.join() !== before;
+    }
+    private hideTooltip(): void {
+        if (this.tooltipOpen) this.host.tooltipService.hide({ immediately: true, isTouchEvent: false });
+        this.tooltipOpen = false; this.hovered = -1;
+    }
+    private showTooltip(i: number, point?: [number, number]): void {
+        const mark = this.marks[i];
+        if (!mark) return;
+        if (!point) { const box = mark.node.getBoundingClientRect(); point = [box.left + box.width / 2, box.top + box.height / 2]; }
+        this.host.tooltipService.show({ coordinates: point, isTouchEvent: false, dataItems: this.tooltipFor(mark.row), identities: [mark.id] });
+        this.tooltipOpen = true; this.hovered = i;
+    }
+    private clear(): void {
+        this.hideTooltip();
+        this.cleanup.splice(0).forEach(fn => fn());
+        this.signature?.destroy(); this.signature = undefined;
+        this.root.replaceChildren(); this.marks = [];
+    }
+    private applySelection(): void {
+        if (this.destroyed) return;
+        const selected = this.selection.getSelectionIds() as ISelectionId[];
+        const dim: boolean[] = [];
+        for (const mark of this.marks) {
+            const active = selected.length > 0 && selected.some(id => id.equals(mark.id));
+            mark.node.setAttribute("aria-pressed", String(active));
+            mark.node.style.opacity = selected.length && !active ? ".35" : "";
+            dim.push(selected.length > 0 && !active);
+        }
+        // Fix round 6, item 7: a data label (gap, value or last-actual label, and a Columns leader) sits outside its mark's
+        // group, so it takes its mark's opacity here; data-row is the mark index (paint binds one mark per row, in order).
+        // Desktop fix round 1, fix 3: the shading and the gap connectors carry their period's data-row too (renderers.ts), and
+        // the Actual and Forecast lines, which run through every period, dim whenever anything is selected; the selected
+        // periods stay full strength in their points, connectors, shading and labels.
+        this.root.querySelectorAll<SVGElement>(".fg-plot [data-row]").forEach(el => {
+            const k = Number(el.getAttribute("data-row"));
+            el.style.opacity = dim[k] ? ".35" : "";
+        });
+        this.root.querySelectorAll<SVGElement>(".fg-plot .fg-actual-line, .fg-plot .fg-forecast-line").forEach(el => {
+            el.style.opacity = selected.length ? ".35" : "";
+        });
+    }
+    private select(i: number, multi: boolean): void {
+        if (this.host.hostCapabilities?.allowInteractions === false || !this.marks[i]) return;
+        this.selection.select(this.marks[i].id, multi).then(() => this.applySelection());
+    }
+    private moveFocus(i: number): void {
+        const n = this.marks.length;
+        if (!n) return;
+        i = Math.max(0, Math.min(n - 1, i));
+        this.marks[this.focusIndex]?.node.setAttribute("tabindex", "-1");
+        this.focusIndex = i;
+        const target = this.marks[i].node;
+        target.setAttribute("tabindex", "0");
+        target.focus();
+    }
+    /** One listener set on the plot serves every mark (1,000 rows would otherwise carry 6,000). */
+    private wire(plot: HTMLElement): void {
+        const on = <K extends keyof HTMLElementEventMap>(name: K, fn: (e: HTMLElementEventMap[K]) => void) => {
+            plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
+        };
+        on("click", e => {
+            const i = this.markAt(e.target, { x: e.clientX, y: e.clientY });
+            if (i < 0 || this.host.hostCapabilities?.allowInteractions === false) return;
+            e.stopPropagation(); this.select(i, multi(e));
+        });
+        on("mouseover", e => { const i = this.markAt(e.target); if (i >= 0 && i !== this.hovered) this.showTooltip(i, [e.clientX, e.clientY]); });
+        on("mouseout", e => { if (this.markAt(e.relatedTarget) !== this.hovered) this.hideTooltip(); });
+        on("focusin", e => {
+            const i = this.markAt(e.target);
+            if (i < 0) return;
+            if (i !== this.focusIndex) { this.marks[this.focusIndex]?.node.setAttribute("tabindex", "-1"); this.focusIndex = i; this.marks[i].node.setAttribute("tabindex", "0"); }
+            this.showTooltip(i);
+        });
+        on("focusout", () => this.hideTooltip());
+        on("keydown", e => {
+            const i = this.markAt(e.target);
+            if (i < 0) return;
+            const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+            if (e.key in step) this.moveFocus(i + step[e.key]);
+            else if (e.key === "Home") this.moveFocus(0);
+            else if (e.key === "End") this.moveFocus(this.marks.length - 1);
+            else if (e.key === "Enter" || e.key === " ") { if (this.host.hostCapabilities?.allowInteractions !== false) e.stopPropagation(); this.select(i, multi(e)); }
+            else return;
+            e.preventDefault();
+        });
+    }
+    public update(options: VisualUpdateOptions): void {
+        if (this.destroyed) return;
+        this.last = options;
+        this.host.eventService.renderingStarted(options);
+        let failed = false;
+        try {
+            this.clear();
+            const vw = Math.max(0, options.viewport.width), vh = Math.max(0, options.viewport.height);
+            this.root.style.width = `${vw}px`;
+            this.root.style.height = `${vh}px`;
+            if (this.gate.blockedThisFrame(options.dataViews)) { this.root.style.background = "transparent"; return; }
+            const dv = options.dataViews?.[0];
+            this.settings = dv ? this.service.populateFormattingSettingsModel(Settings, dv) : new Settings();
+            const s = this.settings, palette = this.host.colorPalette, hc = palette.isHighContrast;
+            s.codexTheme.reveal();
+            const pageBg = palette.background?.value || "#ffffff", pageFg = palette.foreground?.value || "#000000";
+            const bg = s.background.backgroundColor.value.value;
+            const bgOn = s.background.show.value !== false;
+            // Fix round 9, B1: Automatic follows a dark report theme where no Background colour is saved. The colour's fx rule
+            // has no data selector, so Power BI delivers a resolved rule in metadata.objects too: a rule reads as set.
+            const theme = resolveCodexTheme(s.codexTheme, { hcActive: hc, autoBgHex: bg, autoTheme: surfaceTone(bg),
+                autoTransparencyPct: bound(s.background.transparency.value, 0, 0, 100), behindHex: pageBg,
+                autoBgIsUnset: backgroundColorIsUnset(dv?.metadata.objects) });
+            // Background off (2026-11-17 amendment): no surface is painted in ANY mode, so ink and chrome come
+            // from the host page palette; a forced mode keeps only its mark/accent colours.
+            const pageDark = surfaceTone(pageBg) === "dark";
+            const dark = bgOn ? theme.theme === "dark" : pageDark;
+            const marksDark = bgOn ? dark : theme.mode === "auto" ? pageDark : theme.theme === "dark";
+            const surface = hc ? pageBg : bgOn ? theme.surfaceHex : pageBg;
+            // Item 3 (fix round 4): on a bare page whose own foreground reads below 4.5:1 and where neither suite ink
+            // reaches it (mid-grey pages), black or white, whichever reads better.
+            const pageInk = contrastInk(pageBg, "#242433", "#f2f2f7");
+            const ink = hc ? pageFg : bgOn ? (dark ? "#f2f2f7" : "#242433") :
+                contrastRatio(pageFg, pageBg) >= 4.5 ? pageFg : contrastRatio(pageInk, pageBg) >= 4.5 ? pageInk : contrastInk(pageBg, "#000000", "#ffffff");
+            // Item 3 (fix round 4): with the background off, a DEFAULT colour (never an author's) is blended toward the
+            // ink until it separates from the bare page by `target`; with the background on it is returned unchanged.
+            // `alpha`: the lowest fixed opacity the colour is painted at (bars .9, row tracks .85), composited over the page.
+            const reach = (c: string, target: number, alpha = 1) => {
+                if (bgOn || hc) return c;
+                for (let k = 0; k <= 20; k++) { const m = mix(c, ink, k / 20); if (contrastRatio(mix(pageBg, m, alpha), pageBg) >= target) return m; }
+                return ink;
+            };
+            const muted = hc ? ink : mutedInk(ink, surface, 4.5);
+            const grid = hc ? ink : chromeOn(ink, surface);
+            this.root.style.background = hc ? surface : bgOn ? toRgba(theme.bgHex, theme.transparencyPct) : "transparent";
+            this.root.style.color = ink;
+            this.root.style.setProperty("--fg-ink", ink);
+            this.root.style.setProperty("--fg-muted", muted);
+            this.root.style.setProperty("--fg-surface", surface);
+            this.root.style.setProperty("--fg-scroll", grid);
+            const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
+            this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
+                { size: 20, thickness: 2, cardRadius: 0, glowMix: 0, highContrast: hc });
+            const content = document.createElement("div"); content.className = "fg-content"; this.root.appendChild(content);
+            const pad = s.contentPadding;
+            // PA1: padding is measured inside the 2px corner-bracket stroke.
+            const pads = [pad.top, pad.right, pad.bottom, pad.left].map(v => bound(v.value, 12, 0, 80) + 2);
+            content.style.padding = pads.map(v => `${v}px`).join(" ");
+            const innerH = vh - pads[0] - pads[2], innerW = vw - pads[1] - pads[3];
+            let compact = innerH < 190 || innerW < 240;
+            if (compact) content.classList.add("fg-compact");
+            const title = s.titleSettings;
+            let titleEl: HTMLElement | null = null;
+            if (title.showTitle.value && title.titleText.value) {
+                const el = titleEl = document.createElement("div"); el.className = "fg-title"; el.textContent = title.titleText.value;
+                const user = title.titleColor.value.value, explicit = !!dv?.metadata.objects?.titleSettings?.titleColor;
+                Object.assign(el.style, { fontFamily: title.titleFontFamily.value, fontSize: `${bound(title.titleFontSize.value, 14, 9, 36)}px`,
+                    fontWeight: title.titleBold.value ? "700" : "400", fontStyle: title.titleItalic.value ? "italic" : "normal",
+                    textDecoration: title.titleUnderline.value ? "underline" : "none", textAlign: title.titleAlign.value,
+                    // Desk round 12 (owner rule 2026-11-23): under a forced mode an explicit title colour goes through forcedInk
+                    // on the surface it sits on, like every text paint; Automatic keeps it as set.
+                    color: hc ? ink : keepName(user, forcedInk(cssHex(user), ink, theme, !explicit, surface)) });
+                content.appendChild(el);
+            }
+            let notices: HTMLElement | undefined;
+            const noticeTexts: string[] = [];
+            const notice = (key: string, ...args: (string | number)[]) => {
+                if (!notices) { notices = document.createElement("div"); notices.className = "fg-notices"; notices.setAttribute("role", "status"); content.appendChild(notices); }
+                const el = document.createElement("div"); el.className = "fg-notice";
+                el.textContent = this.t(key, ...args); el.title = el.textContent; notices.appendChild(el);
+                noticeTexts.push(el.textContent);
+            };
+            if (!dv) { notice("setup"); return; }
+            const categories = dv.categorical?.categories?.filter(c => c.source.roles?.period) || [];
+            const actuals = dv.categorical?.values?.filter(c => c.source.roles?.actual) || [];
+            const forecasts = dv.categorical?.values?.filter(c => c.source.roles?.forecast) || [];
+            if (categories.length > 1 || actuals.length > 1 || forecasts.length > 1) { notice("ambiguous"); return; }
+            let missing = false;
+            for (const [length, message] of [[categories.length, "missingPeriod"], [actuals.length, "missingActual"], [forecasts.length, "missingForecast"]] as [number, string][]) {
+                if (!length) { notice(message); missing = true; }
+            }
+            if (missing) return;
+            const category = categories[0], actual = actuals[0], forecast = forecasts[0];
+            if (!category.values.length) { notice("empty"); return; }
+            const count = Math.min(1000, category.values.length);
+            const model = compute(Array.from({ length: count }, (_, i) => ({ actual: actual.values[i], forecast: forecast.values[i] })));
+            const F = this.formatters(this.host.locale);
+            // F7: the limit notice fires only when the host says the data was cut (or more arrived than drawn).
+            if (dv.metadata.segment || category.values.length > count) notice("rowCap", F.nf(0, 0).format(count));
+            const count0 = (n: number) => F.nf(0, 0).format(n);
+            if (model.skipped) notice(model.skipped === 1 ? "skippedOne" : "skipped", count0(model.skipped));
+            if (model.zeroActual) notice(model.zeroActual === 1 ? "zeroActualOne" : "zeroActual", count0(model.zeroActual));
+            if (model.overflow) notice("overflow");
+            if (model.negativeSum && s.comparison.showBias.value !== false) notice("negativeBias");
+            // Item 9: say why bias is missing or fragile instead of printing a bare "Unavailable" / a huge figure.
+            if (model.zeroSum && s.comparison.showBias.value !== false) notice("biasZeroSum");
+            if (model.unstable && s.comparison.showBias.value !== false) notice("biasUnstable");
+            if (!model.paired) { notice("noPairs"); return; }
+
+            // ---- formatting: one set of formatters per render (F10) ----
+            const unavailable = this.t("unavailable");
+            const pct1 = percentFn(F, 1, unavailable), miss1 = percentOneDecimal(F, unavailable), pct2 = percentFn(F, 2, unavailable), biasPct = percentFn(F, 1, unavailable, true);
+            // Fix round 4, item 1: one token-aware reading of each measure's format serves every surface (axis, gap
+            // labels, tooltips, accessible names); "exact" raises precision rather than printing a nonzero value as zero.
+            const actualFormat = this.numberFormat(actual.source.format, F), forecastFormat = this.numberFormat(forecast.source.format, F);
+            // Fix round 5, item 3: named Currency in a culture with no known currency prints the general number form and says so.
+            if (!actualFormat.currencyKnown || !forecastFormat.currencyKnown) notice("currencyUnknown");
+            const exact = (nf: NumberFormat) => (n: number | null) => n === null ? unavailable : nf.text(n, { mode: "exact" });
+            const actualText = exact(actualFormat), forecastText = exact(forecastFormat);
+            const units = String(s.comparison.displayUnits.value?.value ?? "auto");
+            const fmtDigits = actualFormat.positive.fracMin;
+            const axis = (maxAbs: number, step: number) => {
+                const u = chooseUnits(units, maxAbs, !actualFormat.unitsAllowed, k => this.t(k));
+                const stepDigits = decimalsFor(step * Math.pow(10, actualFormat.shift) / u.divisor);
+                const ticks = (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0);
+                const short: [number, number] = [0, Math.min(3, stepDigits + 1)];
+                // Desktop fix round 1 (owner ruling 2026-11-22): the last value and the gap labels are in-plot text, compact
+                // under display units ("$62.01K", "+$12.5K", "($18K)"); tooltips and accessible names keep 2 decimals.
+                const value = u.divisor === 1 ? (n: number) => actualText(n) : (n: number) => actualFormat.text(n, { digits: short, divisor: u.divisor, unit: u.suffix, mode: "less", compact: true });
+                // Item 9 (round 2) / item 4 (round 4): gap labels share the ticks' convention and always carry a sign; a
+                // nonzero gap that would round to zero prints a "<" form in the measure's format.
+                const gap = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: true });
+                return { ticks, value, gap };
+            };
+            const catFormat = category.source.format;
+            const asDate = dateFn(catFormat, F), asNumber = catFormat ? modelNumber(catFormat, F) : null;
+            const labelOf = (v: unknown) => v instanceof Date ? asDate(v) : typeof v === "number" && asNumber ? asNumber(v) :
+                v === null || v === undefined ? unavailable : String(v);
+
+            // ---- colours ----
+            const explicit = dv.metadata.objects?.comparison;
+            const defaults: Record<ColorKey, string> = {
+                actualColor: ink, forecastColor: reach(marksDark ? "#bea4ed" : "#8056cf", 3.05, .85),
+                positiveColor: reach(marksDark ? "#a3dd55" : "#217a40", 3.05, .85), negativeColor: reach(marksDark ? "#f67da7" : "#b52a65", 3.05, .85),
+                neutralColor: reach(marksDark ? "#edc65d" : "#a36309", 3.05, .85)
+            };
+            const set = (key: ColorKey) => !!explicit?.[key];
+            // Mark colours (fix round 14, F4, owner rule): an explicit colour (pane or fx) is drawn verbatim under Light, Dark,
+            // Neon and Automatic; only high contrast replaces it. Unset keys take the mode's defaults.
+            const mark = (key: ColorKey) => hc ? ink : set(key) ? s.comparison[key].value.value : defaults[key];
+            // Text painted in a mark colour. Automatic: the author's colour verbatim; a default colour must read (>= 4.5:1) or
+            // takes the ink. Light/Dark (desk round 12, owner rules 2026-11-23 and 2026-11-24): the mark keeps the colour, its
+            // text is guarded on the surface it sits on: a hued colour keeps its hue at a lighter/darker shade, a near-neutral
+            // one takes the forcedInk result.
+            const forced = !hc && theme.mode !== "auto";
+            const asText = (key: ColorKey, c: string) => forced && set(key) ? keepName(c, hueKeptInk(cssHex(c), forcedInk(cssHex(c), ink, theme, false, surface), surface)) :
+                hc || set(key) || contrastRatio(c, surface) >= 4.5 ? c : ink;
+            const colors = { actual: mark("actualColor"), forecast: mark("forecastColor"), positive: mark("positiveColor"),
+                negative: mark("negativeColor"), neutral: mark("neutralColor") };
+            const textColors = { positive: asText("positiveColor", colors.positive), negative: asText("negativeColor", colors.negative),
+                neutral: asText("neutralColor", colors.neutral) };
+            // The small Shaded gap lines labels sit in the plain band above the series, not on the fill.
+            // At Desktop zoom, the 4.5:1 threshold has no margin for antialiasing. Give colours that
+            // needed correction more headroom against the actual composited band, not the theme token.
+            // Do not re-tint colours that already read. On atypical mid-tones reduce the target so the
+            // solver can retain hue rather than going straight to black/white.
+            const bandInk = (key: "positiveColor" | "negativeColor", markColor: string, fallback: string): string => {
+                if (!forced || !set(key)) return fallback;
+                const authoredInk = cssHex(markColor);
+                if (contrastRatio(authoredInk, surface) >= 4.5) return fallback;
+                const endpoint = contrastInk(surface, "#000000", "#ffffff");
+                const target = Math.max(4.5, Math.min(7, contrastRatio(endpoint, surface) * .85));
+                return hueKeptInk(authoredInk, contrastRatio(fallback, surface) >= target ? fallback : endpoint, surface, target);
+            };
+            const bandColors = { positive: bandInk("positiveColor", colors.positive, textColors.positive),
+                negative: bandInk("negativeColor", colors.negative, textColors.negative), neutral: textColors.neutral };
+            const polarity = String(s.comparison.polarity.value?.value ?? "good");
+            const sign = (r: GapRow): "positive" | "negative" | "neutral" => r.actual === null || r.forecast === null || r.actual === r.forecast || polarity === "neutral" ? "neutral" :
+                ((r.actual > r.forecast) !== (polarity === "bad")) ? "positive" : "negative";
+            // Item 8 (fix round 3): the lowest opacity from 0.3 at which a default gap fill reaches 3:1 against the
+            // surface (composited as the browser does); an author's colour keeps 0.3 and its colour verbatim.
+            const alphaFor = (c: string) => { for (let a = .3; a < 1; a += .02) if (contrastRatio(mix(surface, c, a), surface) >= 3.05) return Math.round(a * 100) / 100; return 1; };
+            const shade = { positive: alphaFor(colors.positive), negative: alphaFor(colors.negative), neutral: alphaFor(colors.neutral) };
+            const authored = (k: "positive" | "negative" | "neutral") => set(`${k}Color` as ColorKey) && colors[k] === s.comparison[`${k}Color` as ColorKey].value.value;
+            const twin = colors[sign({ index: 0, actual: 2, forecast: 1, gap: 1, ape: 0 })] === colors[sign({ index: 0, actual: 1, forecast: 2, gap: -1, ape: 0 })];
+            const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
+            // Fix round 5, item 6: Label density governs Lines and Columns gap labels only; Rows always shows its Gap column.
+            s.comparison.labelDensity.visible = style !== "rows";
+
+            // ---- summary: MAPE leads, bias reads as a phrase (drawn look) ----
+            const summary = document.createElement("div"); summary.className = "fg-summary"; content.appendChild(summary);
+            const span = (parent: HTMLElement, cls: string, text: string, tag = "span") => {
+                const el = document.createElement(tag); el.className = cls; el.textContent = text; parent.appendChild(el); return el;
+            };
+            const phrase = model.bias === null ? "" : model.bias > 0 ? this.t("ranHigh") : model.bias < 0 ? this.t("ranLow") : this.t("onTarget");
+            const biasDef = this.t("biasDefinition");
+            const showBias = s.comparison.showBias.value !== false;
+            let sub: HTMLElement | undefined;
+            const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
+            // Fix round 11, R3: built again in the compact form where the expanded one would leave an incomplete plot.
+            const buildSummary = () => {
+                summary.replaceChildren(); summary.className = "fg-summary"; sub = undefined;
+                if (style === "columns" && !compact) {
+                    summary.classList.add("fg-scorecard");
+                    const metric = (label: string, value: string, cls = "") => {
+                        const el = span(summary, `fg-metric ${cls}`.trim(), "", "div");
+                        span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
+                        return el;
+                    };
+                    metric(this.t("mape"), pct1(model.mape));
+                    if (showBias) metric(phrase ? this.t("biasLabel", phrase) : this.t("bias"), biasPct(model.bias), "fg-bias").title = biasDef;
+                    metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
+                } else {
+                    summary.classList.add("fg-leadline");
+                    span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
+                    sub = span(summary, "fg-sub", "", "div");
+                    if (showBias) {
+                        const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
+                            compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
+                        b.title = biasDef;
+                    }
+                    if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
+                }
+            };
+            buildSummary();
+            // Item 4: at compact sizes the notices fold into one marker on the summary line; every notice
+            // stays in its tooltip and in screen-reader text, and the plot keeps its height.
+            const noteCount = () => noticeTexts.length === 1 ? this.t("noticeOne") : this.t("noticeMany", count0(noticeTexts.length));
+            const fold = (el: HTMLElement) => {
+                el.replaceChildren();
+                el.className = "fg-notices fg-notices-folded";
+                el.title = noticeTexts.join("\n");
+                span(el, "fg-notice-marker", noteCount()).setAttribute("aria-hidden", "true");
+                span(el, "fg-sr", noticeTexts.join(" "));
+                summary.appendChild(el);
+            };
+            if (compact && notices) fold(notices);
+            // ---- legend with drawn swatches ----
+            let legendEl: HTMLElement | null = null;
+            // Fix round 12, R7: in Rows the legend is offered at every size (the arrangement below draws it only where it
+            // fits at no cost), so the title, drawn only with it, never swaps with it at a fixed height threshold.
+            if (s.comparison.showLegend.value !== false && (style === "rows" || innerH >= 230)) {
+                const legend = legendEl = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
+                const key = (text: string, draw: (svg: SVGSVGElement) => void) => {
+                    const item = span(legend, "fg-key", "");
+                    const svg = document.createElementNS(SVG_NS, "svg"); svg.setAttribute("width", "18"); svg.setAttribute("height", "10");
+                    svg.setAttribute("aria-hidden", "true"); draw(svg); item.appendChild(svg); span(item, "fg-key-text", text);
+                };
+                const el = (svg: SVGSVGElement, tag: string, attrs: Record<string, string | number>) => {
+                    const e = document.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, String(attrs[k])); svg.appendChild(e);
+                };
+                const above = sign({ index: 0, actual: 2, forecast: 1, gap: 1, ape: 0 }), below = sign({ index: 0, actual: 1, forecast: 2, gap: -1, ape: 0 });
+                if (style === "lines") {
+                    key(this.t("legendActual"), svg => el(svg, "line", { x1: 1, x2: 17, y1: 5, y2: 5, stroke: colors.actual, "stroke-width": 2 }));
+                    key(this.t("legendForecast"), svg => el(svg, "line", { x1: 1, x2: 17, y1: 5, y2: 5, stroke: colors.forecast, "stroke-width": 1.6, "stroke-dasharray": "4 3" }));
+                } else if (style === "columns") {
+                    key(this.t("legendAbove"), svg => el(svg, "rect", { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[above], stroke: hc ? ink : "none" }));
+                    key(this.t("legendBelow"), svg => el(svg, "rect", twin ? { x: 4.75, y: 1.75, width: 8.5, height: 6.5, rx: 1.5, fill: surface, stroke: colors[below], "stroke-width": 1.5 } :
+                        { x: 4, y: 1, width: 10, height: 8, rx: 1.5, fill: colors[below], stroke: hc ? ink : "none" }));
+                } else {
+                    key(this.t("legendForecast"), svg => el(svg, "circle", { cx: 9, cy: 5, r: 3.6, fill: surface, stroke: colors.forecast, "stroke-width": 1.8 }));
+                    key(this.t("legendActual"), svg => el(svg, "circle", { cx: 9, cy: 5, r: 4, fill: hc ? ink : muted }));
+                }
+            }
+            const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
+            const font = bound(s.comparison.fontSize.value, 12, 9, 24);
+            const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));
+            // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first, then the axis labels
+            // (paint drops them), then the plot itself (a compact summary instead). Whatever is shed stays in the tooltip
+            // and the accessible names.
+            // Fix round 11, R4 (round 10 fix 4, re-applied): the title and the legend are chrome (priority 5) and give way to
+            // everything else. The card is laid out without them first (summary form, header fit, plot or no plot); each
+            // returns below only where the plot it leaves is complete and still shows everything the card shows without it.
+            const needs = plotNeeds(style, font);
+            const titleProto = titleEl, legendProto = legendEl;
+            let shedTitle = titleProto ? titleProto.textContent || "" : "";
+            if (titleEl) { titleEl.remove(); titleEl = null; }
+            legendEl?.remove();
+            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
+            // Fix round 10, fix 3: a Rows card uses the expanded summary (the Above forecast line) only where the plot it
+            // leaves still draws every row whole with its headings, scale and Miss; elsewhere the compact summary, so the
+            // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
+            // Fix round 11, R3: the same rule for Columns (the scorecard) and Lines (the Above forecast line): the expanded
+            // summary only over a complete plot (plotComplete, which is rowsComplete for Rows); elsewhere the compact form.
+            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => miss1(n), text: key => this.t(key),
+                density, labelLast: s.comparison.labelLast.value !== false })) {
+                compact = true; content.classList.add("fg-compact");
+                buildSummary();
+                if (notices) fold(notices);
+            }
+            // Fix round 7, finding 1: every header text is whole or absent at every size. When a header line runs past the
+            // padded card, in order: each line stays on one line (ellipsis, full text in its tooltip); the smaller type
+            // steps; the saved padding gives way (down to the bracket stroke); then lines are shed, lowest priority
+            // first. A shed line stays in the summary's tooltip and screen-reader text; a notice whose marker cannot be
+            // drawn whole stays in the summary's tooltip, its status region and the compact summary's name. No scrollbar.
+            const shedLines: string[] = [];
+            let shedNotices = false;
+            const shedLine = (el: HTMLElement | null) => {
+                if (!el) return false;
+                shedLines.push(el.children.length ? Array.from(el.children).map(c => c.textContent || "").join(" ") : el.textContent || "");
+                el.remove(); return true;
+            };
+            // The fit starts only where a header text is actually cut (past the card's edge, padding not counted), so a
+            // render whose text already shows whole is left exactly as it was; once started, it fits inside the padding.
+            const fitted = this.headerOverflow(content, [0, 0, 0, 0]);
+            if (fitted) {
+                content.classList.add("fg-fit-line");
+                for (const el of Array.from(content.querySelectorAll<HTMLElement>(FIT_TEXT))) {
+                    if (el.classList.contains("fg-bias")) el.title = `${el.textContent}\n${biasDef}`;
+                    else if (!el.title && !el.closest("[title]")) el.title = el.textContent || "";
+                }
+                if (sub && notices?.classList.contains("fg-notices-folded")) sub.appendChild(notices);
+                const steps: (() => boolean)[] = [
+                    () => { content.classList.add("fg-fit-small"); return true; },
+                    () => this.yieldPadding(content, pads),
+                    () => { if (!titleEl) return false; shedTitle = titleEl.textContent || ""; titleEl.remove(); titleEl = null; return true; },
+                    () => { const el = content.querySelector(".fg-legend"); el?.remove(); return !!el; },
+                    () => { if (!notices || notices.classList.contains("fg-notices-folded")) return false; fold(notices); if (sub) sub.appendChild(notices); return true; },
+                    ...[".fg-above", ".fg-scorecard > .fg-metric:last-child:not(.fg-bias)", ".fg-bias"].map(sel => () => shedLine(summary.querySelector<HTMLElement>(sel))),
+                    () => { const el = content.querySelector(".fg-notice-marker"); if (!el) return false; el.remove(); shedNotices = true; return true; },
+                    () => shedLine(summary.querySelector<HTMLElement>(".fg-lead-value, .fg-metric"))
+                ];
+                for (const step of steps) {
+                    if (!this.headerOverflow(content, pads)) break;
+                    step();
+                }
+            }
+            // Fix round 9, A2: every summary figure not drawn (the compact card's Above forecast count, and any line the fit
+            // shed) is named in the summary's tooltip and its screen-reader text, whether or not the plot is drawn.
+            const unseen = [...(compact ? [this.t("aboveLine", count0(model.above), count0(model.paired))] : []), ...shedLines];
+            const tip = [...unseen, ...(shedNotices ? noticeTexts : [])];
+            if (tip.length) {
+                summary.title = [...Array.from(summary.querySelectorAll<HTMLElement>(FIT_TEXT)).map(e => e.textContent || ""), ...tip].join("\n");
+                if (unseen.length) span(summary, "fg-sr", unseen.join(". "));
+            }
+            const titled = (text: string) => shedTitle ? `${shedTitle}. ${text}` : text;
+            const gapText = (n: number | null) => n === null ? unavailable : actualText(n);
+            this.tooltipFor = row => [
+                ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
+                { displayName: category.source.displayName, value: row.label },
+                { displayName: actual.source.displayName, value: actualText(row.actual) },
+                { displayName: forecast.source.displayName, value: forecastText(row.forecast) },
+                { displayName: this.t("gap"), value: gapText(row.gap) },
+                { displayName: this.t("ape"), value: pct2(row.ape) }
+            ];
+            const allow = this.host.hostCapabilities?.allowInteractions !== false;
+            this.focusIndex = 0;
+            const bind = (node: SVGElement, row: PaintedRow) => {
+                const id = this.host.createSelectionIdBuilder().withCategory(category, row.index).createSelectionId();
+                const i = this.marks.length;
+                this.marks.push({ node, id, row });
+                node.setAttribute("role", "button");
+                node.setAttribute("data-i", String(i));
+                node.setAttribute("tabindex", i === 0 ? "0" : "-1");
+                node.setAttribute("aria-label", titled(`${row.label}: ${actual.source.displayName} ${actualText(row.actual)}; ${forecast.source.displayName} ${forecastText(row.forecast)}; ${this.t("gap")} ${gapText(row.gap)}; ${this.t("ape")} ${pct2(row.ape)}`));
+                if (!allow) node.setAttribute("aria-disabled", "true");
+            };
+            if (plot.clientHeight < needs.any) {
+                // Too short for any plot: the summary line stands alone, and a compact element in the plot's place
+                // carries the shed title and the series in its accessible name and its tooltip.
+                plot.className = "fg-noplot";
+                plot.setAttribute("role", "img"); plot.setAttribute("tabindex", "0");
+                const items = [
+                    ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
+                    { displayName: this.t("mape"), value: pct1(model.mape) },
+                    ...(showBias ? [{ displayName: this.t("bias"), value: biasPct(model.bias) }] : []),
+                    { displayName: this.t("above"), value: this.t("aboveOf", count0(model.above), count0(model.paired)) },
+                    { displayName: this.t("periods"), value: count0(rows.length) },
+                    // Fix round 7, finding 1: the notes ride in the compact summary's tooltip too.
+                    ...(noticeTexts.length ? [{ displayName: noteCount(), value: noticeTexts.join("\n") }] : [])
+                ];
+                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${this.t("mape")} ${pct1(model.mape)}`)));
+                const show = (point?: [number, number]) => {
+                    const box = plot.getBoundingClientRect();
+                    this.host.tooltipService.show({ coordinates: point ?? [box.left + box.width / 2, box.top + box.height / 2], isTouchEvent: false, dataItems: items, identities: [] });
+                    this.tooltipOpen = true;
+                };
+                const on = <K extends keyof HTMLElementEventMap>(name: K, fn: (e: HTMLElementEventMap[K]) => void) => {
+                    plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
+                };
+                on("mouseenter", e => show([e.clientX, e.clientY])); on("focusin", () => show());
+                on("mouseleave", () => this.hideTooltip()); on("focusout", () => this.hideTooltip());
+                return;
+            }
+            // Fix round 12, R7: the Rows scroller's width, so the plan judges "3 rows in view" beside it.
+            let scrollbar = 0;
+            if (style === "rows") {
+                const probe = document.createElement("div"); probe.className = "fg-rowbody";
+                probe.style.cssText = "position:absolute;visibility:hidden;width:60px;height:20px;overflow-y:scroll";
+                probe.appendChild(document.createElement("div")).style.height = "40px";
+                plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
+            }
+            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid, scrollbar,
+                forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
+                labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
+                color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)],
+                textColor: r => (style === "lines" ? bandColors : textColors)[sign(r)],
+                axis, percent: n => miss1(n), text: key => this.t(key), bind });
+            // Fix round 8, finding 1: Rows lacks `need` px to show Miss whole beside the category. The saved side padding
+            // gives way first (split right and left, never under the 2 px bracket stroke) and the plot is painted again at
+            // the wider width (again while it still lacks room: a scrollbar can appear at the new width); what is still
+            // short moves Miss to its own line, or leaves it out (paint decides).
+            const yieldFor = (draw: () => number) => {
+                for (let need = draw(), k = 0; k < 4 && need > 0 && (pads[1] > 2 || pads[3] > 2); k++) {
+                    const give = Math.min(need, pads[1] - 2 + pads[3] - 2);
+                    const right = Math.min(pads[1] - 2, Math.ceil(give / 2)), left = Math.min(pads[3] - 2, give - right);
+                    pads[1] -= right + Math.min(pads[1] - 2 - right, give - right - left); pads[3] -= left;
+                    content.style.padding = pads.map(v => `${v}px`).join(" ");
+                    need = draw();
+                }
+            };
+            if ((titleProto || legendProto) && !fitted) {
+                // Fix round 11, R4: what the plot shows is counted without painting (plotCounts), with no chrome and then with
+                // each arrangement, best first: wrapped title and legend, wrapped title, one-line title (ellipsis, full text in
+                // its tooltip) and legend, one-line title, legend alone. The first arrangement whose header fits whole, whose
+                // plot is complete (Rows: its scale; Columns and Lines: the label band and room for the period axis) and whose
+                // counts all match the counts without chrome is kept. Every count is a function of this size alone, so a card
+                // shows the same at a size whether it was mounted there or resized to it.
+                const prePads = pads.slice();
+                const setPads = (v: number[]) => { pads.splice(0, 4, ...v); content.style.padding = pads.map(x => `${x}px`).join(" "); };
+                const count = () => {
+                    let got = { counts: [] as number[], complete: false, need: 0, scroll: false, cols: 0 };
+                    yieldFor(() => (got = plotCounts(rows, { ...paintOptions(), scrollbar })).need);
+                    setPads(prePads);
+                    return got;
+                };
+                const baseGot = count(), base = baseGot.counts;
+                // Fix round 12, R7: where the rows scroll even with no title and no legend, every row is reachable by
+                // scrolling, so rows in view do not outrank the chrome: the title and the legend are drawn (the legend
+                // first, it ranks above the title) as long as the heads, the scale and every row value stay and at least
+                // 3 whole rows stay in view. Where the list is whole, they are drawn only where they cost no whole row and
+                // no row value.
+                const scrolling = style === "rows" && baseGot.scroll;
+                // In priority order: the legend and the title wait for the heads and the scale (they rank above them).
+                const chromeOrder = !scrolling || (base[1] > 0 && base[3] > 0);
+                const place = (title: "wrap" | "line" | null, legend: boolean): HTMLElement | null => {
+                    content.querySelector(".fg-title")?.remove(); content.querySelector(".fg-legend")?.remove();
+                    let el: HTMLElement | null = null;
+                    if (title && titleProto) {
+                        el = titleProto;
+                        el.classList.toggle("fg-title-line", title === "line");
+                        if (title === "line") el.title = el.textContent || ""; else el.removeAttribute("title");
+                        content.insertBefore(el, content.firstChild);
+                    }
+                    if (legend && legendProto) content.insertBefore(legendProto, plot);
+                    return el;
+                };
+                // Fix round 13, L2: the legend leaves at most once per ladder. Its room is tested beside every element
+                // that outranks it in that element's largest form, so a taller or wider card never takes it back for one:
+                // the summary in its expanded form (where it is compact, the legend is tested with the expanded form's
+                // extra height kept free), and in Columns and Lines the title wrapped (below). Over a scrolling Rows list the
+                // summary is always compact (the expanded form needs every row whole), so the test there is unchanged.
+                let summaryGrow = 0;
+                if (legendProto && compact && !scrolling) {
+                    // Measured by building the expanded summary in place, then putting the compact one back node for node.
+                    const h0 = summary.getBoundingClientRect().height, kept = Array.from(summary.childNodes), keptClass = summary.className, keptSub = sub;
+                    compact = false; content.classList.remove("fg-compact"); buildSummary();
+                    summaryGrow = Math.max(0, summary.getBoundingClientRect().height - h0);
+                    compact = true; content.classList.add("fg-compact");
+                    summary.replaceChildren(...kept); summary.className = keptClass; sub = keptSub;
+                }
+                const holds = (title: "wrap" | "line" | null, legend: boolean) => {
+                    place(title, legend);
+                    if (legend && summaryGrow > 0) setPads([prePads[0], prePads[1], prePads[2] + summaryGrow, prePads[3]]);
+                    if (plot.clientHeight < needs.any || this.headerOverflow(content, pads)) { setPads(prePads); return false; }
+                    const got = count();
+                    if (scrolling) return got.complete && got.scroll && got.counts[1] === base[1] && got.counts[3] === base[3] &&
+                        got.cols === baseGot.cols && got.counts[0] >= Math.min(3, rows.length);
+                    return got.complete && got.counts.length === base.length && got.counts.every((v, i) => v >= base[i]);
+                };
+                const tries: ["wrap" | "line" | null, boolean][] = [];
+                if (style === "rows") {
+                    // Rows: the legend ranks above the title, so the title is drawn only with the legend (where the card
+                    // has one): it never takes the legend's place, and the two never swap as the card grows. Over a
+                    // scrolling list the title is one line (full text in its tooltip): a title that wraps as the card grows
+                    // would cost rows in view without anything arriving.
+                    const forms = titleProto ? (scrolling ? ["line"] as const : ["wrap", "line"] as const) : [];
+                    if (legendProto) { for (const t of forms) tries.push([t, true]); tries.push([null, true]); }
+                    else for (const t of forms) tries.push([t, false]);
+                } else if (titleProto) {
+                    // Fix round 13, L2: the legend ranks below the title here, so it is drawn only beside the title's largest
+                    // form (wrapped): beside a one-line title, or alone, it would give way when the title wraps or arrives.
+                    if (legendProto) tries.push(["wrap", true]);
+                    tries.push(["wrap", false], ["line", false]);
+                } else if (legendProto) tries.push([null, true]);
+                const pick = chromeOrder ? tries.find(([t, l]) => holds(t, l)) : undefined;
+                const el = place(pick?.[0] ?? null, pick?.[1] ?? false);
+                if (el) {
+                    titleEl = el; shedTitle = "";
+                    // A one-line title that is not shortened is the wrapped title exactly: no one-line class or tooltip.
+                    if (pick?.[0] === "line" && el.scrollWidth <= el.clientWidth + .5) { el.classList.remove("fg-title-line"); el.removeAttribute("title"); }
+                }
+            }
+            yieldFor(() => { plot.replaceChildren(); this.marks = []; return paint(plot, rows, paintOptions()); });
+            this.wire(plot);
+            if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);
+            this.applySelection();
+        } catch (error) {
+            failed = true;
+            this.clear();
+            this.host.eventService.renderingFailed(options, String(error));
+            return;
+        } finally {
+            // The finally branch also covers every setup, licensing and numeric early return.
+            if (!failed) this.host.eventService.renderingFinished(options);
+        }
+    }
+    public getFormattingModel(): powerbi.visuals.FormattingModel {
+        return this.service.buildFormattingModel(this.settings);
+    }
+    public destroy(): void {
+        this.gate.dispose();
+        this.destroyed = true; this.last = undefined; this.clear();
+        this.root.removeEventListener("contextmenu", this.context);
+        this.root.removeEventListener("keydown", this.key);
+        this.root.removeEventListener("click", this.backgroundClick);
+    }
+}

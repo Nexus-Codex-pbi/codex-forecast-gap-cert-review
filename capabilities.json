@@ -1,0 +1,500 @@
+{
+  "dataRoles": [
+    {
+      "name": "period",
+      "displayName": "Period",
+      "displayNameKey": "period",
+      "kind": "Grouping"
+    },
+    {
+      "name": "actual",
+      "displayName": "Actual",
+      "displayNameKey": "actual",
+      "kind": "Measure"
+    },
+    {
+      "name": "forecast",
+      "displayName": "Forecast",
+      "displayNameKey": "forecast",
+      "kind": "Measure"
+    }
+  ],
+  "dataViewMappings": [
+    {
+      "conditions": [
+        {
+          "period": {
+            "max": 1
+          },
+          "actual": {
+            "max": 1
+          },
+          "forecast": {
+            "max": 1
+          }
+        }
+      ],
+      "categorical": {
+        "categories": {
+          "for": {
+            "in": "period"
+          },
+          "dataReductionAlgorithm": {
+            "window": {
+              "count": 1000
+            }
+          }
+        },
+        "values": {
+          "select": [
+            {
+              "bind": {
+                "to": "actual"
+              }
+            },
+            {
+              "bind": {
+                "to": "forecast"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "objects": {
+    "codexTheme": {
+      "displayName": "Nexus Codex Theme",
+      "properties": {
+        "mode": {
+          "displayName": "Mode",
+          "type": {
+            "enumeration": [
+              {
+                "displayName": "Automatic",
+                "value": "auto",
+                "displayNameKey": "codexTheme_mode_auto"
+              },
+              {
+                "displayName": "Dark",
+                "value": "dark",
+                "displayNameKey": "codexTheme_mode_dark"
+              },
+              {
+                "displayName": "Light",
+                "value": "light",
+                "displayNameKey": "codexTheme_mode_light"
+              },
+              {
+                "displayName": "Neon",
+                "value": "neon",
+                "displayNameKey": "codexTheme_mode_neon"
+              }
+            ]
+          },
+          "description": "Automatic follows your Background colour; Dark and Light force the Codex look. 'neon' is retired and reads as Dark + Neon Glow.",
+          "displayNameKey": "codexTheme_mode"
+        },
+        "surfaceTransparency": {
+          "displayName": "Surface Transparency",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "codexTheme_surfaceTransparency"
+        },
+        "neon": {
+          "displayName": "Neon Glow",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "codexTheme_neon"
+        },
+        "neonColor": {
+          "displayName": "Flare Colour",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "codexTheme_neonColor"
+        },
+        "neonScope": {
+          "displayName": "Neon Applies To",
+          "type": {
+            "enumeration": [
+              {
+                "displayName": "Flare colour only",
+                "value": "flare",
+                "displayNameKey": "codexTheme_neonScope_flare"
+              },
+              {
+                "displayName": "All selected colours",
+                "value": "all",
+                "displayNameKey": "codexTheme_neonScope_all"
+              }
+            ]
+          },
+          "displayNameKey": "codexTheme_neonScope"
+        },
+        "glowStrength": {
+          "displayName": "Glow Strength",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "codexTheme_glowStrength"
+        }
+      },
+      "displayNameKey": "codexTheme"
+    },
+    "background": {
+      "displayName": "Background",
+      "properties": {
+        "backgroundColor": {
+          "displayName": "Background Colour",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "background_backgroundColor"
+        },
+        "transparency": {
+          "displayName": "Transparency",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "background_transparency"
+        },
+        "show": {
+          "displayName": "Show background",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "background_show"
+        }
+      },
+      "displayNameKey": "background"
+    },
+    "titleSettings": {
+      "displayName": "Visual Title",
+      "properties": {
+        "showTitle": {
+          "displayName": "Show Title",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "titleSettings_showTitle"
+        },
+        "titleText": {
+          "displayName": "Title Text",
+          "type": {
+            "text": true
+          },
+          "displayNameKey": "titleSettings_titleText"
+        },
+        "titleFontFamily": {
+          "displayName": "Font Family",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          },
+          "displayNameKey": "titleSettings_titleFontFamily"
+        },
+        "titleFontSize": {
+          "displayName": "Font Size",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          },
+          "displayNameKey": "titleSettings_titleFontSize"
+        },
+        "titleBold": {
+          "displayName": "Bold",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "titleSettings_titleBold"
+        },
+        "titleItalic": {
+          "displayName": "Italic",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "titleSettings_titleItalic"
+        },
+        "titleUnderline": {
+          "displayName": "Underline",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "titleSettings_titleUnderline"
+        },
+        "titleAlign": {
+          "displayName": "Alignment",
+          "type": {
+            "formatting": {
+              "alignment": true
+            }
+          },
+          "displayNameKey": "titleSettings_titleAlign"
+        },
+        "titleColor": {
+          "displayName": "Font Color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "titleSettings_titleColor"
+        }
+      },
+      "displayNameKey": "titleSettings"
+    },
+    "comparison": {
+      "displayName": "Comparison",
+      "properties": {
+        "style": {
+          "displayName": "Style",
+          "type": {
+            "enumeration": [
+              {
+                "value": "lines",
+                "displayName": "Shaded gap lines",
+                "displayNameKey": "comparison_style_lines"
+              },
+              {
+                "value": "columns",
+                "displayName": "Gap columns",
+                "displayNameKey": "comparison_style_columns"
+              },
+              {
+                "value": "rows",
+                "displayName": "Dumbbell month rows",
+                "displayNameKey": "comparison_style_rows"
+              }
+            ]
+          },
+          "displayNameKey": "comparison_style"
+        },
+        "polarity": {
+          "displayName": "Actual above forecast is",
+          "type": {
+            "enumeration": [
+              {
+                "value": "good",
+                "displayName": "Good",
+                "displayNameKey": "comparison_polarity_good"
+              },
+              {
+                "value": "bad",
+                "displayName": "Bad",
+                "displayNameKey": "comparison_polarity_bad"
+              },
+              {
+                "value": "neutral",
+                "displayName": "Neutral",
+                "displayNameKey": "comparison_polarity_neutral"
+              }
+            ]
+          },
+          "displayNameKey": "comparison_polarity"
+        },
+        "showBias": {
+          "displayName": "Show bias",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "comparison_showBias"
+        },
+        "showLegend": {
+          "displayName": "Show legend",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "comparison_showLegend"
+        },
+        "labelLast": {
+          "displayName": "Label last actual",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "comparison_labelLast"
+        },
+        "fontSize": {
+          "displayName": "Label font size",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "comparison_fontSize"
+        },
+        "labelDensity": {
+          "displayName": "Label density",
+          "displayNameKey": "comparison_labelDensity",
+          "description": "Lines and Columns: how many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the marks or the axes. Rows always shows every gap in its Gap column.",
+          "descriptionKey": "comparison_labelDensity_Desc",
+          "type": {
+            "numeric": true
+          }
+        },
+        "displayUnits": {
+          "displayName": "Display units",
+          "type": {
+            "enumeration": [
+              {
+                "value": "auto",
+                "displayName": "Auto",
+                "displayNameKey": "comparison_displayUnits_auto"
+              },
+              {
+                "value": "none",
+                "displayName": "None",
+                "displayNameKey": "comparison_displayUnits_none"
+              },
+              {
+                "value": "thousands",
+                "displayName": "Thousands",
+                "displayNameKey": "comparison_displayUnits_thousands"
+              },
+              {
+                "value": "millions",
+                "displayName": "Millions",
+                "displayNameKey": "comparison_displayUnits_millions"
+              },
+              {
+                "value": "billions",
+                "displayName": "Billions",
+                "displayNameKey": "comparison_displayUnits_billions"
+              }
+            ]
+          },
+          "displayNameKey": "comparison_displayUnits"
+        },
+        "actualColor": {
+          "displayName": "Actual",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_actualColor"
+        },
+        "forecastColor": {
+          "displayName": "Forecast",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_forecastColor"
+        },
+        "positiveColor": {
+          "displayName": "Positive",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_positiveColor"
+        },
+        "negativeColor": {
+          "displayName": "Negative",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_negativeColor"
+        },
+        "neutralColor": {
+          "displayName": "Neutral",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_neutralColor"
+        }
+      },
+      "displayNameKey": "comparison"
+    },
+    "contentPadding": {
+      "displayName": "Content padding",
+      "properties": {
+        "top": {
+          "displayName": "Top",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "contentPadding_top"
+        },
+        "right": {
+          "displayName": "Right",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "contentPadding_right"
+        },
+        "bottom": {
+          "displayName": "Bottom",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "contentPadding_bottom"
+        },
+        "left": {
+          "displayName": "Left",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "contentPadding_left"
+        }
+      },
+      "displayNameKey": "contentPadding"
+    },
+    "licence": {
+      "displayName": "Licence",
+      "properties": {
+        "key": {
+          "displayName": "Suite key",
+          "type": {
+            "text": true
+          },
+          "displayNameKey": "licence_key"
+        }
+      },
+      "displayNameKey": "licence"
+    }
+  },
+  "privileges": [],
+  "supportsHighlight": false,
+  "supportsKeyboardFocus": true,
+  "supportsLandingPage": true,
+  "supportsEmptyDataView": true,
+  "supportsMultiVisualSelection": true,
+  "tooltips": {
+    "supportedTypes": {
+      "default": true
+    }
+  },
+  "sorting": {
+    "default": {}
+  }
+}

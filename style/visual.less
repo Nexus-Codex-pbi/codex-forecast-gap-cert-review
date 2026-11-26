@@ -1,0 +1,79 @@
+.forecast-gap {
+    position: relative;
+    box-sizing: border-box;
+    padding: 0;
+    overflow: hidden;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    // One column, never a scroll container: the plot takes what the header leaves (F6).
+    .fg-content {
+        box-sizing: border-box;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        overflow: hidden;
+    }
+    .fg-title { flex: 0 0 auto; overflow-wrap: anywhere; }
+    // Fix round 11, R4 (round 10 fix 4): a title with room for one line only: shortened with an ellipsis, its full text in its tooltip.
+    .fg-title-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
+    .fg-notices { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; }
+    .fg-notice { font-size: 11px; line-height: 1.35; color: var(--fg-muted); overflow-wrap: anywhere; }
+    .fg-summary { flex: 0 0 auto; min-width: 0; }
+    .fg-leadline { display: flex; flex-direction: column; gap: 2px; }
+    .fg-lead-value { font-size: 15px; font-weight: 700; line-height: 1.25; }
+    .fg-sub { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11.5px; line-height: 1.3; color: var(--fg-muted); }
+    .fg-scorecard { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+    .fg-metric { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .fg-metric-label { font-size: 11px; line-height: 1.3; color: var(--fg-muted); }
+    .fg-metric-value { font-size: 18px; font-weight: 700; line-height: 1.2; }
+    .fg-legend { display: flex; gap: 4px 16px; flex-wrap: wrap; flex: 0 0 auto; font-size: 11px; line-height: 1.3; color: var(--fg-muted); }
+    .fg-key { display: inline-flex; align-items: center; gap: 5px; }
+    .fg-key svg { display: block; flex: 0 0 auto; }
+    .fg-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
+    // Fix round 5, item 5: the compact summary's focus target, in the place of a plot too short to draw.
+    .fg-noplot { flex: 1 1 0; min-height: 0; min-width: 0; }
+    .fg-noplot:focus-visible { outline: 2px solid var(--fg-ink); outline-offset: -2px; }
+    // Fix round 6, item 6: a row list shorter than its plot sits centred, not at the top over an empty band.
+    .fg-plot-rows { display: flex; flex-direction: column; justify-content: center; }
+    .fg-rowhead, .fg-rowfoot { flex: 0 0 auto; }
+    .fg-rowbody {
+        flex: 0 0 auto;
+        min-height: 0;
+        overflow: hidden;
+        scrollbar-color: var(--fg-scroll) var(--fg-surface);
+        scrollbar-width: thin;
+    }
+    // Compact (short or narrow): one summary line, notices one line each.
+    .fg-compact {
+        gap: 4px;
+        .fg-leadline { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+        .fg-lead-value { font-size: 14px; }
+        .fg-notice { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    }
+    // Fix round 7, finding 1: a header that does not fit puts each line on one line (ellipsis, full text in its title),
+    // the notes marker whole beside the bias; then the type takes the next smaller step the visual already uses.
+    .fg-fit-line {
+        .fg-title, .fg-notice, .fg-lead-value, .fg-bias, .fg-above, .fg-metric-label, .fg-metric-value, .fg-key-text {
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;
+        }
+        .fg-sub { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+        .fg-metric, .fg-key { min-width: 0; max-width: 100%; }
+    }
+    .fg-fit-small {
+        .fg-lead-value { font-size: 12px; }
+        .fg-sub { font-size: 11px; }
+        .fg-metric-value { font-size: 15px; }
+    }
+    .fg-notices-folded { display: inline-flex; flex: 0 0 auto; }
+    .fg-notice-marker { font-size: 11px; line-height: 1.3; color: var(--fg-muted); text-decoration: underline dotted; cursor: help; white-space: nowrap; }
+    .fg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+    svg { display: block; overflow: hidden; }
+    // Numeric labels drawn over marks are never click targets: a click on one reaches the mark beneath.
+    // (Text that may be ellipsised keeps pointer events so its full-text title still shows on hover.)
+    .fg-value, .fg-gaplabel, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }
+    [role="button"] { cursor: pointer; outline: none; }
+    [role="button"]:focus-visible .fg-hit { stroke: var(--fg-ink); stroke-width: 2px; stroke-opacity: 1; }
+}

@@ -1,0 +1,94 @@
+import powerbi from "powerbi-visuals-api";
+import { formattingSettings as f } from "powerbi-visuals-utils-formattingmodel";
+import { CodexThemeSettings } from "./shared/codexThemeSettings";
+import { BackgroundSettings } from "./shared/backgroundSettings";
+import { TitleSettings } from "./shared/titleSettings";
+import { LicenceSettings } from "./shared/licenceSettings";
+const toggle = (name: string, displayName: string, value: boolean) => new f.ToggleSwitch({ name, displayName, value });
+const numeric = (name: string, displayName: string, value: number, min: number, max: number) => new f.NumUpDown({
+    name, displayName, value, options: {
+        minValue: { type: powerbi.visuals.ValidatorType.Min, value: min },
+        maxValue: { type: powerbi.visuals.ValidatorType.Max, value: max }
+    }
+});
+const color = (name: string, displayName: string, value: string) => new f.ColorPicker({
+    name, displayName, value: { value }, instanceKind: powerbi.VisualEnumerationInstanceKinds.ConstantOrRule
+});
+class Comparison extends f.SimpleCard {
+    name = "comparison"; displayName = "Comparison";
+    style = new f.ItemDropdown({ name: "style", displayName: "Style", items: [
+        { value: "lines", displayName: "Shaded gap lines" },
+        { value: "columns", displayName: "Gap columns" },
+        { value: "rows", displayName: "Dumbbell month rows" }
+    ], value: { value: "lines", displayName: "Shaded gap lines" } });
+    polarity = new f.ItemDropdown({ name: "polarity", displayName: "Actual above forecast is", items: [
+        { value: "good", displayName: "Good" }, { value: "bad", displayName: "Bad" }, { value: "neutral", displayName: "Neutral" }
+    ], value: { value: "good", displayName: "Good" } });
+    showBias = toggle("showBias", "Show bias", true);
+    showLegend = toggle("showLegend", "Show legend", true);
+    labelLast = toggle("labelLast", "Label last actual", true);
+    fontSize = numeric("fontSize", "Label font size", 12, 9, 24);
+    // Item 6 (fix round 4): how many gap labels to show. Axis labels thin automatically, as native axes do.
+    labelDensity = new f.Slider({ name: "labelDensity", displayName: "Label density",
+        description: "Lines and Columns: how many gap labels to show, from 0 (none) to 100 (as many as fit). Larger gaps are labelled first; labels never overlap each other, the marks or the axes. Rows always shows every gap in its Gap column.",
+        descriptionKey: "comparison_labelDensity_Desc", value: 50, options: {
+            minValue: { type: powerbi.visuals.ValidatorType.Min, value: 0 },
+            maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 100 },
+            unitSymbol: "%"
+        } });
+    displayUnits = new f.ItemDropdown({ name: "displayUnits", displayName: "Display units", items: [
+        { value: "auto", displayName: "Auto" }, { value: "none", displayName: "None" },
+        { value: "thousands", displayName: "Thousands" }, { value: "millions", displayName: "Millions" },
+        { value: "billions", displayName: "Billions" }
+    ], value: { value: "auto", displayName: "Auto" } });
+    actualColor = color("actualColor", "Actual", "#242433");
+    forecastColor = color("forecastColor", "Forecast", "#8056cf");
+    positiveColor = color("positiveColor", "Positive", "#217a40");
+    negativeColor = color("negativeColor", "Negative", "#b52a65");
+    neutralColor = color("neutralColor", "Neutral", "#a36309");
+    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.displayUnits,
+        this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
+}
+class Background extends BackgroundSettings {
+    show = toggle("show", "Show background", true);
+    constructor() { super(); this.slices.unshift(this.show); }
+}
+class Padding extends f.SimpleCard {
+    name = "contentPadding"; displayName = "Content padding";
+    top = numeric("top", "Top", 12, 0, 80);
+    right = numeric("right", "Right", 12, 0, 80);
+    bottom = numeric("bottom", "Bottom", 12, 0, 80);
+    left = numeric("left", "Left", 12, 0, 80);
+    slices = [this.top, this.right, this.bottom, this.left];
+}
+export class Settings extends f.Model {
+    comparison = new Comparison();
+    // Fix round 14, F4 (owner, 2026-11-21): the certified Codex Theme card, its six properties and nothing added.
+    codexTheme = new CodexThemeSettings();
+    background = new Background();
+    titleSettings = new TitleSettings();
+    contentPadding = new Padding();
+    licence = new LicenceSettings();
+    cards = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.licence];
+    constructor() {
+        super();
+        for (const card of this.cards) {
+            card.displayNameKey = card.name;
+            const visit = (item: object) => {
+                if (!item || typeof item !== "object") return;
+                const node = item as { name?: string; displayName?: string; displayNameKey?: string };
+                if (node.name && node.displayName) node.displayNameKey = `${card.name}_${node.name}`;
+                for (const [key, value] of Object.entries(item)) {
+                    if (key === "items" && Array.isArray(value)) value.forEach(v => { v.displayNameKey = `${card.name}_${node.name}_${v.value}`; });
+                    else if (value && typeof value === "object" && key !== "value") {
+                        if (Array.isArray(value)) value.forEach(visit); else visit(value);
+                    }
+                }
+            };
+            card.slices.forEach(visit);
+        }
+    }
+}
+export function bound(value: unknown, fallback: number, min: number, max: number): number {
+    return typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+}
