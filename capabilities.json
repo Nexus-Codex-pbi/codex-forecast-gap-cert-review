@@ -507,15 +507,18 @@
             "enumeration": [
               {
                 "displayName": "Corner Brackets",
-                "value": "cornerBracket"
+                "value": "cornerBracket",
+                "displayNameKey": "cardSignature_style_cornerBracket"
               },
               {
                 "displayName": "Accent Bar",
-                "value": "flatBar"
+                "value": "flatBar",
+                "displayNameKey": "cardSignature_style_flatBar"
               },
               {
                 "displayName": "Glass Tube",
-                "value": "glassTube"
+                "value": "glassTube",
+                "displayNameKey": "cardSignature_style_glassTube"
               }
             ]
           },
