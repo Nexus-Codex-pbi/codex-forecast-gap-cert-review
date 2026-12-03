@@ -8,7 +8,7 @@ assert len(files)==1,files
 with ZipFile(files[0]) as archive:
     blobs=[archive.read(n) for n in archive.namelist()]
     text=b"\n".join(blobs).decode("utf-8",errors="replace")
-    for token in ["lines","columns","rows","getAvailableServicePlans","missingForecast",manifest["visual"]["guid"],"1.0.0.0"]:
+    for token in ["lines","columns","rows","getAvailableServicePlans","missingForecast",manifest["visual"]["guid"],manifest["visual"]["version"]]:  # was a literal "1.0.0.0"; format parity 2026-12-03 bumped it
         assert token in text,token
     assert "TB_HARNESS_SENTINEL_9c1d" not in text
     # F1: the packaged visual must carry the stylesheet the entry point imports.
