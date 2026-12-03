@@ -11,6 +11,8 @@ import { hueKeptInk, cssHex, keepName } from "./textInk";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
 import { mix } from "./shared/designTokens";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
+import { applyCardSignature } from "./shared/cardSignatureSettings";
+import { applyBorder } from "./shared/borderSettings";
 import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import VisualUpdateOptions = powerbi.extensibility.visual.VisualUpdateOptions;
@@ -263,6 +265,8 @@ export class Visual implements IVisual {
         let failed = false;
         try {
             this.clear();
+            // Format parity 2026-12-03: no Border card until the settings are read (a licence-blocked frame paints none).
+            applyBorder(this.root, undefined);
             const vw = Math.max(0, options.viewport.width), vh = Math.max(0, options.viewport.height);
             this.root.style.width = `${vw}px`;
             this.root.style.height = `${vh}px`;
@@ -309,6 +313,12 @@ export class Visual implements IVisual {
             const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
             this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
                 { size: 20, thickness: 2, cardRadius: 0, glowMix: 0, highContrast: hc });
+            // Format parity 2026-12-03 (Neil: the corner accents looked hard-coded): the brackets are drawn only through
+            // the Corner Accents card. Its defaults (on, Corner Brackets, Auto Color, both corners, radius 10 = keep this
+            // visual's 0) repaint exactly the bracket above; Neon's flare outranks Auto and a custom colour, as suite-wide.
+            applyCardSignature(this.signature, s.cardSignature, { autoHex: accent, flareHex: theme.neon ? theme.neonColor : undefined,
+                hcActive: hc, hcColor: ink, glowMix: 0, mirror: true, cardRadius: 0, muted: false });
+            applyBorder(this.root, s.visualBorder, { hcActive: hc, hcColor: pageFg, palette, metadataObjects: dv?.metadata.objects });
             const content = document.createElement("div"); content.className = "fg-content"; this.root.appendChild(content);
             const pad = s.contentPadding;
             // PA1: padding is measured inside the 2px corner-bracket stroke.

@@ -469,6 +469,116 @@
       },
       "displayNameKey": "contentPadding"
     },
+    "cardSignature": {
+      "displayName": "Corner Accents",
+      "properties": {
+        "show": {
+          "displayName": "Show",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "cardSignature_show"
+        },
+        "style": {
+          "displayName": "Style",
+          "type": {
+            "enumeration": [
+              {
+                "displayName": "Corner Brackets",
+                "value": "cornerBracket"
+              },
+              {
+                "displayName": "Accent Bar",
+                "value": "flatBar"
+              },
+              {
+                "displayName": "Glass Tube",
+                "value": "glassTube"
+              }
+            ]
+          },
+          "displayNameKey": "cardSignature_style"
+        },
+        "autoColor": {
+          "displayName": "Auto Color",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "cardSignature_autoColor"
+        },
+        "color": {
+          "displayName": "Custom Color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "cardSignature_color"
+        },
+        "cornerRadius": {
+          "displayName": "Corner Radius",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "cardSignature_cornerRadius"
+        },
+        "mirrorCorners": {
+          "displayName": "Both Corners",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "cardSignature_mirrorCorners"
+        }
+      },
+      "displayNameKey": "cardSignature"
+    },
+    "visualBorder": {
+      "displayName": "Border",
+      "properties": {
+        "show": {
+          "displayName": "Show",
+          "type": {
+            "bool": true
+          },
+          "displayNameKey": "visualBorder_show"
+        },
+        "color": {
+          "displayName": "Color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "visualBorder_color"
+        },
+        "transparency": {
+          "displayName": "Transparency",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "visualBorder_transparency"
+        },
+        "width": {
+          "displayName": "Width (px)",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "visualBorder_width"
+        },
+        "radius": {
+          "displayName": "Corner Radius (px)",
+          "type": {
+            "numeric": true
+          },
+          "displayNameKey": "visualBorder_radius"
+        }
+      },
+      "displayNameKey": "visualBorder"
+    },
     "licence": {
       "displayName": "Licence",
       "properties": {

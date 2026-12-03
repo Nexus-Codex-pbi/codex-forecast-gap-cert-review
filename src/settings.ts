@@ -4,6 +4,8 @@ import { CodexThemeSettings } from "./shared/codexThemeSettings";
 import { BackgroundSettings } from "./shared/backgroundSettings";
 import { TitleSettings } from "./shared/titleSettings";
 import { LicenceSettings } from "./shared/licenceSettings";
+import { BorderSettings } from "./shared/borderSettings";
+import { CardSignatureSettings } from "./shared/cardSignatureSettings";
 const toggle = (name: string, displayName: string, value: boolean) => new f.ToggleSwitch({ name, displayName, value });
 const numeric = (name: string, displayName: string, value: number, min: number, max: number) => new f.NumUpDown({
     name, displayName, value, options: {
@@ -68,8 +70,13 @@ export class Settings extends f.Model {
     background = new Background();
     titleSettings = new TitleSettings();
     contentPadding = new Padding();
+    // Format parity 2026-12-03: the suite's Border and Corner Accents cards. Border is off by default (nothing drawn, as
+    // before). Corner Accents stays on by default: this visual has always drawn its corner brackets on every render, so
+    // saved reports keep them; the card can now turn them off or recolour them.
+    visualBorder = new BorderSettings();
+    cardSignature = new CardSignatureSettings();
     licence = new LicenceSettings();
-    cards = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.licence];
+    cards = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence];
     constructor() {
         super();
         for (const card of this.cards) {
