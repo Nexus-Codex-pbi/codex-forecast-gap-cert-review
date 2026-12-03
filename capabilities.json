@@ -431,6 +431,28 @@
             }
           },
           "displayNameKey": "comparison_neutralColor"
+        },
+        "textColor": {
+          "displayName": "Text",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_textColor"
+        },
+        "secondaryTextColor": {
+          "displayName": "Secondary text",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          },
+          "displayNameKey": "comparison_secondaryTextColor"
         }
       },
       "displayNameKey": "comparison"

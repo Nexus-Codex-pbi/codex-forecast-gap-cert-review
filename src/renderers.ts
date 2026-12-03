@@ -5,6 +5,9 @@ export interface AxisText { ticks: (values: number[], step: number) => string[];
 export interface PaintOptions {
     width: number; height: number; font: number; style: string; hc: boolean;
     ink: string; muted: string; surface: string; grid: string;
+    /** Format parity 2026-12-03: the text inks (Comparison > Text / Secondary text). Equal to `ink` / `muted` unless the
+     *  author set a text colour; `ink` / `muted` stay the marks' and chrome's colours. */
+    textInk: string; textMuted: string;
     forecast: string; actual: string; forecastText: string;
     labelLast: boolean;
     /** Item 6 (fix round 4): Label density, 0..100. 0 draws no gap labels; higher never draws fewer. */
@@ -498,7 +501,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     for (const i of tickOrder) {
         const yy = y(ticks[i]);
         if (ticks[i] !== 0) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= tickFloor) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.muted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
+        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= tickFloor) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.textMuted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
     }
     node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     // Fix round 11, R1: the band labels are settled before anything else is placed, so no caption or axis label can take
@@ -549,7 +552,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     for (let i = n - 1; periodAxis && i >= 0; i -= stride) order.push(i);
     if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);
     for (const i of order) {
-        const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.muted, font, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
+        const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.textMuted, font, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
         if (el) periods.push([i, el]);
     }
     periods.sort((a, b) => a[0] - b[0]).forEach(([, el]) => svg.appendChild(el)); // placed by priority, kept in reading order
@@ -620,14 +623,14 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     // with a pointer target over its box bound to its own period (fix round 5, item 1).
     for (const b of q.labels) {
         const el = draw(svg, b.text, { shown: b.text, x: b.x, y: q.bandY, box: bandBox(b) },
-            { cls: columns ? "fg-value" : "fg-gaplabel", color: columns ? p.ink : p.textColor(rows[b.i]), font, bold: true, anchor: "middle" });
+            { cls: columns ? "fg-value" : "fg-gaplabel", color: columns ? p.textInk : p.textColor(rows[b.i]), font, bold: true, anchor: "middle" });
         if (!el) continue;
         el.setAttribute("data-row", String(b.i));
         labelTarget(svg, el, b.i, p.surface);
     }
     if (q.last) {
         const el = draw(svg, q.last.text, { shown: q.last.text, x: q.last.x, y: q.last.y, box: { l: q.last.x, t: q.last.y - font * .95, r: q.last.x + q.last.w, b: q.last.y + font * .3 } },
-            { cls: "fg-last", color: p.ink, font, bold: true, anchor: "start" });
+            { cls: "fg-last", color: p.textInk, font, bold: true, anchor: "start" });
         if (el) {
             el.setAttribute("data-row", String(n - 1));
             labelTarget(svg, el, n - 1, p.surface);
@@ -796,21 +799,21 @@ function paintRows(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): nu
             for (let i = 0; i < n; i++) d += `M${sx(t)},${i * rowH + trackY - band}V${i * rowH + trackY + band}`;
             node(svg, "path", { d, fill: "none", stroke: p.grid, "stroke-dasharray": "2 2", class: "fg-grid" });
         } else node(svg, "line", { x1: sx(t), x2: sx(t), y1: 0, y2: n * rowH, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (foot && tickLabels[k]) label(foot, tickLabels[k], sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.muted, font, anchor: "middle", placer, bounds: [0, w] })?.setAttribute("data-v", String(t));
+        if (foot && tickLabels[k]) label(foot, tickLabels[k], sx(t), footH - Math.ceil(font * .32) - 1, { cls: "fg-tick", color: p.textMuted, font, anchor: "middle", placer, bounds: [0, w] })?.setAttribute("data-v", String(t));
     });
     // Fix round 6, item 3: the head's baseline clears the font's descent as the scale's does (a fixed 5 px left the
     // descent of a 24 px head flush with its strip's bottom edge, against the 1 px every label keeps inside its svg).
     const headY = headH - Math.ceil(font * .32) - 1;
     if (head) {
-        if (L.showGap) label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
-        if (L.miss !== "none") label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.muted, font, anchor: "end" });
+        if (L.showGap) label(head, p.text("gap"), L.gapR, headY, { cls: "fg-colhead", color: p.textMuted, font, anchor: "end" });
+        if (L.miss !== "none") label(head, p.text("miss"), L.missR, headY, { cls: "fg-colhead", color: p.textMuted, font, anchor: "end" });
     }
     rows.forEach((r, i) => {
         const group = node(svg, "g", { transform: `translate(0,${i * rowH})` });
         node(group, "rect", { width: w, height: rowH, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
-        label(group, r.label, 0, base, { cls: "fg-label", color: p.ink, font, maxWidth: L.labelW });
-        if (L.showGap) label(group, gapText[i], L.gapR, base, { cls: "fg-gap", color: r.gap === null ? p.muted : p.textColor(r), font, anchor: "end" });
-        if (L.miss !== "none") label(group, missText[i], L.missR, missY, { cls: "fg-miss", color: p.ink, font, bold: true, anchor: "end" });
+        label(group, r.label, 0, base, { cls: "fg-label", color: p.textInk, font, maxWidth: L.labelW });
+        if (L.showGap) label(group, gapText[i], L.gapR, base, { cls: "fg-gap", color: r.gap === null ? p.textMuted : p.textColor(r), font, anchor: "end" });
+        if (L.miss !== "none") label(group, missText[i], L.missR, missY, { cls: "fg-miss", color: p.textInk, font, bold: true, anchor: "end" });
         if (L.twoLine && i < n - 1) node(group, "line", { x1: 0, x2: w, y1: rowH - .5, y2: rowH - .5, stroke: p.grid, class: "fg-sep" });
         if (r.actual !== null && r.forecast !== null) {
             const xa = sx(r.actual), xf = sx(r.forecast), c = p.color(r);

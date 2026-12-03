@@ -105,6 +105,8 @@
   "comparison_positiveColor": "Positive",
   "comparison_negativeColor": "Negative",
   "comparison_neutralColor": "Neutral",
+  "comparison_textColor": "Text",
+  "comparison_secondaryTextColor": "Secondary text",
   "cardSignature": "Corner Accents",
   "cardSignature_show": "Show",
   "cardSignature_style": "Style",

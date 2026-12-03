@@ -303,11 +303,22 @@ export class Visual implements IVisual {
                 return ink;
             };
             const muted = hc ? ink : mutedInk(ink, surface, 4.5);
+            // Format parity 2026-12-03 (Neil: every text colour adjustable): Comparison > Text and Secondary text. Unset,
+            // text keeps `ink` / `muted` exactly as before (the marks still use them); set, Automatic paints the colour as
+            // set and a forced Codex Theme mode guards it at 4.5:1 on its surface, as the title colour is guarded. High
+            // contrast always wins.
+            const textObjs = dv?.metadata.objects?.comparison;
+            const textLever = (key: "textColor" | "secondaryTextColor", fallback: string) => {
+                if (hc || !textObjs?.[key]) return fallback;
+                const user = s.comparison[key].value.value;
+                return keepName(user, forcedInk(cssHex(user), fallback, theme, false, surface));
+            };
+            const textInk = textLever("textColor", ink), textMuted = textLever("secondaryTextColor", muted);
             const grid = hc ? ink : chromeOn(ink, surface);
             this.root.style.background = hc ? surface : bgOn ? toRgba(theme.bgHex, theme.transparencyPct) : "transparent";
-            this.root.style.color = ink;
+            this.root.style.color = textInk;
             this.root.style.setProperty("--fg-ink", ink);
-            this.root.style.setProperty("--fg-muted", muted);
+            this.root.style.setProperty("--fg-muted", textMuted);
             this.root.style.setProperty("--fg-surface", surface);
             this.root.style.setProperty("--fg-scroll", grid);
             const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
@@ -643,7 +654,7 @@ export class Visual implements IVisual {
                 probe.appendChild(document.createElement("div")).style.height = "40px";
                 plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
             }
-            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid, scrollbar,
+            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, textInk, textMuted, surface, grid, scrollbar,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],

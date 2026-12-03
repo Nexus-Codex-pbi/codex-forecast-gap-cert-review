@@ -48,8 +48,13 @@ class Comparison extends f.SimpleCard {
     positiveColor = color("positiveColor", "Positive", "#217a40");
     negativeColor = color("negativeColor", "Negative", "#b52a65");
     neutralColor = color("neutralColor", "Neutral", "#a36309");
+    // Format parity 2026-12-03 (Neil: no text colour that cannot be adjusted). Unset, each keeps the theme-derived ink it
+    // always had (visual.ts `ink` / `muted`); set, it is painted as set under Automatic and contrast-guarded under a
+    // forced Codex Theme mode, as the title colour is. High contrast still wins. The swatch defaults are the light-theme inks.
+    textColor = color("textColor", "Text", "#242433");
+    secondaryTextColor = color("secondaryTextColor", "Secondary text", "#61616f");
     slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.displayUnits,
-        this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
+        this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor, this.textColor, this.secondaryTextColor];
 }
 class Background extends BackgroundSettings {
     show = toggle("show", "Show background", true);
