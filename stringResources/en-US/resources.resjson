@@ -116,6 +116,7 @@
   "cardSignature_autoColor": "Auto Color",
   "cardSignature_color": "Custom Color",
   "cardSignature_cornerRadius": "Corner Radius",
+  "cardSignature_thickness": "Thickness",
   "cardSignature_mirrorCorners": "Both Corners",
   "visualBorder": "Border",
   "visualBorder_show": "Show",

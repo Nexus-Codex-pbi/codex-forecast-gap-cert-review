@@ -549,6 +549,11 @@
           },
           "displayNameKey": "cardSignature_cornerRadius"
         },
+        "thickness": {
+          "displayName": "Thickness",
+          "displayNameKey": "cardSignature_thickness",
+          "type": { "integer": true }
+        },
         "mirrorCorners": {
           "displayName": "Both Corners",
           "type": {

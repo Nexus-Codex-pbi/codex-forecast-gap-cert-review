@@ -323,7 +323,7 @@ export class Visual implements IVisual {
             this.root.style.setProperty("--fg-scroll", grid);
             const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
             this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
-                { size: 20, thickness: 2, cardRadius: 0, glowMix: 0, highContrast: hc });
+                { cardRadius: 0, glowMix: 0, highContrast: hc });
             // Format parity 2026-12-03 (Neil: the corner accents looked hard-coded): the brackets are drawn only through
             // the Corner Accents card. Its defaults (on, Corner Brackets, Auto Color, both corners, radius 10 = keep this
             // visual's 0) repaint exactly the bracket above; Neon's flare outranks Auto and a custom colour, as suite-wide.

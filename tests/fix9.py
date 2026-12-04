@@ -481,7 +481,10 @@ def b1(page):
     assert not bad, bad
 
 
-# ---------------- B2: the corner accent shrinks on small cards ----------------
+# ---------------- B2: the corner accent arm is uniform (Neil 2026-12-05) ----------------
+# Was: the arm followed min(20, max(12, min(w,h)//3)). Now every card draws the suite's
+# fixed 52 px arm ("length is uniform for all"); small cards are still protected by the
+# shared cap (max-width/height) and no-room hide, so it must stay inside with no scrollbar.
 B2_SIZES = [(12, 12), (20, 20), (30, 30), (36, 36), (40, 120), (45, 45), (50, 60), (59, 200), (60, 60), (61, 61), (75, 400), (90, 60),
             (120, 80), (155, 400), (156, 156), (200, 150), (440, 300)]
 ACCENT = r"""() => {
@@ -495,19 +498,19 @@ ACCENT = r"""() => {
 }"""
 
 
-@check("B2-corner-accent-arm-follows-the-small-card-formula")
+@check("B2-corner-accent-arm-is-uniform-52-and-stays-inside")
 def b2(page):
     bad, seen = [], []
     for style in ("lines", "columns", "rows"):
         for w, h in B2_SIZES:
             fresh(page, card(style, (w, h), title=None))
             a = page.evaluate(ACCENT)
-            arm = min(20, max(12, (min(w, h)) // 3))
+            arm = 52
             shown = [x for x in a["accents"] if x]
             if len(a["accents"]) != 2:
                 bad.append((style, (w, h), "accent count", len(a["accents"])))
             for x in shown:
-                if x["w"] != arm or x["h"] != arm or x["w"] > 20 or not x["inside"]:
+                if x["w"] != arm or x["h"] != arm or not x["inside"]:
                     bad.append((style, (w, h), "arm", x, arm))
             if a["scroll"]:
                 bad.append((style, (w, h), "scrollbar"))
