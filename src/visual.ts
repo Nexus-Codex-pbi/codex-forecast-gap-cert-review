@@ -6,7 +6,7 @@ import { compute, GapRow } from "./model";
 import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
-import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk, neonColorFor, flareHexFor } from "./shared/codexThemeSettings";
 import { hueKeptInk, cssHex, keepName } from "./textInk";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
 import { mix } from "./shared/designTokens";
@@ -23,6 +23,7 @@ import VisualTooltipDataItem = powerbi.extensibility.VisualTooltipDataItem;
 type ColorKey = "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor";
 interface Mark { node: SVGElement; id: ISelectionId; row: PaintedRow }
 const SVG_NS = "http://www.w3.org/2000/svg";
+let glowInstances = 0; // own-colour neon glow filter ids (cert: no Math.random)
 /** Fix round 14, F5 (owner, 2026-11-21): ctrl, cmd or shift adds to the selection, as in Power BI's own visuals. */
 const multi = (e: MouseEvent | KeyboardEvent) => e.ctrlKey || e.metaKey || e.shiftKey;
 /** Fix round 7, finding 1: every header text the fit keeps whole (the plot's own text is paint's). */
@@ -52,6 +53,8 @@ export class Visual implements IVisual {
     private focusIndex = 0;
     private cleanup: (() => void)[] = [];
     private marks: Mark[] = [];
+    // Per-instance id for the own-colour neon glow filter, so two Forecast Gaps on one page never share a filter.
+    private readonly glowId = String(++glowInstances);
     private tooltipFor: (row: PaintedRow) => VisualTooltipDataItem[] = () => [];
     /** Fix round 14, F2: the formatters outlive one update while the locale and the format strings stay the same. Both
      *  are pure caches of their inputs (Intl formatters per option set; a format's parse and the shared formatter's text
@@ -228,6 +231,34 @@ export class Visual implements IVisual {
         target.focus();
     }
     /** One listener set on the plot serves every mark (1,000 rows would otherwise carry 6,000). */
+    /** A glow in each mark's own colour: blur the plot's own pixels (two radii, alpha scaled by the glow budget exactly as
+     *  shared neonFilter's two drop-shadows) and lay the sharp marks back on top. Returns the CSS filter for the plot. */
+    private ownColourGlow(plot: HTMLElement, glow: number): string {
+        if (glow <= 0) return "none";
+        const id = "fg-neon-own-" + this.glowId;
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("width", "0"); svg.setAttribute("height", "0"); svg.setAttribute("aria-hidden", "true");
+        svg.style.position = "absolute"; svg.style.width = "0"; svg.style.height = "0"; svg.style.overflow = "hidden";
+        const f = document.createElementNS(SVG_NS, "filter");
+        for (const [k, val] of [["id", id], ["x", "-50%"], ["y", "-50%"], ["width", "200%"], ["height", "200%"], ["color-interpolation-filters", "sRGB"]]) f.setAttribute(k, val);
+        const add = (parent: Element, tag: string, attrs: Record<string, string>): Element => {
+            const e = document.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e;
+        };
+        const halo = (std: string, pct: number, result: string): void => {
+            add(f, "feGaussianBlur", { in: "SourceGraphic", stdDeviation: std, result: result + "b" });
+            const ct = add(f, "feComponentTransfer", { in: result + "b", result });
+            add(ct, "feFuncA", { type: "linear", slope: String(Math.round(pct) / 100) });
+        };
+        halo("2", glow, "core"); halo("6", glow * 0.45, "wide");
+        const m = add(f, "feMerge", {});
+        for (const n of ["wide", "core", "SourceGraphic"]) add(m, "feMergeNode", { in: n });
+        svg.appendChild(f);
+        plot.parentElement?.querySelector("svg.fg-neon-defs")?.remove();
+        svg.setAttribute("class", "fg-neon-defs");
+        plot.parentElement?.appendChild(svg);
+        return `url(#${id})`;
+    }
+
     private wire(plot: HTMLElement): void {
         const on = <K extends keyof HTMLElementEventMap>(name: K, fn: (e: HTMLElementEventMap[K]) => void) => {
             plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
@@ -322,12 +353,14 @@ export class Visual implements IVisual {
             this.root.style.setProperty("--fg-surface", surface);
             this.root.style.setProperty("--fg-scroll", grid);
             const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
-            this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
+            // Neon scope (Neil 2026-12-05: "ignoring the all selected colours"): only "Flare colour only" repaints the accents in
+            // the flare; "All selected colours" keeps the user's colours and glows them. Same helpers as the rest of the suite.
+            this.signature = makeCornerBrackets(this.root, hc ? ink : neonColorFor(accent, theme),
                 { cardRadius: 0, glowMix: 0, highContrast: hc });
             // Format parity 2026-12-03 (Neil: the corner accents looked hard-coded): the brackets are drawn only through
             // the Corner Accents card. Its defaults (on, Corner Brackets, Auto Color, both corners, radius 10 = keep this
             // visual's 0) repaint exactly the bracket above; Neon's flare outranks Auto and a custom colour, as suite-wide.
-            applyCardSignature(this.signature, s.cardSignature, { autoHex: accent, flareHex: theme.neon ? theme.neonColor : undefined,
+            applyCardSignature(this.signature, s.cardSignature, { autoHex: accent, flareHex: flareHexFor(theme),
                 hcActive: hc, hcColor: ink, glowMix: 0, mirror: true, cardRadius: 0, muted: false });
             applyBorder(this.root, s.visualBorder, { hcActive: hc, hcColor: pageFg, palette, metadataObjects: dv?.metadata.objects });
             const content = document.createElement("div"); content.className = "fg-content"; this.root.appendChild(content);
@@ -756,7 +789,9 @@ export class Visual implements IVisual {
             }
             yieldFor(() => { plot.replaceChildren(); this.marks = []; return paint(plot, rows, paintOptions()); });
             this.wire(plot);
-            if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);
+            // "Flare colour only": one flare-coloured glow, as before. "All selected colours": each mark glows in its own colour
+            // (an SVG blur of the plot itself), so the selected series colours are never tinted by the flare.
+            if (theme.neon && !hc) plot.style.filter = theme.neonScope === "flare" ? neonFilter(theme.neonColor, theme.glow) : this.ownColourGlow(plot, theme.glow);
             this.applySelection();
         } catch (error) {
             failed = true;
