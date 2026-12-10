@@ -788,18 +788,25 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
             const r = rows[cnd.i];
             const ends = columns ? [y(r.gap as number), y(0)] : [y(r.actual as number), y(r.forecast as number)];
             const hiY = Math.min(...ends), loY = Math.max(...ends);
-            const above = hiY - 4, below = loY + font * .95 + 4;
-            // The side of the mark that leads (Actual in Lines, the bar's end in Columns) first, the other second.
-            const lead = ends[0] <= ends[1] ? [above, below] : [below, above];
+            // Fix round (card #1184, reviewer residual): where both sides touch a line (period 01's -36: the Actual line
+            // falling right passed 0.1 px inside the margin below, the Forecast line rising right crossed the box above),
+            // the same two sides are tried again 4 and 8 px further out before the label is left out. Offset 0 goes first,
+            // so every label placed before is placed where it was.
+            const tries: [number, boolean][] = [];
+            for (const out of [0, 4, 8]) {
+                const above = hiY - 4 - out, below = loY + font * .95 + 4 + out;
+                // The side of the mark that leads (Actual in Lines, the bar's end in Columns) first, the other second.
+                for (const t of (ends[0] <= ends[1] ? [[above, true], [below, false]] : [[below, false], [above, true]]) as [number, boolean][]) tries.push(t);
+            }
             const spec = dataSpec(c, { cls: columns ? "fg-value fg-along" : "fg-gaplabel fg-along", color: columns ? p.textInk : p.textColor(r), font, bold: true,
                 anchor: "middle" as const, numeric: true, bounds: [chartLeft, width] as [number, number], avoid: hits });
-            for (const yy of lead) {
+            for (const [yy, isAbove] of tries) {
                 const at = layout(cnd.text, x(cnd.i), yy, spec);
                 if (!at || !placer.free(at.box)) continue;
                 const el = draw(svg, cnd.text, at, { ...spec, placer });
                 if (!el) continue;
                 el.setAttribute("data-row", String(cnd.i));
-                el.setAttribute("data-pos", yy === above ? "above" : "below");
+                el.setAttribute("data-pos", isAbove ? "above" : "below");
                 labelBack(c, el);
                 labelTarget(svg, el, cnd.i, p.surface);
                 break;

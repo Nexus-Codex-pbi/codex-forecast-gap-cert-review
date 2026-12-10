@@ -251,6 +251,10 @@ def along_checks(page):
         for(const [a,z] of segs){for(let t=0;t<=1;t+=.02){const x=a[0]+(z[0]-a[0])*t,y=a[1]+(z[1]-a[1])*t;if(x>b.x&&x<b.x+b.width&&y>b.y&&y<b.y+b.height){out.push(el.textContent);t=2;}}}}
       return out})()""")
     check("along-lines-never-on-a-line", not hit, hit)
+    # Fix round (reviewer residual): period 01's -36 was left out (both sides touched a line at the default offset).
+    render(page, objects={"comparison": {"labelPosition": "along"}}, theme="dark", size=(1000, 560))
+    rows = q(page, "[...document.querySelectorAll('.fg-along')].map(e=>e.getAttribute('data-row')+':'+e.textContent)")
+    check("along-period-01-label-placed", "0:\u221236" in rows, rows)
 
 
 def control(page, base, base_strings):
