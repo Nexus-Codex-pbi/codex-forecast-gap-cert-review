@@ -446,7 +446,8 @@ def low_keys(page):
     # titleSettings_titleFont is composed at runtime (settings.ts builds `${card.name}_${node.name}` for the
     # shared FontControl composite), so a literal search cannot see it.
     # Card #1184 (G2): the Summary, X axis and Y axis font composites are composed the same way.
-    runtime = {"titleSettings_titleFont", "summary_headlineFont", "summary_subFont", "xAxis_font", "yAxis_font"}
+    # Card #1184 (G3): the Legend card's font composite too.
+    runtime = {"titleSettings_titleFont", "summary_headlineFont", "summary_subFont", "xAxis_font", "yAxis_font", "legend_font"}
     unused = [k for k in resources if k not in runtime and f'"{k}"' not in source and f'"{k}"' not in caps and f"`{k}`" not in source]
     assert not unused, unused
     used = set(re.findall(r'(?:this\.t|p\.text)\("([A-Za-z]+)"', source))

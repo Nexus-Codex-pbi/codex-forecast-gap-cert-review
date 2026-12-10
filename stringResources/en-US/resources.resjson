@@ -199,6 +199,8 @@
   "comparison_labelPosition_along": "Along the lines",
   "mapeHeadline": "Avg. forecast error",
   "wapeHeadline": "Weighted forecast error",
+  "mapeHeadlineShort": "MAPE",
+  "wapeHeadlineShort": "WAPE",
   "mapeDefinition": "MAPE: mean absolute percentage error. The average of |actual - forecast| / |actual| over the periods with both values and a nonzero actual.",
   "wapeDefinition": "WAPE: weighted absolute percentage error = sum of |actual - forecast| / sum of |actual|, over the periods with both values.",
   "biasRanHigh": "Forecast ran high by {0}",

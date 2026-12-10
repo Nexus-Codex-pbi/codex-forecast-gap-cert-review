@@ -628,7 +628,9 @@ export class Visual implements IVisual {
                 } else {
                     summary.classList.add("fg-leadline");
                     // The tooltip leads with the headline itself, so an ellipsised headline still shows in full on hover (fix7 F1).
-                    const lead = `${errLabel} ${pct1(errValue)}`;
+                    // On a compact card the headline names the measure by its abbreviation (MAPE / WAPE): the long label
+                    // wrapped to two lines there and took the height from the plot (fix12 R10, 318 cells under the floor).
+                    const lead = `${compact ? this.t(wape ? "wapeHeadlineShort" : "mapeHeadlineShort") : errLabel} ${pct1(errValue)}`;
                     span(summary, "fg-lead-value", lead, "strong").title = `${lead}\n${errDef}`;
                     sub = span(summary, "fg-sub", "", "div");
                     if (showBias) {
