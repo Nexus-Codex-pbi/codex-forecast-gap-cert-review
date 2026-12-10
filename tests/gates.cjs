@@ -9,6 +9,7 @@ const commands=[
  ["audit","npm",["audit","--cache",".tmp/npm-cache"]],
  ["schema","node",["tests/schema-check.cjs"]],
  ["model-mutations","node",["tests/model-tests.cjs","--mutations"]],
+ ["pane-layout","node",["tests/pane-layout.cjs"]],
  ["preflight","python3",["-B","../scripts/preflight-cert-invariants.py"]],
  ["package","npm",["run","package"]],
  ["package-check","python3",["-B","tests/package-check.py"]],

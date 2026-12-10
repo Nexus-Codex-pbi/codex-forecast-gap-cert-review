@@ -1,7 +1,7 @@
 import powerbi from "powerbi-visuals-api";
 import "./../style/visual.less";
-import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
+import { PaneFormattingService } from "./paneLayout";
 import { compute, GapRow } from "./model";
 import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
@@ -42,7 +42,7 @@ export class Visual implements IVisual {
     private root: HTMLElement;
     private host: IVisualHost;
     private settings = new Settings();
-    private service: FormattingSettingsService;
+    private service: PaneFormattingService;
     private gate: LicenseGate;
     private selection: powerbi.extensibility.ISelectionManager;
     private loc: powerbi.extensibility.ILocalizationManager;
@@ -117,7 +117,7 @@ export class Visual implements IVisual {
         this.root = options.element; this.host = options.host;
         this.root.classList.add("forecast-gap");
         this.loc = this.host.createLocalizationManager();
-        this.service = new FormattingSettingsService(this.loc);
+        this.service = new PaneFormattingService(this.loc);
         this.selection = this.host.createSelectionManager();
         this.selection.registerOnSelectCallback?.(() => this.applySelection());
         this.root.addEventListener("contextmenu", this.context);

@@ -130,5 +130,8 @@
   "contentPadding_bottom": "Bottom",
   "contentPadding_left": "Left",
   "licence": "Licence",
-  "licence_key": "Suite key"
+  "licence_key": "Suite key",
+  "appearance": "Appearance",
+  "chartSettings": "Chart settings",
+  "nexusCodex": "Nexus Codex"
 }

@@ -6,6 +6,7 @@ import { TitleSettings } from "./shared/titleSettings";
 import { LicenceSettings } from "./shared/licenceSettings";
 import { BorderSettings } from "./shared/borderSettings";
 import { CardSignatureSettings } from "./shared/cardSignatureSettings";
+import { PaneCard, groupFromCard } from "./paneLayout";
 const toggle = (name: string, displayName: string, value: boolean) => new f.ToggleSwitch({ name, displayName, value });
 const numeric = (name: string, displayName: string, value: number, min: number, max: number) => new f.NumUpDown({
     name, displayName, value, options: {
@@ -81,10 +82,17 @@ export class Settings extends f.Model {
     visualBorder = new BorderSettings();
     cardSignature = new CardSignatureSettings();
     licence = new LicenceSettings();
-    cards = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence];
+    /** The cards that own capabilities objects, in their 1.0.0.1 order. Every slice of each is bound to that card's
+     *  object (paneLayout.ts), whichever pane card shows it. */
+    objectCards: f.SimpleCard[] = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence];
+    // Card #1184 (G1): three top-level cards. Built in the constructor, after the display-name keys are set.
+    appearance!: PaneCard;
+    chartSettings!: PaneCard;
+    nexusCodex!: PaneCard;
+    cards: f.CompositeCard[] = [];
     constructor() {
         super();
-        for (const card of this.cards) {
+        for (const card of this.objectCards) {
             card.displayNameKey = card.name;
             const visit = (item: object) => {
                 if (!item || typeof item !== "object") return;
@@ -98,7 +106,23 @@ export class Settings extends f.Model {
                 }
             };
             card.slices.forEach(visit);
+            if (card.topLevelSlice && !card.slices.includes(card.topLevelSlice)) visit(card.topLevelSlice);
         }
+        this.appearance = new PaneCard("appearance", "Appearance", [
+            groupFromCard(this.titleSettings, { name: "appearanceTitle", toggle: this.titleSettings.showTitle }),
+            groupFromCard(this.background, { name: "appearanceBackground", toggle: this.background.show }),
+            groupFromCard(this.visualBorder, { name: "appearanceBorder" }),
+            groupFromCard(this.cardSignature, { name: "appearanceCornerAccents" }),
+            groupFromCard(this.contentPadding, { name: "appearancePadding" })
+        ]);
+        this.chartSettings = new PaneCard("chartSettings", "Chart settings", [
+            groupFromCard(this.comparison, { name: "chartComparison" })
+        ]);
+        this.nexusCodex = new PaneCard("nexusCodex", "Nexus Codex", [
+            groupFromCard(this.codexTheme, { name: "nexusCodexTheme" }),
+            groupFromCard(this.licence, { name: "nexusCodexLicence" })
+        ]);
+        this.cards = [this.appearance, this.chartSettings, this.nexusCodex];
     }
 }
 export function bound(value: unknown, fallback: number, min: number, max: number): number {
