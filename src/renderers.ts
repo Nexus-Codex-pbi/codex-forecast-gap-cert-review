@@ -28,7 +28,39 @@ export interface PaintOptions {
     bind: (node: SVGElement, row: PaintedRow) => void;
     /** Fix round 12, R7: the Rows scroller's width in px (the 3-rows-in-view rule is judged beside it). */
     scrollbar?: number;
+    /** Card #1184 (G2): the Lines, X axis, Y axis, Gridlines and gap-label options. Absent: DEFAULT_CHART, which draws
+     *  exactly what 1.0.0.1 drew. */
+    chart?: ChartOpts;
 }
+export type MarkerMode = "auto" | "on" | "off";
+/** Card #1184 (G2). A null font, family or colour follows the chart's own (Comparison > Label font size, Segoe UI, the
+ *  theme's secondary text ink); a null bound is Auto. */
+export interface ChartOpts {
+    actualWidth: number; forecastWidth: number; forecastDash: string;
+    /** auto: today's rule (Actual: a dot per point while points are sparse; Forecast: a ring on an isolated point only).
+     *  on: a marker on every point. off: none, except on an isolated point (it has no line to show it). */
+    actualMarkers: MarkerMode; forecastMarkers: MarkerMode; markerShape: "circle" | "square" | "diamond"; markerSize: number | null;
+    xShow: boolean; xFont: number | null; xFamily: string | null; xColor: string | null;
+    yShow: boolean; yFont: number | null; yFamily: string | null; yColor: string | null;
+    yStart: number | null; yEnd: number | null; invert: boolean;
+    gridShow: boolean; gridColor: string | null; gridWidth: number; gridDash: string; gridOpacity: number;
+    /** Gap labels beside each gap (above or below it) instead of in the label band across the top. */
+    along: boolean;
+    /** Lines: a filled area under a series down to the axis (zero, or the nearer plot edge when zero is off the range), drawn
+     *  under the gap shading so the shading always reads; `gradient` fades it to clear at the axis. Null: no fill. */
+    actualArea: AreaFill | null; forecastArea: AreaFill | null;
+    /** Lines: the gap shading's opacity where the report saved Gap shading transparency; null keeps the 1.0.0.1 rule. */
+    shadeOpacity: number | null;
+}
+export interface AreaFill { color: string; opacity: number; gradient: boolean }
+export const DEFAULT_CHART: ChartOpts = {
+    actualWidth: 2, forecastWidth: 1.6, forecastDash: "4 3", actualMarkers: "auto", forecastMarkers: "auto", markerShape: "circle", markerSize: null,
+    xShow: true, xFont: null, xFamily: null, xColor: null, yShow: true, yFont: null, yFamily: null, yColor: null,
+    yStart: null, yEnd: null, invert: false, gridShow: true, gridColor: null, gridWidth: 1, gridDash: "2 4", gridOpacity: 1, along: false,
+    actualArea: null, forecastArea: null, shadeOpacity: null
+};
+/** The family every label is measured and drawn in unless an axis sets its own. */
+const FAM = '"Segoe UI", sans-serif';
 const NS = "http://www.w3.org/2000/svg";
 const NONE = "—";
 function node<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
@@ -41,11 +73,11 @@ function node<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, att
 const canvas = document.createElement("canvas");
 const ctx = canvas.getContext("2d");
 const widths = new Map<string, number>();
-function measure(value: string, font: number, bold = false): number {
-    const key = `${font}|${bold ? 1 : 0}|${value}`;
+function measure(value: string, font: number, bold = false, fam = FAM): number {
+    const key = fam === FAM ? `${font}|${bold ? 1 : 0}|${value}` : `${font}|${bold ? 1 : 0}|${fam}|${value}`;
     let w = widths.get(key);
     if (w === undefined) {
-        if (ctx) { ctx.font = `${bold ? "700 " : ""}${font}px "Segoe UI", sans-serif`; w = ctx.measureText(value).width; }
+        if (ctx) { ctx.font = `${bold ? "700 " : ""}${font}px ${fam}`; w = ctx.measureText(value).width; }
         else w = value.length * font * .6;
         if (widths.size > 20000) widths.clear();
         widths.set(key, w);
@@ -72,13 +104,13 @@ function vmetrics(value: string, font: number, bold = false): { ascent: number; 
     return { ascent: e[0], descent: e[1] };
 }
 /** Text (never a number) shortened with an ellipsis to fit `width`. */
-function fit(value: string, width: number, font: number): string {
-    if (measure(value, font) <= width) return value;
+function fit(value: string, width: number, font: number, fam = FAM): string {
+    if (measure(value, font, false, fam) <= width) return value;
     const chars = Array.from(value);
     let lo = 0, hi = chars.length;
     while (lo < hi) {
         const mid = (lo + hi + 1) >> 1;
-        if (measure(chars.slice(0, mid).join("") + "…", font) <= width) lo = mid; else hi = mid - 1;
+        if (measure(chars.slice(0, mid).join("") + "…", font, false, fam) <= width) lo = mid; else hi = mid - 1;
     }
     return lo ? chars.slice(0, lo).join("") + "…" : "";
 }
@@ -113,6 +145,8 @@ class Placer {
 }
 interface LabelSpec {
     cls: string; color: string; font: number; bold?: boolean;
+    /** Card #1184 (G2): an axis's own font family (measured and drawn in it); Segoe UI when absent. */
+    family?: string;
     anchor?: "start" | "middle" | "end";
     /** Text may be ellipsised to this width; numbers never are (they are dropped instead). */
     maxWidth?: number; numeric?: boolean;
@@ -126,10 +160,11 @@ interface Layout { shown: string; x: number; y: number; box: Box }
 /** Where a label would go (text, anchor x after the bounds shift, box), or null when it cannot: too wide, outside its
  *  bounds, or on a mark. Takes no space; label() places it. */
 function layout(value: string, x: number, y: number, s: LabelSpec): Layout | null {
-    let shown = value, w = measure(value, s.font, s.bold);
+    const fam = s.family ?? FAM;
+    let shown = value, w = measure(value, s.font, s.bold, fam);
     if (s.maxWidth !== undefined && w > s.maxWidth) {
         if (s.numeric) return null;
-        shown = fit(value, s.maxWidth, s.font); w = measure(shown, s.font, s.bold);
+        shown = fit(value, s.maxWidth, s.font, fam); w = measure(shown, s.font, s.bold, fam);
         if (!shown) return null;
     }
     const anchor = s.anchor ?? "start";
@@ -153,6 +188,7 @@ function draw(parent: Element, value: string, at: Layout, s: LabelSpec): SVGText
     if (s.placer) { if (!s.placer.free(box)) return null; s.placer.add(box); }
     const el = node(parent, "text", { x, y, fill: s.color, "font-size": s.font, "text-anchor": anchor, class: s.cls });
     if (s.bold) el.setAttribute("font-weight", "700");
+    if (s.family) el.setAttribute("font-family", s.family);
     el.textContent = shown;
     if (shown !== value) node(el, "title").textContent = value;
     placedBox.set(el, box);
@@ -302,10 +338,16 @@ interface PlotPlan {
     width: number; height: number; columns: boolean; font: number; lineH: number; n: number; tight: boolean;
     band: boolean; bandBottom: number; bandY: number; top: number; bottom: number; periodAxis: boolean; axisRoom: boolean;
     ticks: number[]; step: number; tickText: string[];
+    /** Card #1184 (G2): the label room the band test found (complete plots need it, whichever way labels are placed);
+     *  Along the lines: the labels to place beside their gaps, in priority order (the band is not reserved); the axis
+     *  fonts; a typed Y bound (the marks are clipped to the plot); start >= end (nothing is plotted, a message is). */
+    labelRoom: boolean; along: GapCand[]; xf: number; xfam: string; yf: number; yfam: string; clip: boolean; invalid: boolean;
+    domain: [number, number];
     chartLeft: number; chartRight: number; cell: number; x: (i: number) => number; y: (v: number) => number;
     labels: BandLabel[]; last: { text: string; x: number; y: number; w: number } | null;
 }
-type PlanOptions = Pick<PaintOptions, "width" | "height" | "font" | "style" | "axis" | "density" | "labelLast">;
+type PlanOptions = Pick<PaintOptions, "width" | "height" | "font" | "style" | "axis" | "density" | "labelLast" | "chart">;
+interface GapCand { i: number; gap: number; text: string; w: number }
 /** Fix round 11, R1: what a Lines or Columns plot prints is decided from the room alone, from lengths that do not move with
  *  the value scale.
  *  - Gap labels sit in a label band across the top of the plot: one label line plus its clearance (lineH + 2 px, the
@@ -328,12 +370,16 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
     const width = Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
     const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
+    const c = p.chart ?? DEFAULT_CHART;
+    const xf = c.xFont ?? font, xfam = c.xFamily ?? FAM, xLineH = Math.ceil(xf * 1.3), yf = c.yFont ?? font, yfam = c.yFamily ?? FAM;
     const vals: number[] = [];
     for (const r of rows) {
         if (columns) { if (r.gap !== null) vals.push(r.gap); }
         else { if (r.actual !== null) vals.push(r.actual); if (r.forecast !== null) vals.push(r.forecast); }
     }
-    const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    // Card #1184 (G2): a typed Start or End replaces that end of the value range (the other stays Auto, from the data).
+    const lo = c.yStart ?? Math.min(0, ...vals), hi = c.yEnd ?? Math.max(0, ...vals);
+    const invalid = !(hi > lo) && (c.yStart !== null || c.yEnd !== null);
     const topPad = Math.ceil(font * .5) + 2;
     // Fix round 3 (axis room): a short plot (under 120 px, e.g. a 200x150 tile) keeps 6 px, not 12, between the plot and
     // the period labels and sets their baseline 4 px from the edge.
@@ -342,10 +388,12 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Fix round 12, R10: the data area (the marks' value range) has a floor; marks in a sliver are not shown. Where the
     // height is short, the period axis gives way first (here), then the expanded summary (the visual: plotComplete), then
     // the band; the title and legend give way before all of them (they return only over a complete plot).
-    const band = height - 4 - bandTop >= Math.max(font, DATA_FLOOR);
+    const labelRoom = height - 4 - bandTop >= Math.max(font, DATA_FLOOR);
+    // Card #1184 (G2): Along the lines reserves no band; its labels stand beside their gaps in the marks' own room.
+    const band = labelRoom && !c.along;
     const top = band ? bandTop : topPad;
     // Too short for a period axis: drop it rather than clip it, and never under the data-area floor.
-    const axisRoom = height - lineH - gap - top >= Math.max(lineH * 1.5, DATA_FLOOR);
+    const axisRoom = height - xLineH - gap - top >= Math.max(xLineH * 1.5, DATA_FLOOR);
     const fine = niceTicks(lo, hi, 8);
     const refAxis = p.axis(fine.ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0), fine.step);
     // Item 3: tick labels are dropped (never switched to other units) when wider than 40% of the plot. Fix round 12, R11:
@@ -356,19 +404,19 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     const allowed: number[] = [];
     for (let k = 2; k <= 8; k++) {
         const t = niceTicks(lo, hi, k);
-        const w = refAxis.ticks(t.ticks, t.step).reduce((m, s) => Math.max(m, measure(s, font)), 0);
+        const w = refAxis.ticks(t.ticks, t.step).reduce((m, s) => Math.max(m, measure(s, yf, false, yfam)), 0);
         if (w <= width * .4) { allowed.push(k); reserve = Math.max(reserve, w); }
     }
-    const fits = allowed.length > 0;
+    const fits = allowed.length > 0 && c.yShow;
     const base = (ticksOn: boolean) => (ticksOn ? Math.ceil(reserve) : 0) + 8;
     // Item 8: every period label is middle-anchored on its point, so with the axis the line plot is inset by half the first
     // and last labels (capped at a third of the width; unrounded, so the plot widens at every step the card does).
-    const half = (i: number) => !columns && n > 1 ? Math.min(measure(rows[i].label, font), width / 3) / 2 + 1 : 0;
+    const half = (i: number) => !columns && n > 1 ? Math.min(measure(rows[i].label, xf, false, xfam), width / 3) / 2 + 1 : 0;
     const last = rows[n - 1];
     const lastText = !columns && p.labelLast && last && last.actual !== null ? refAxis.value(last.actual) : null;
     const lastW = lastText === null ? 0 : measure(lastText, font, true);
     const lastVm = lastText === null ? null : vmetrics(lastText, font, true);
-    const cands: { i: number; gap: number; text: string; w: number }[] = [];
+    const cands: GapCand[] = [];
     rows.forEach((r, i) => {
         if (r.gap === null || (!columns && (r.actual === null || r.forecast === null))) return;
         const text = refAxis.gap(r.gap);
@@ -378,7 +426,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Fix round 14, F1: the Label density quota comes from the data and the setting alone (labelQuota), and from the
     // plot's height through the band; never from the width, so it cannot step up on a width ladder. Neither axis nor the
     // last value lowers it; they cost a gap label only where it can no longer stand in the band.
-    const quota = band ? labelQuota(p.density, order.length) : 0;
+    const quota = labelRoom ? labelQuota(p.density, order.length) : 0;
     const geometry = (axis: boolean, ticksOn: boolean, q = quota, slide = true) => {
         const chartLeft = Math.max(base(ticksOn), axis ? half(0) : 0);
         const chartRight = width - (columns ? 2 : Math.max(6, axis ? half(n - 1) : 0, lastText === null ? 0 : lastW + 7));
@@ -414,7 +462,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     };
     // Fix round 7, finding 2 / round 8, finding 3: the last value's measured extent stays inside the svg, and above the
     // period labels where the axis is drawn.
-    const lastLimit = (axis: boolean) => axis ? height - Math.max(tight ? 4 : 6, Math.ceil(font * .3)) - font * .95 - 2 : height - 1;
+    const lastLimit = (axis: boolean) => axis ? height - Math.max(tight ? 4 : 6, Math.ceil(xf * .3)) - xf * .95 - 2 : height - 1;
     const lastFloor = () => (band ? bandBottom0 : 0) + 1 + (lastVm ? lastVm.ascent : 0);
     const lastFits = (axis: boolean) => !!lastVm && lastLimit(axis) - lastVm.descent >= lastFloor();
     // Fix round 11 (R1/R2): both axes are priority 4, so each is drawn only where it costs no gap label and not the last
@@ -433,8 +481,8 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // rooms -> both drawn.
     const bareLast = lastFits(false);
     const capOk = (gi: { chartLeft: number; chartRight: number }) => {
-        const cap = periodCap(rows, font, width, gi.chartLeft, gi.chartRight), lbl = rows[n - 1].label;
-        return measure(lbl, font) <= cap || !!fit(lbl, cap, font);
+        const cap = periodCap(rows, xf, width, gi.chartLeft, gi.chartRight, xfam), lbl = rows[n - 1].label;
+        return measure(lbl, xf, false, xfam) <= cap || !!fit(lbl, cap, xf, xfam);
     };
     // Desktop fix round 1 (owner, 2026-11-22: "the value axis prints no numbers" at 760x400 under K units): the value ticks
     // no longer wait for gap labels. Their room is a tick count whose labels fit (40% of the width) and the last period's
@@ -455,61 +503,98 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // yields only where both tests say it costs a label.
     const cost = (slide: boolean) => geometry(true, ticksRoom, quota, slide).labels.length < geometry(false, ticksRoom, quota, slide).labels.length;
     const axisCost = !band || !cost(false) || !cost(true);
-    const axisRoomAll = axisRoom && n > 0 && capOk(axisOnly) && axisCost && (lastFits(true) || !bareLast);
+    const axisRoomAll = c.xShow && axisRoom && n > 0 && capOk(axisOnly) && axisCost && (lastFits(true) || !bareLast);
     let periodAxis = axisRoomAll, ticksOn = ticksRoom;
     let g = geometry(periodAxis, ticksOn);
     // Both rooms hold but the pair, at the ticks' own column, costs the last period's label: the axis keeps its place.
     if (periodAxis && ticksOn && !capOk(g)) { ticksOn = false; g = geometry(true, false); }
-    const bottom = periodAxis ? height - lineH - gap : height - 4;
+    const bottom = periodAxis ? height - xLineH - gap : height - 4;
     const want = Math.max(2, Math.min(8, Math.floor((bottom - top) / (lineH * 2.2)) + 1));
-    const { ticks, step } = niceTicks(lo, hi, ticksOn ? (allowed.filter(k => k <= want).pop() ?? allowed[0]) : want);
+    const nice = niceTicks(lo, hi, ticksOn ? (allowed.filter(k => k <= want).pop() ?? allowed[0]) : want);
+    // Card #1184 (G2): a typed bound is the axis's end exactly; ticks outside it are not drawn.
+    const d0 = c.yStart ?? nice.ticks[0], d1 = c.yEnd ?? nice.ticks[nice.ticks.length - 1];
+    const ticks = c.yStart === null && c.yEnd === null ? nice.ticks : nice.ticks.filter(t => t >= d0 - Math.abs(nice.step) * 1e-9 && t <= d1 + Math.abs(nice.step) * 1e-9);
+    const step = nice.step;
     const tickLabels = refAxis.ticks(ticks, step);
-    const y = linear(ticks[0], ticks[ticks.length - 1], bottom, top);
+    const y = c.invert ? linear(d0, d1, top, bottom) : linear(d0, d1, bottom, top);
     let lastAt: PlotPlan["last"] = null;
-    if (lastText !== null && lastVm && lastFits(periodAxis) && last.actual !== null) {
+    if (lastText !== null && lastVm && lastFits(periodAxis) && last.actual !== null && !invalid && last.actual >= d0 && last.actual <= d1) {
         const yy = Math.min(Math.max(y(last.actual) + font * .35, lastFloor()), lastLimit(periodAxis) - lastVm.descent);
         lastAt = { text: lastText, x: g.chartRight + 6, y: yy, w: lastW };
     }
     return { width, height, columns, font, lineH, n, tight, band, bandBottom: band ? bandBottom0 : 0, bandY: Math.ceil(font * .95) + 1, top, bottom,
         periodAxis, axisRoom, ticks, step, tickText: ticks.map((t, i) => ticksOn ? tickLabels[i] : ""),
+        labelRoom, along: c.along && labelRoom ? order.slice(0, quota) : [], xf, xfam, yf, yfam, clip: c.yStart !== null || c.yEnd !== null, invalid, domain: [d0, d1],
         chartLeft: g.chartLeft, chartRight: g.chartRight, cell: g.cell, x: g.x, y, labels: g.labels, last: lastAt };
 }
 
 /** The widest a period label may be drawn (an ellipsis past it). */
-function periodCap(rows: PaintedRow[], font: number, width: number, chartLeft: number, chartRight: number): number {
-    return Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), widestLabel(rows, font)));
+function periodCap(rows: PaintedRow[], font: number, width: number, chartLeft: number, chartRight: number, fam = FAM): number {
+    return Math.max(30, Math.min(Math.max((chartRight - chartLeft) / 3, (width - 4) / 2), widestLabel(rows, font, fam)));
 }
 /** Fix round 14, F2: the widest period label of a row set, measured once per rows array and font (the plan tests the
  *  cap for several geometries, and each test measured every label of up to 1,000 rows again). Same number. */
-const widestLabels = new WeakMap<PaintedRow[], { font: number; w: number }>();
-function widestLabel(rows: PaintedRow[], font: number): number {
+const widestLabels = new WeakMap<PaintedRow[], { font: number; w: number; fam: string }>();
+function widestLabel(rows: PaintedRow[], font: number, fam = FAM): number {
     const kept = widestLabels.get(rows);
-    if (kept && kept.font === font) return kept.w;
-    const w = Math.max(...rows.map(r => measure(r.label, font)));
-    widestLabels.set(rows, { font, w });
+    if (kept && kept.font === font && kept.fam === fam) return kept.w;
+    const w = Math.max(...rows.map(r => measure(r.label, font, false, fam)));
+    widestLabels.set(rows, { font, w, fam });
     return w;
+}
+let clipSeq = 0;
+/** Card #1184 (G3): a point marker. A circle is drawn exactly as 1.0.0.1 drew it; square and diamond have the same area
+ *  as the circle of radius r, so a shape change never reads as a size change. */
+function marker(parent: Element, shape: ChartOpts["markerShape"], cx: number, cy: number, r: number, attrs: Record<string, string | number>): SVGElement {
+    if (shape === "circle") return node(parent, "circle", { cx, cy, r, ...attrs });
+    const h = r * Math.sqrt(Math.PI) / 2;
+    if (shape === "square") return node(parent, "rect", { x: cx - h, y: cy - h, width: 2 * h, height: 2 * h, ...attrs });
+    const d = h * Math.SQRT2;
+    return node(parent, "polygon", { points: `${cx},${cy - d} ${cx + d},${cy} ${cx},${cy + d} ${cx - d},${cy}`, ...attrs });
 }
 /** One painting of a Lines or Columns plot from its plan. */
 function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan): void {
-    const { width, height, columns, font, n, tight, top, bottom, periodAxis, ticks, tickText, chartLeft, chartRight, cell, x, y } = q;
+    const { width, height, columns, font, n, tight, top, bottom, periodAxis, ticks, tickText, chartLeft, chartRight, cell, x, y, xf, yf } = q;
+    const c = p.chart ?? DEFAULT_CHART;
     const svg = node(parent, "svg", { width, height, role: "group", "aria-label": p.text("accessible") });
+    // Card #1184 (G2): a Start not below End plots nothing; the reason is drawn where the chart would be, never a blank plot.
+    if (q.invalid) {
+        const lines = [p.text("rangeInvalid"), p.text("rangeInvalidFix")];
+        lines.forEach((t, k) => label(svg, t, width / 2, height / 2 + (k - .5) * Math.ceil(font * 1.4) + font * .35,
+            { cls: "fg-range-invalid", color: p.textInk, font, anchor: "middle", maxWidth: width - 8, bounds: [2, width - 2] }));
+        svg.setAttribute("aria-label", `${p.text("rangeInvalid")} ${p.text("rangeInvalidFix")}`);
+        return;
+    }
     const placer = new Placer();
+    // Card #1184 (G2): with a typed bound the marks are clipped at the plot's top and bottom edges.
+    let layer: SVGElement = svg;
+    if (q.clip) {
+        const id = `fg-clip-${++clipSeq}`;
+        const cp = node(node(svg, "defs"), "clipPath", { id });
+        node(cp, "rect", { x: 0, y: top, width, height: Math.max(0, bottom - top) });
+        layer = node(svg, "g", { "clip-path": `url(#${id})`, class: "fg-marks" });
+    }
     const tickOrder = ticks.map((t, i) => i).sort((a, b) => Number(ticks[b] === 0) - Number(ticks[a] === 0));
     // Fix round 11, R1: where the period axis is drawn, a value tick label never reaches into the period labels' line
     // (1 px clear), so the axis the plan chose is the axis painted.
-    const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(font * .3)), tickFloor = periodAxis ? periodY - font * .95 - 1 : height;
+    const periodY = height - Math.max(tight ? 4 : 6, Math.ceil(xf * .3)), tickFloor = periodAxis ? periodY - xf * .95 - 1 : height;
+    const gridAttrs: Record<string, string | number> = { stroke: c.gridColor ?? p.grid, "stroke-dasharray": c.gridDash, class: "fg-grid" };
+    if (c.gridWidth !== 1) gridAttrs["stroke-width"] = c.gridWidth;
+    if (c.gridOpacity !== 1) gridAttrs["stroke-opacity"] = c.gridOpacity;
+    const yFamily = c.yFamily ?? undefined, xFamily = c.xFamily ?? undefined;
     for (const i of tickOrder) {
         const yy = y(ticks[i]);
-        if (ticks[i] !== 0) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-grid" });
-        if (tickText[i] && yy + font * .35 - font * .95 >= 0 && yy + font * .35 + font * .3 <= tickFloor) label(svg, tickText[i], chartLeft - 6, yy + font * .35, { cls: "fg-tick", color: p.textMuted, font, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
+        if (ticks[i] !== 0 && c.gridShow) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: yy, y2: yy, ...gridAttrs });
+        if (tickText[i] && yy + yf * .35 - yf * .95 >= 0 && yy + yf * .35 + yf * .3 <= tickFloor) label(svg, tickText[i], chartLeft - 6, yy + yf * .35, { cls: "fg-tick", color: c.yColor ?? p.textMuted, font: yf, family: yFamily, anchor: "end", placer, bounds: [0, chartLeft - 4] })?.setAttribute("data-v", String(ticks[i]));
     }
-    node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
+    const zeroIn = !q.clip || (0 >= q.domain[0] && 0 <= q.domain[1]);
+    if (zeroIn) node(svg, "line", { x1: chartLeft, x2: chartRight, y1: y(0), y2: y(0), stroke: columns ? p.forecast : p.grid, "stroke-width": columns ? 1.5 : 1, class: "fg-zero" });
     // Fix round 11, R1: the band labels are settled before anything else is placed, so no caption or axis label can take
     // their room; they are drawn last, above the marks.
     const bandBox = (b: BandLabel): Box => ({ l: b.l, t: q.bandY - font * .95, r: b.r, b: q.bandY + font * .3 });
     for (const b of q.labels) placer.add(bandBox(b));
     const barWidth = Math.max(.5, cell * .7);
-    if (columns) {
+    if (columns && zeroIn) {
         // Item 7 (fix round 3): the caption is drawn before the bars, so it must not sit where a bar will paint
         // over it. Candidates: above the zero line at the left, then right, then below it left, right; a box
         // that meets any bar (1 px pad) is rejected; with no free spot the caption is omitted (the legend and
@@ -541,7 +626,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     // Period axis: the last period always first, then every stride-th period back from it.
     // A short label (e.g. "MMM yyyy") is never cut to a stub: the cap is a third of the plot or half the
     // visual, whichever is wider; fewer labels are drawn instead (item 8 follow-up).
-    const maxLabel = periodCap(rows, font, width, chartLeft, chartRight);
+    const maxLabel = periodCap(rows, xf, width, chartLeft, chartRight, q.xfam);
     const stride = Math.max(1, Math.ceil((maxLabel + 10) / Math.max(1e-9, cell)));
     // Fix round 6, item 12: the baseline sits far enough up for the em box's descent (font * .3, as every label box), so a
     // large font's period label no longer runs up to 1 px past the svg's bottom edge.
@@ -552,7 +637,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     for (let i = n - 1; periodAxis && i >= 0; i -= stride) order.push(i);
     if (periodAxis && n > 1 && order[order.length - 1] !== 0) order.splice(1, 0, 0);
     for (const i of order) {
-        const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: p.textMuted, font, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
+        const el = label(svg, rows[i].label, x(i), periodY, { cls: "fg-period", color: c.xColor ?? p.textMuted, font: xf, family: xFamily, anchor: "middle", maxWidth: maxLabel, placer, bounds: [0, width] });
         if (el) periods.push([i, el]);
     }
     periods.sort((a, b) => a[0] - b[0]).forEach(([, el]) => svg.appendChild(el)); // placed by priority, kept in reading order
@@ -562,13 +647,38 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
         // applySelection), and outside high contrast a span is also split at its midpoint, so each period owns the shading
         // from half-way to its left neighbour to half-way to its right one. High contrast draws the shading as a dashed
         // outline, where a midpoint cut would draw an edge that is not there; there a piece belongs to its colour's period.
+        // Card #1184 (G2, Neil 2026-12-10): area fills first, so the gap shading and the lines are drawn over them.
+        const base = Math.min(Math.max(0, Math.min(q.domain[0], q.domain[1])), Math.max(q.domain[0], q.domain[1]));
+        for (const key of ["forecast", "actual"] as const) {
+            const fill = key === "actual" ? c.actualArea : c.forecastArea;
+            if (!fill || fill.opacity <= 0) continue;
+            let paint = fill.color;
+            if (fill.gradient) {
+                const id = `fg-area-${++clipSeq}`;
+                const g = node(node(layer, "defs"), "linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: top, y2: y(base) });
+                node(g, "stop", { offset: 0, "stop-color": fill.color, "stop-opacity": 1 });
+                node(g, "stop", { offset: 1, "stop-color": fill.color, "stop-opacity": 0 });
+                paint = `url(#${id})`;
+            }
+            let run: number[] = [];
+            const flush = () => {
+                if (run.length) {
+                    const pts = run.map(i => `${x(i)},${y(rows[i][key] as number)}`);
+                    pts.push(`${x(run[run.length - 1])},${y(base)}`, `${x(run[0])},${y(base)}`);
+                    node(layer, "polygon", { points: pts.join(" "), fill: paint, "fill-opacity": fill.opacity, class: `fg-area fg-${key}-area` });
+                }
+                run = [];
+            };
+            rows.forEach((r, i) => { if (r[key] === null) flush(); else run.push(i); });
+            flush();
+        }
         for (let i = 1; i < n; i++) {
             const a = rows[i - 1], b = rows[i];
             if (a.actual === null || a.forecast === null || b.actual === null || b.forecast === null) continue;
             const m = Math.max(Math.abs(a.actual), Math.abs(a.forecast), Math.abs(b.actual), Math.abs(b.forecast)) || 1;
             const da = a.actual / m - a.forecast / m, db = b.actual / m - b.forecast / m;
-            const polygon = (points: number[][], row: GapRow, owner: number) => node(svg, "polygon", {
-                points: points.map(pt => pt.join(",")).join(" "), fill: p.color(row), "fill-opacity": p.hc ? 0 : connect ? .3 : p.shadeAlpha(row),
+            const polygon = (points: number[][], row: GapRow, owner: number) => node(layer, "polygon", {
+                points: points.map(pt => pt.join(",")).join(" "), fill: p.color(row), "fill-opacity": p.hc ? 0 : c.shadeOpacity ?? (connect ? .3 : p.shadeAlpha(row)),
                 stroke: p.hc ? p.color(row) : "none", "stroke-dasharray": p.hc ? "2 3" : "none", class: "fg-shade", "data-row": owner
             });
             const cross = da * db < 0 ? Math.abs(da) / (Math.abs(da) + Math.abs(db)) : -1;
@@ -587,7 +697,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
         }
         if (connect) rows.forEach((r, i) => {
             if (r.actual === null || r.forecast === null || r.actual === r.forecast) return;
-            node(svg, "line", { x1: x(i), x2: x(i), y1: y(r.actual), y2: y(r.forecast), stroke: p.color(r), "stroke-width": 1.5, class: "fg-gap-tick", "data-row": i });
+            node(layer, "line", { x1: x(i), x2: x(i), y1: y(r.actual), y2: y(r.forecast), stroke: p.color(r), "stroke-width": 1.5, class: "fg-gap-tick", "data-row": i });
         });
         for (const key of ["forecast", "actual"] as const) {
             let path = "", open = false;
@@ -596,12 +706,12 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
                 if (value === null) { open = false; return; }
                 path += `${open ? "L" : "M"}${x(i)},${y(value)} `; open = true;
             });
-            node(svg, "path", { d: path, fill: "none", stroke: p[key], "stroke-width": key === "actual" ? 2 : 1.6,
-                "stroke-dasharray": key === "forecast" ? "4 3" : "none", class: `fg-${key}-line` });
+            node(layer, "path", { d: path, fill: "none", stroke: p[key], "stroke-width": key === "actual" ? c.actualWidth : c.forecastWidth,
+                "stroke-dasharray": key === "forecast" ? c.forecastDash : "none", class: `fg-${key}-line` });
         }
     }
     rows.forEach((r, i) => {
-        const group = node(svg, "g");
+        const group = node(layer, "g");
         const left = x(i) - cell / 2;
         node(group, "rect", { x: Math.max(0, left), y: top, width: Math.max(1, Math.min(cell, width - Math.max(0, left))),
             height: bottom - top, fill: p.surface, "fill-opacity": 0, class: "fg-hit" });
@@ -612,8 +722,11 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
                 rx: barWidth > 6 ? 1.5 : 0, fill: hollow ? p.surface : p.color(r), "fill-opacity": p.hc || hollow ? 1 : .9,
                 stroke: hollow ? p.color(r) : p.hc ? p.ink : "none", "stroke-width": hollow ? 1.5 : 1, class: "fg-bar" });
         }
-        if (!columns && r.forecast !== null && isolated(i, "forecast")) node(group, "circle", { cx: x(i), cy: y(r.forecast), r: 3, fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
-        if (!columns && r.actual !== null && (n <= (chartRight - chartLeft) / 3 || isolated(i, "actual"))) node(group, "circle", { cx: x(i), cy: y(r.actual), r: 2.5, fill: p.actual });
+        // Card #1184 (G2/G3): Markers per series (Auto is the 1.0.0.1 rule), shape and size. An isolated point keeps its marker.
+        if (!columns && r.forecast !== null && (c.forecastMarkers === "on" || isolated(i, "forecast")))
+            marker(group, c.markerShape, x(i), y(r.forecast), c.markerSize ?? 3, { fill: p.surface, stroke: p.forecast, "stroke-width": 1.6, class: "fg-forecast-dot" });
+        if (!columns && r.actual !== null && (c.actualMarkers === "on" || (c.actualMarkers === "auto" && n <= (chartRight - chartLeft) / 3) || isolated(i, "actual")))
+            marker(group, c.markerShape, x(i), y(r.actual), c.markerSize ?? 2.5, { fill: p.actual });
         // Item 4 (fix round 3): the highlighted last Actual dot lives inside its own row's bound group, so a
         // click, hover or context menu on it carries that row's identity. The last group is painted last.
         if (lastDot && i === n - 1) node(group, "circle", { cx: lastDot[1], cy: lastDot[2], r: 4, fill: lastDot[0], stroke: p.surface, "stroke-width": 1.5, class: "fg-last-dot" });
@@ -628,6 +741,42 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
         el.setAttribute("data-row", String(b.i));
         labelTarget(svg, el, b.i, p.surface);
     }
+    // Card #1184 (G2): Along the lines. Each label in the quota stands just outside its gap (above the upper mark, or below
+    // the lower one when there is no room above), else it is left out: never on another label, an axis label, the last
+    // value, a line or a bar. The quota and its order are the band's (largest gap first), so density means the same.
+    if (q.along.length) {
+        const lastBox = q.last ? { l: q.last.x, t: q.last.y - font * .95, r: q.last.x + q.last.w, b: q.last.y + font * .3 } : null;
+        if (lastBox) placer.add(lastBox);
+        const segs = new XIndex<[number, number, number, number]>();
+        if (columns) rows.forEach((r, i) => { if (r.gap !== null) { const yy = y(r.gap), zy = y(0); segs.add([x(i) - barWidth / 2, Math.min(yy, zy), x(i) + barWidth / 2, Math.max(yy, zy)], x(i) - barWidth / 2, x(i) + barWidth / 2); } });
+        else for (const key of ["actual", "forecast"] as const) for (let i = 1; i < n; i++) {
+            const a = rows[i - 1][key], b = rows[i][key];
+            if (a !== null && b !== null) segs.add([x(i - 1), y(a), x(i), y(b)], x(i - 1), x(i));
+        }
+        const hits = (b: Box) => b.t < top - .5 || b.b > bottom + .5 || segs.some(b.l, b.r, s => columns
+            ? Math.min(s[2], b.r + 1) - Math.max(s[0], b.l - 1) > 0 && Math.min(s[3], b.b + 1) - Math.max(s[1], b.t - 1) > 0
+            : segmentHitsBox(s[0], s[1], s[2], s[3], { l: b.l - 1, t: b.t - 1, r: b.r + 1, b: b.b + 1 }));
+        for (const cnd of q.along) {
+            const r = rows[cnd.i];
+            const ends = columns ? [y(r.gap as number), y(0)] : [y(r.actual as number), y(r.forecast as number)];
+            const hiY = Math.min(...ends), loY = Math.max(...ends);
+            const above = hiY - 4, below = loY + font * .95 + 4;
+            // The side of the mark that leads (Actual in Lines, the bar's end in Columns) first, the other second.
+            const lead = ends[0] <= ends[1] ? [above, below] : [below, above];
+            const spec = { cls: columns ? "fg-value fg-along" : "fg-gaplabel fg-along", color: columns ? p.textInk : p.textColor(r), font, bold: true,
+                anchor: "middle" as const, numeric: true, bounds: [chartLeft, width] as [number, number], avoid: hits };
+            for (const yy of lead) {
+                const at = layout(cnd.text, x(cnd.i), yy, spec);
+                if (!at || !placer.free(at.box)) continue;
+                const el = draw(svg, cnd.text, at, { ...spec, placer });
+                if (!el) continue;
+                el.setAttribute("data-row", String(cnd.i));
+                el.setAttribute("data-pos", yy === above ? "above" : "below");
+                labelTarget(svg, el, cnd.i, p.surface);
+                break;
+            }
+        }
+    }
     if (q.last) {
         const el = draw(svg, q.last.text, { shown: q.last.text, x: q.last.x, y: q.last.y, box: { l: q.last.x, t: q.last.y - font * .95, r: q.last.x + q.last.w, b: q.last.y + font * .3 } },
             { cls: "fg-last", color: p.textInk, font, bold: true, anchor: "start" });
@@ -638,14 +787,14 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     }
 }
 
-export type CompleteOptions = Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text" | "density" | "labelLast">;
+export type CompleteOptions = Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text" | "density" | "labelLast" | "chart">;
 /** Fix round 11, R3: true where a plot of this size is complete, so the summary may take its expanded form there. Rows:
  *  rowsComplete. Columns and Lines: the plot has its label band and room for its period axis (R1: the labels and the last
  *  value no longer depend on the height once the band is drawn, so a plot with both shows all a taller one does). */
 export function plotComplete(style: string, rows: PaintedRow[], o: CompleteOptions): boolean {
     if (style === "rows") return rowsComplete(rows, o);
     const q = plotPlan(rows, { ...o, style });
-    return q.band && q.axisRoom;
+    return q.labelRoom && q.axisRoom;
 }
 export type CountOptions = CompleteOptions & { style: string; scrollbar: number };
 /** Fix round 11, R4 (the round 10 fix 4 dry run, re-applied): what a plot of this size shows, without painting.
@@ -663,7 +812,7 @@ export function plotCounts(rows: PaintedRow[], o: CountOptions): { counts: numbe
         return { counts: [whole, q.headH ? cols : 0, whole * cols, q.footH ? 1 : 0], complete: q.footH > 0, need: L.need, scroll: q.scroll, cols };
     }
     const q = plotPlan(rows, o);
-    return { counts: [q.labels.length, q.last ? 1 : 0, q.periodAxis ? 1 : 0, q.band ? 1 : 0], complete: q.band && q.axisRoom, need: plotShort(o.width), scroll: false, cols: 0 };
+    return { counts: [q.labels.length + q.along.length, q.last ? 1 : 0, q.periodAxis ? 1 : 0, q.labelRoom ? 1 : 0], complete: q.labelRoom && q.axisRoom, need: plotShort(o.width), scroll: false, cols: 0 };
 }
 /** Fix round 10, fix 3: true where a Rows plot of this size draws every row whole (no scroller) with its column headings,
  *  its scale and Miss (wherever Miss fits the width). The visual uses the expanded summary on a Rows card only where the

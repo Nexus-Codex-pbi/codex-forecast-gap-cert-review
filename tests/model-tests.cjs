@@ -44,7 +44,7 @@ function check(text) {
         // Named expectations written by hand, independent of the Fraction oracle.
         if(c.expectBias!==undefined && (typeof result.bias!=="number" || Math.abs(result.bias-c.expectBias)>1e-12))
             failures.push(`${c.name}.bias: ${result.bias} != hand-computed ${c.expectBias}`);
-        if(!failure) for(const k of ["mape","bias"]) if(typeof expected[i][k]==="number"){const u=ulps(result[k],expected[i][k]); if(u>worstUlps)worstUlps=u;}
+        if(!failure) for(const k of ["mape","bias","wape"]) if(typeof expected[i][k]==="number"){const u=ulps(result[k],expected[i][k]); if(u>worstUlps)worstUlps=u;}
     });
     return failures;
 }
@@ -59,7 +59,7 @@ if(failures.length){
     console.log(`MODEL ${cases.length-failing}/${cases.length} independent fixtures passed; ${failures.length} mismatches`);
     process.exit(1);
 }
-console.log(`MODEL ${cases.length}/${cases.length} independent fixtures passed; worst mape/bias distance ${worstUlps} ulps (tolerance 2)`);
+console.log(`MODEL ${cases.length}/${cases.length} independent fixtures passed; worst mape/bias/wape distance ${worstUlps} ulps (tolerance 2)`);
 if(process.argv.includes("--mutations")){
     const mutations=[
         ["gap-sign","a - f : null","f - a : null"],

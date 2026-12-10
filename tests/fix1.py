@@ -445,7 +445,8 @@ def low_keys(page):
     caps = (ROOT / "capabilities.json").read_text()
     # titleSettings_titleFont is composed at runtime (settings.ts builds `${card.name}_${node.name}` for the
     # shared FontControl composite), so a literal search cannot see it.
-    runtime = {"titleSettings_titleFont"}
+    # Card #1184 (G2): the Summary, X axis and Y axis font composites are composed the same way.
+    runtime = {"titleSettings_titleFont", "summary_headlineFont", "summary_subFont", "xAxis_font", "yAxis_font"}
     unused = [k for k in resources if k not in runtime and f'"{k}"' not in source and f'"{k}"' not in caps and f"`{k}`" not in source]
     assert not unused, unused
     used = set(re.findall(r'(?:this\.t|p\.text)\("([A-Za-z]+)"', source))
@@ -470,11 +471,12 @@ def drawn_lead(page):
           const lead=s.querySelector('.fg-lead-value'); if(!lead)return null;
           const others=[...s.querySelectorAll('strong, span')].filter(e=>e!==lead&&!lead.contains(e)&&e.textContent.trim());
           return {lead:parseFloat(getComputedStyle(lead).fontSize),text:lead.parentElement.textContent,others:others.map(e=>parseFloat(getComputedStyle(e).fontSize))};}""")
-        assert sizes and "MAPE" in sizes["text"], (style, sizes)
+        # Card #1184 (G2, Neil 2026-12-10): the headline reads "Avg. forecast error", MAPE named in its tooltip.
+        assert sizes and "Avg. forecast error" in sizes["text"], (style, sizes)
         assert all(sizes["lead"] > o for o in sizes["others"]), (style, sizes)
-        assert "forecast ran low" in inner(page, ".fg-summary"), style
+        assert "Forecast ran low by" in inner(page, ".fg-summary"), style
     mount(page, cfg("columns"))
-    assert "forecast ran low" in inner(page, ".fg-summary")
+    assert "Forecast ran low by" in inner(page, ".fg-summary")
 
 
 @check("DRAWN-nice-ticks")
@@ -561,9 +563,9 @@ def mut_padding(page):
 def mut_showbias(page):
     mount(page, cfg(objects={"comparison": {"showBias": False}}))
     s = inner(page, ".fg-summary")
-    assert "Bias" not in s and "bias" not in s, s
+    assert "Bias" not in s and "bias" not in s and "ran low" not in s, s
     mount(page, cfg())
-    assert "Bias" in inner(page, ".fg-summary")
+    assert "Forecast ran low by" in inner(page, ".fg-summary")
 
 
 @check("MUT-label-last")

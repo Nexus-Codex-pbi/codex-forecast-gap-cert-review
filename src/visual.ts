@@ -3,7 +3,7 @@ import "./../style/visual.less";
 import { Settings, bound } from "./settings";
 import { PaneFormattingService } from "./paneLayout";
 import { compute, GapRow } from "./model";
-import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
+import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions, ChartOpts, MarkerMode } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
 import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk, neonColorFor, flareHexFor } from "./shared/codexThemeSettings";
@@ -431,10 +431,18 @@ export class Visual implements IVisual {
             const actualText = exact(actualFormat), forecastText = exact(forecastFormat);
             const units = String(s.comparison.displayUnits.value?.value ?? "auto");
             const fmtDigits = actualFormat.positive.fracMin;
+            // Card #1184 (G2): an option that only matters once saved (a font, a colour, a typed bound, decimals) is read from
+            // the report's saved objects, so a report that never set it renders exactly as 1.0.0.1 did.
+            const objs: powerbi.DataViewObjects = dv.metadata.objects ?? {};
+            const saved = (o: string, k: string) => objs[o]?.[k] !== undefined && objs[o]?.[k] !== null;
+            const num = (o: string, k: string, v: unknown) => saved(o, k) && typeof v === "number" && Number.isFinite(v) ? v : null;
+            const yDecimals = num("yAxis", "decimals", s.yAxis.decimals.value);
             const axis = (maxAbs: number, step: number) => {
                 const u = chooseUnits(units, maxAbs, !actualFormat.unitsAllowed, k => this.t(k));
                 const stepDigits = decimalsFor(step * Math.pow(10, actualFormat.shift) / u.divisor);
-                const ticks = (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0);
+                const fixed = yDecimals === null ? -1 : Math.round(bound(yDecimals, 0, 0, 9));
+                const ticks = fixed < 0 ? (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0) :
+                    (values: number[]) => values.map(t => actualFormat.text(t, { digits: [fixed, fixed], divisor: u.divisor, unit: u.suffix, mode: "plain", compact: true }));
                 const short: [number, number] = [0, Math.min(3, stepDigits + 1)];
                 // Desktop fix round 1 (owner ruling 2026-11-22): the last value and the gap labels are in-plot text, compact
                 // under display units ("$62.01K", "+$12.5K", "($18K)"); tooltips and accessible names keep 2 decimals.
@@ -483,17 +491,71 @@ export class Visual implements IVisual {
             const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
             // Fix round 5, item 6: Label density governs Lines and Columns gap labels only; Rows always shows its Gap column.
             s.comparison.labelDensity.visible = style !== "rows";
+            // ---- Card #1184 (G2): Summary, Lines, X axis, Y axis, Gridlines, gap label position ----
+            const plotted = style !== "rows";
+            s.comparison.labelPosition.visible = plotted;
+            s.lines.visible = style === "lines";
+            s.xAxis.visible = s.yAxis.visible = s.gridlines.visible = plotted;
+            const labelFont = bound(s.comparison.fontSize.value, 12, 9, 24);
+            // An axis font size that was never saved follows Label font size, and the pane shows the size in use.
+            if (!saved("xAxis", "fontSize")) s.xAxis.fontSize.value = labelFont;
+            if (!saved("yAxis", "fontSize")) s.yAxis.fontSize.value = labelFont;
+            const opacityOf = (transparency: number) => Math.round(1000 - transparency * 10) / 1000;
+            const pick = (sl: { value?: { value?: powerbi.EnumMemberValue } }, d: string) => String(sl.value?.value ?? d);
+            const userColor = (o: string, k: string, sl: { value: { value: string } }) => !hc && saved(o, k) && sl.value?.value ? sl.value.value : null;
+            const family = (o: string, k: string, v: string) => saved(o, k) && v ? v : null;
+            const marks3 = (v: string): MarkerMode => v === "on" || v === "off" ? v : "auto";
+            const shape = pick(s.lines.markerShape, "circle");
+            const area = (key: "actual" | "forecast", base: string) => !hc && s.lines[`${key}Area`].value === true ? {
+                color: userColor("lines", `${key}AreaColor`, s.lines[`${key}AreaColor`]) ?? base,
+                opacity: opacityOf(bound(s.lines[`${key}AreaTransparency`].value, 80, 0, 100)),
+                gradient: s.lines[`${key}AreaGradient`].value === true } : null;
+            const chart: ChartOpts = {
+                actualWidth: style === "lines" ? bound(s.lines.actualWidth.value, 2, .5, 10) : 2,
+                forecastWidth: style === "lines" ? bound(s.lines.forecastWidth.value, 1.6, .5, 10) : 1.6,
+                forecastDash: ({ dashed: "4 3", solid: "none", dotted: "1.5 3" } as Record<string, string>)[pick(s.lines.forecastStyle, "dashed")] ?? "4 3",
+                actualMarkers: marks3(pick(s.lines.actualMarkers, "auto")), forecastMarkers: marks3(pick(s.lines.forecastMarkers, "auto")),
+                markerShape: shape === "square" || shape === "diamond" ? shape : "circle",
+                markerSize: num("lines", "markerSize", s.lines.markerSize.value) === null ? null : bound(s.lines.markerSize.value, 3, 1, 10),
+                xShow: s.xAxis.show.value !== false, xFont: saved("xAxis", "fontSize") ? bound(s.xAxis.fontSize.value, 12, 6, 40) : null,
+                xFamily: family("xAxis", "fontFamily", s.xAxis.fontFamily.value), xColor: userColor("xAxis", "color", s.xAxis.color),
+                yShow: s.yAxis.show.value !== false, yFont: saved("yAxis", "fontSize") ? bound(s.yAxis.fontSize.value, 12, 6, 40) : null,
+                yFamily: family("yAxis", "fontFamily", s.yAxis.fontFamily.value), yColor: userColor("yAxis", "color", s.yAxis.color),
+                yStart: num("yAxis", "start", s.yAxis.start.value), yEnd: num("yAxis", "end", s.yAxis.end.value), invert: s.yAxis.invert.value === true,
+                gridShow: s.gridlines.show.value !== false, gridColor: userColor("gridlines", "color", s.gridlines.color),
+                gridWidth: bound(s.gridlines.width.value, 1, .5, 4),
+                gridDash: ({ dashed: "2 4", solid: "none", dotted: "1 3" } as Record<string, string>)[pick(s.gridlines.style, "dashed")] ?? "2 4",
+                gridOpacity: opacityOf(bound(s.gridlines.transparency.value, 0, 0, 100)),
+                along: pick(s.comparison.labelPosition, "top") === "along",
+                actualArea: style === "lines" ? area("actual", colors.actual) : null,
+                forecastArea: style === "lines" ? area("forecast", colors.forecast) : null,
+                shadeOpacity: style === "lines" && saved("lines", "gapTransparency") ? opacityOf(bound(s.lines.gapTransparency.value, 70, 0, 100)) : null
+            };
+            // The headline measure: MAPE (1.0.0.1) or WAPE = sum |A - F| / sum |A|.
+            const wape = pick(s.summary.metric, "mape") === "wape";
+            const errValue = wape ? model.wape : model.mape;
+            const errLabel = this.t(wape ? "wapeHeadline" : "mapeHeadline"), errDef = this.t(wape ? "wapeDefinition" : "mapeDefinition");
+            const absBias = model.bias === null ? null : Math.abs(model.bias);
+            const styleText = (els: HTMLElement[], o: "headline" | "sub") => {
+                const fam = family("summary", `${o}FontFamily`, s.summary[`${o}FontFamily`].value);
+                const size = num("summary", `${o}FontSize`, s.summary[`${o}FontSize`].value);
+                const color = userColor("summary", `${o}Color`, s.summary[`${o}Color`]);
+                for (const el of els) {
+                    if (fam) el.style.fontFamily = fam;
+                    if (size !== null) el.style.fontSize = `${bound(size, 12, 6, 48)}px`;
+                    if (saved("summary", `${o}Bold`)) el.style.fontWeight = s.summary[`${o}Bold`].value ? "700" : "400";
+                    if (color) el.style.color = color;
+                }
+            };
 
             // ---- summary: MAPE leads, bias reads as a phrase (drawn look) ----
             const summary = document.createElement("div"); summary.className = "fg-summary"; content.appendChild(summary);
             const span = (parent: HTMLElement, cls: string, text: string, tag = "span") => {
                 const el = document.createElement(tag); el.className = cls; el.textContent = text; parent.appendChild(el); return el;
             };
-            const phrase = model.bias === null ? "" : model.bias > 0 ? this.t("ranHigh") : model.bias < 0 ? this.t("ranLow") : this.t("onTarget");
             const biasDef = this.t("biasDefinition");
             const showBias = s.comparison.showBias.value !== false;
             let sub: HTMLElement | undefined;
-            const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
             // Fix round 11, R3: built again in the compact form where the expanded one would leave an incomplete plot.
             const buildSummary = () => {
                 summary.replaceChildren(); summary.className = "fg-summary"; sub = undefined;
@@ -504,20 +566,26 @@ export class Visual implements IVisual {
                         span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
                         return el;
                     };
-                    metric(this.t("mape"), pct1(model.mape));
-                    if (showBias) metric(phrase ? this.t("biasLabel", phrase) : this.t("bias"), biasPct(model.bias), "fg-bias").title = biasDef;
+                    metric(errLabel, pct1(errValue)).title = errDef;
+                    // Card #1184 (G2): "Forecast ran high by" 3.2%.
+                    if (showBias) metric(model.bias === null ? this.t("bias") : model.bias > 0 ? this.t("biasRanHighLabel") : model.bias < 0 ? this.t("biasRanLowLabel") : this.t("biasOnTarget"),
+                        model.bias === null ? biasPct(model.bias) : pct1(absBias), "fg-bias").title = biasDef;
                     metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
                 } else {
                     summary.classList.add("fg-leadline");
-                    span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
+                    span(summary, "fg-lead-value", `${errLabel} ${pct1(errValue)}`, "strong").title = errDef;
                     sub = span(summary, "fg-sub", "", "div");
                     if (showBias) {
-                        const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
-                            compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
+                        // Card #1184 (G2): "Forecast ran high by 3.2%" ("Ran high by 3.2%" compact).
+                        const b = span(sub, "fg-bias", model.bias === null ? `${this.t("bias")} ${biasPct(model.bias)}` :
+                            this.t(model.bias > 0 ? (compact ? "biasRanHighShort" : "biasRanHigh") : model.bias < 0 ? (compact ? "biasRanLowShort" : "biasRanLow") :
+                                compact ? "biasOnTargetShort" : "biasOnTarget", pct1(absBias)));
                         b.title = biasDef;
                     }
                     if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
                 }
+                styleText(Array.from(summary.querySelectorAll<HTMLElement>(".fg-lead-value, .fg-metric-value")), "headline");
+                styleText(Array.from(summary.querySelectorAll<HTMLElement>(".fg-sub, .fg-metric-label")), "sub");
             };
             buildSummary();
             // Item 4: at compact sizes the notices fold into one marker on the summary line; every notice
@@ -560,6 +628,21 @@ export class Visual implements IVisual {
                 }
             }
             const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
+            // Card #1184 (G2): axis titles, outside the svg: the X title under the plot (the plot box is that much shorter),
+            // the Y title in a column at the plot's left (the svg that much narrower). Each in its axis's font and colour.
+            const axisTitle = (cls: string, text: string, fam: string | null, size: number, color: string | null) => {
+                const el = document.createElement("div"); el.className = `fg-axis-title ${cls}`; el.textContent = text; el.title = text;
+                if (fam) el.style.fontFamily = fam;
+                el.style.fontSize = `${size}px`; if (color) el.style.color = color;
+                return el;
+            };
+            const yTitleEl = plotted && chart.yShow && s.yAxis.showTitle.value === true ? axisTitle("fg-axis-title-y",
+                style === "columns" ? this.t("gap") : `${actual.source.displayName} / ${forecast.source.displayName}`, chart.yFamily, chart.yFont ?? labelFont, chart.yColor) : null;
+            const xTitleEl = plotted && chart.xShow && s.xAxis.showTitle.value === true ? axisTitle("fg-axis-title-x", category.source.displayName, chart.xFamily, chart.xFont ?? labelFont, chart.xColor) : null;
+            const yTitleW = yTitleEl ? Math.ceil((chart.yFont ?? labelFont) * 1.5) : 0;
+            if (xTitleEl) content.appendChild(xTitleEl);
+            if (yTitleEl) { yTitleEl.style.width = `${yTitleW}px`; plot.style.paddingLeft = `${yTitleW}px`; plot.appendChild(yTitleEl); }
+            const plotW = () => Math.max(0, plot.clientWidth - yTitleW);
             const font = bound(s.comparison.fontSize.value, 12, 9, 24);
             const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));
             // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first, then the axis labels
@@ -579,7 +662,7 @@ export class Visual implements IVisual {
             // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
             // Fix round 11, R3: the same rule for Columns (the scorecard) and Lines (the Above forecast line): the expanded
             // summary only over a complete plot (plotComplete, which is rowsComplete for Rows); elsewhere the compact form.
-            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => miss1(n), text: key => this.t(key),
+            if (!compact && !plotComplete(style, rows, { width: plotW(), height: plot.clientHeight, font, axis, chart, percent: n => miss1(n), text: key => this.t(key),
                 density, labelLast: s.comparison.labelLast.value !== false })) {
                 compact = true; content.classList.add("fg-compact");
                 buildSummary();
@@ -653,20 +736,23 @@ export class Visual implements IVisual {
                 if (!allow) node.setAttribute("aria-disabled", "true");
             };
             if (plot.clientHeight < needs.any) {
+                xTitleEl?.remove(); yTitleEl?.remove(); plot.style.paddingLeft = "";
                 // Too short for any plot: the summary line stands alone, and a compact element in the plot's place
                 // carries the shed title and the series in its accessible name and its tooltip.
                 plot.className = "fg-noplot";
                 plot.setAttribute("role", "img"); plot.setAttribute("tabindex", "0");
                 const items = [
                     ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
-                    { displayName: this.t("mape"), value: pct1(model.mape) },
-                    ...(showBias ? [{ displayName: this.t("bias"), value: biasPct(model.bias) }] : []),
+                    { displayName: errLabel, value: pct1(errValue) },
+                    // Card #1184 (G2): the bias in the summary's own words ("Forecast ran low by 8.8%").
+                    ...(showBias ? [{ displayName: this.t("bias"), value: model.bias === null ? biasPct(model.bias) :
+                        this.t(model.bias > 0 ? "biasRanHigh" : model.bias < 0 ? "biasRanLow" : "biasOnTarget", pct1(absBias)) }] : []),
                     { displayName: this.t("above"), value: this.t("aboveOf", count0(model.above), count0(model.paired)) },
                     { displayName: this.t("periods"), value: count0(rows.length) },
                     // Fix round 7, finding 1: the notes ride in the compact summary's tooltip too.
                     ...(noticeTexts.length ? [{ displayName: noteCount(), value: noticeTexts.join("\n") }] : [])
                 ];
-                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${this.t("mape")} ${pct1(model.mape)}`)));
+                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${errLabel} ${pct1(errValue)}`)));
                 const show = (point?: [number, number]) => {
                     const box = plot.getBoundingClientRect();
                     this.host.tooltipService.show({ coordinates: point ?? [box.left + box.width / 2, box.top + box.height / 2], isTouchEvent: false, dataItems: items, identities: [] });
@@ -687,7 +773,7 @@ export class Visual implements IVisual {
                 probe.appendChild(document.createElement("div")).style.height = "40px";
                 plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
             }
-            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, textInk, textMuted, surface, grid, scrollbar,
+            const paintOptions = (): PaintOptions => ({ chart, width: plotW(), height: plot.clientHeight, font, style, hc, ink, muted, textInk, textMuted, surface, grid, scrollbar,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
                 color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
@@ -787,7 +873,7 @@ export class Visual implements IVisual {
                     if (pick?.[0] === "line" && el.scrollWidth <= el.clientWidth + .5) { el.classList.remove("fg-title-line"); el.removeAttribute("title"); }
                 }
             }
-            yieldFor(() => { plot.replaceChildren(); this.marks = []; return paint(plot, rows, paintOptions()); });
+            yieldFor(() => { plot.replaceChildren(...(yTitleEl ? [yTitleEl] : [])); this.marks = []; return paint(plot, rows, paintOptions()); });
             this.wire(plot);
             // "Flare colour only": one flare-coloured glow, as before. "All selected colours": each mark glows in its own colour
             // (an SVG blur of the plot itself), so the selected series colours are never tinted by the flare.

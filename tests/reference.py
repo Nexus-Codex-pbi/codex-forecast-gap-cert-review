@@ -19,7 +19,7 @@ def represent(q):
     except OverflowError:
         return None
 def reference(pairs):
-    rows, errors, asum, fsum, aabs = [], [], F(0), F(0), F(0)
+    rows, errors, asum, fsum, aabs, dabs = [], [], F(0), F(0), F(0), F(0)
     above = paired = skipped = zero = overflow = 0
     for index, pair in enumerate(pairs):
         a, f = map(decode, pair)
@@ -33,6 +33,7 @@ def reference(pairs):
         above += a > f
         asum += a
         aabs += abs(a)
+        dabs += abs(a-f)
         fsum += f
         row["gap"] = represent(a-f)
         overflow += row["gap"] is None
@@ -47,7 +48,7 @@ def reference(pairs):
     # Deliberate refusal: an unrepresentable individual APE makes the aggregate unavailable.
     if errors and all(represent(e) is not None for e in errors):
         mape = represent(sum(errors)/len(errors))
-    return dict(rows=rows, mape=mape, bias=represent((fsum-asum)/abs(asum)*100) if asum else None,
+    return dict(rows=rows, mape=mape, wape=represent(dabs/aabs*100) if aabs else None, bias=represent((fsum-asum)/abs(asum)*100) if asum else None,
                 above=above, negativeSum=asum < 0, zeroSum=paired > 0 and asum == 0, unstable=asum != 0 and abs(asum) * 10 < aabs, paired=paired, skipped=skipped, zeroActual=zero, overflow=overflow)
 if __name__ == "__main__":
     print(json.dumps([reference(c["pairs"]) for c in json.load(sys.stdin)], allow_nan=False))

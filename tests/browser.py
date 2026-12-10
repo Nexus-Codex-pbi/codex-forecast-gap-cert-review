@@ -110,8 +110,8 @@ def main():
                     captures.append(name)
         # Independent state and interaction assertions, not derived from renderer output.
         mount(page,config())
-        assert "MAPE 74.9%" in page.locator(".fg-summary").inner_text()
-        assert "Bias \u22128.8%, forecast ran low" in page.locator(".fg-summary").inner_text()
+        assert "Avg. forecast error 74.9%" in page.locator(".fg-summary").inner_text()  # card #1184 (G2)
+        assert "Forecast ran low by 8.8%" in page.locator(".fg-summary").inner_text()
         assert "6 of 10 above forecast" in page.locator(".fg-summary").inner_text()
         marks=page.locator("svg [role=button]")
         # Desktop fix round 1, fix 2: a click on a period's empty cell clears (Power BI's own visuals); the clicks aim at the

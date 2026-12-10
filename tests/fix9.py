@@ -321,7 +321,8 @@ def figures(rows):
     sa, sf = sum(a for a, _ in paired), sum(f for _, f in paired)
     bias = (sf - sa) / abs(sa) * 100
     above = sum(1 for a, f in paired if a > f)
-    return {"mape": f"{mape:.1f}%", "bias": f"{'+' if bias > 0 else chr(0x2212)}{abs(bias):.1f}%", "count": f"{above} of {len(paired)}"}
+    # Card #1184 (G2, Neil 2026-12-10): the bias is printed in words, "Forecast ran low by 8.8%" ("Ran low by" compact).
+    return {"mape": f"{mape:.1f}%", "bias": f"ran {'high' if bias > 0 else 'low'} by {abs(bias):.1f}%", "count": f"{above} of {len(paired)}"}
 
 
 SUMMARY_TEXT = r"""() => {
@@ -360,9 +361,9 @@ def a2_failures(page, style, rows, sizes, pad=8, font=12):
             host = page.evaluate("TBH.instances.host.receipts.tooltipShows.at(-1)?.items || []")
             t["tips"] += [f"{k} {v}" for k, v in host]
         for name, text in want.items():
-            if any(text in v for v in t["vis"]):
+            if any(text in v.lower() for v in t["vis"]):
                 continue
-            if any(text in v for v in t["tips"]) and any(text in v for v in t["acc"]):
+            if any(text in v.lower() for v in t["tips"]) and any(text in v.lower() for v in t["acc"]):
                 continue
             out.append((style, size, name, text))
     return out, kinds
@@ -386,10 +387,11 @@ def gate_a2(page):
 # ---------------- A3: an underflowing bias keeps its sign ----------------
 @check("A3-underflowing-bias-keeps-its-direction")
 def a3(page):
-    cases = [([(1e200, 1e200), (0, 1e-200)], "+<0.1%", "forecast ran high"),
-             ([(1e200, 1e200), (1e-200, 0)], "−<0.1%", "forecast ran low"),
-             ([(-1e200, -1e200), (0, 1e-200)], "+<0.1%", "forecast ran high"),
-             ([(5, 5), (3, 3)], "0%", "forecast on target")]
+    # Card #1184 (G2): the direction is in the words, the figure unsigned.
+    cases = [([(1e200, 1e200), (0, 1e-200)], "<0.1%", "Forecast ran high by <0.1%"),
+             ([(1e200, 1e200), (1e-200, 0)], "<0.1%", "Forecast ran low by <0.1%"),
+             ([(-1e200, -1e200), (0, 1e-200)], "<0.1%", "Forecast ran high by <0.1%"),
+             ([(5, 5), (3, 3)], "0%", "Forecast on target")]
     bad, seen = [], []
     for pairs, pct, phrase in cases:
         rows = [dict(category=f"P{i + 1}", actual=a, forecast=f) for i, (a, f) in enumerate(pairs)]

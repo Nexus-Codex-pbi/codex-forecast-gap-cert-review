@@ -7,6 +7,7 @@ import { LicenceSettings } from "./shared/licenceSettings";
 import { BorderSettings } from "./shared/borderSettings";
 import { CardSignatureSettings } from "./shared/cardSignatureSettings";
 import { PaneCard, groupFromCard } from "./paneLayout";
+import { SummaryCard, LinesCard, XAxisCard, YAxisCard, GridlinesCard } from "./chartSettings";
 const toggle = (name: string, displayName: string, value: boolean) => new f.ToggleSwitch({ name, displayName, value });
 const numeric = (name: string, displayName: string, value: number, min: number, max: number) => new f.NumUpDown({
     name, displayName, value, options: {
@@ -39,6 +40,10 @@ class Comparison extends f.SimpleCard {
             maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 100 },
             unitSymbol: "%"
         } });
+    // Card #1184 (G2): Top band (1.0.0.1) or beside each gap.
+    labelPosition = new f.ItemDropdown({ name: "labelPosition", displayName: "Gap label position", items: [
+        { value: "top", displayName: "Top band" }, { value: "along", displayName: "Along the lines" }
+    ], value: { value: "top", displayName: "Top band" } });
     displayUnits = new f.ItemDropdown({ name: "displayUnits", displayName: "Display units", items: [
         { value: "auto", displayName: "Auto" }, { value: "none", displayName: "None" },
         { value: "thousands", displayName: "Thousands" }, { value: "millions", displayName: "Millions" },
@@ -54,7 +59,7 @@ class Comparison extends f.SimpleCard {
     // forced Codex Theme mode, as the title colour is. High contrast still wins. The swatch defaults are the light-theme inks.
     textColor = color("textColor", "Text", "#242433");
     secondaryTextColor = color("secondaryTextColor", "Secondary text", "#61616f");
-    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.displayUnits,
+    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.labelPosition, this.displayUnits,
         this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor, this.textColor, this.secondaryTextColor];
 }
 class Background extends BackgroundSettings {
@@ -82,9 +87,16 @@ export class Settings extends f.Model {
     visualBorder = new BorderSettings();
     cardSignature = new CardSignatureSettings();
     licence = new LicenceSettings();
+    // Card #1184 (G2): new objects, additions only.
+    summary = new SummaryCard();
+    lines = new LinesCard();
+    xAxis = new XAxisCard();
+    yAxis = new YAxisCard();
+    gridlines = new GridlinesCard();
     /** The cards that own capabilities objects, in their 1.0.0.1 order. Every slice of each is bound to that card's
      *  object (paneLayout.ts), whichever pane card shows it. */
-    objectCards: f.SimpleCard[] = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence];
+    objectCards: f.SimpleCard[] = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence,
+        this.summary, this.lines, this.xAxis, this.yAxis, this.gridlines];
     // Card #1184 (G1): three top-level cards. Built in the constructor, after the display-name keys are set.
     appearance!: PaneCard;
     chartSettings!: PaneCard;
@@ -116,7 +128,12 @@ export class Settings extends f.Model {
             groupFromCard(this.contentPadding, { name: "appearancePadding" })
         ]);
         this.chartSettings = new PaneCard("chartSettings", "Chart settings", [
-            groupFromCard(this.comparison, { name: "chartComparison" })
+            groupFromCard(this.comparison, { name: "chartComparison" }),
+            groupFromCard(this.summary, { name: "chartSummary" }),
+            groupFromCard(this.lines, { name: "chartLines" }),
+            groupFromCard(this.xAxis, { name: "chartXAxis" }),
+            groupFromCard(this.yAxis, { name: "chartYAxis" }),
+            groupFromCard(this.gridlines, { name: "chartGridlines" })
         ]);
         this.nexusCodex = new PaneCard("nexusCodex", "Nexus Codex", [
             groupFromCard(this.codexTheme, { name: "nexusCodexTheme" }),
