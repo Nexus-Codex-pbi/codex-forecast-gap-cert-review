@@ -779,6 +779,24 @@
             ]
           }
         },
+        "showAs": {
+          "displayName": "Show as",
+          "displayNameKey": "summary_showAs",
+          "type": {
+            "enumeration": [
+              {
+                "value": "error",
+                "displayName": "Error",
+                "displayNameKey": "summary_showAs_error"
+              },
+              {
+                "value": "accuracy",
+                "displayName": "Accuracy",
+                "displayNameKey": "summary_showAs_accuracy"
+              }
+            ]
+          }
+        },
         "headlineFontFamily": {
           "displayName": "Font family",
           "displayNameKey": "summary_headlineFontFamily",

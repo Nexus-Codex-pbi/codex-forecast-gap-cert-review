@@ -24,7 +24,9 @@ export class SummaryCard extends f.SimpleCard {
     subBold = new f.ToggleSwitch({ name: "subBold", displayName: "Bold", value: false });
     subFont = new f.FontControl({ name: "subFont", displayName: "Sub-line font", fontFamily: this.subFontFamily, fontSize: this.subFontSize, bold: this.subBold });
     subColor = new f.ColorPicker({ name: "subColor", displayName: "Sub-line colour", value: { value: "#61616f" } });
-    slices: f.Slice[] = [this.metric, this.headlineFont, this.headlineColor, this.subFont, this.subColor];
+    // Fix round (card #1184, Lyra's spec): the headline shows the error or its accuracy (100 - error, floor 0). Display only.
+    showAs = new f.ItemDropdown({ name: "showAs", displayName: "Show as", items: [{ value: "error", displayName: "Error" }, { value: "accuracy", displayName: "Accuracy" }], value: { value: "error", displayName: "Error" } });
+    slices: f.Slice[] = [this.metric, this.showAs, this.headlineFont, this.headlineColor, this.subFont, this.subColor];
 }
 export class LinesCard extends f.SimpleCard {
     name = "lines"; displayName = "Lines";

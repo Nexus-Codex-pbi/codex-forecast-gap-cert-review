@@ -589,6 +589,18 @@ export class Visual implements IVisual {
             const wape = pick(s.summary.metric, "mape") === "wape";
             const errValue = wape ? model.wape : model.mape;
             const errLabel = this.t(wape ? "wapeHeadline" : "mapeHeadline"), errDef = this.t(wape ? "wapeDefinition" : "mapeDefinition");
+            // Fix round (card #1184, Lyra's spec): Show as Error | Accuracy. Display only: the error is computed as before;
+            // accuracy = 100 - the chosen error, floored at 0 (the tooltip then gives the real error), and blank (not 0%)
+            // when the error cannot be computed. With Error (the default) every text below is the error's, as before.
+            const asAcc = pick(s.summary.showAs, "error") === "accuracy";
+            const errShort = this.t(wape ? "wapeHeadlineShort" : "mapeHeadlineShort");
+            const errOk = errValue !== null && Number.isFinite(errValue);
+            const headLabel = asAcc ? this.t(wape ? "wapeAccuracyHeadline" : "mapeAccuracyHeadline") : errLabel;
+            const headShort = asAcc ? this.t("accuracyHeadlineShort") : errShort;
+            const headValue = !asAcc ? pct1(errValue) : errOk ? pct1(Math.max(0, 100 - (errValue as number))) : "";
+            const headDef = !asAcc ? errDef : `${!errOk ? this.t("accuracyUnavailable", errShort) : (errValue as number) > 100 ?
+                this.t("accuracyFloored", errShort, pct1(errValue)) : this.t("accuracyDefinition", errShort, pct1(errValue))}\n${errDef}`;
+            const headText = (label: string) => headValue ? `${label} ${headValue}` : label;
             const absBias = model.bias === null ? null : Math.abs(model.bias);
             const styleText = (els: HTMLElement[], o: "headline" | "sub") => {
                 const fam = family("summary", `${o}FontFamily`, s.summary[`${o}FontFamily`].value);
@@ -625,7 +637,7 @@ export class Visual implements IVisual {
                         el.title = def ? `${label} ${value}\n${def}` : `${label} ${value}`;
                         return el;
                     };
-                    metric(errLabel, pct1(errValue), "", errDef);
+                    metric(headLabel, headValue, "", headDef);
                     // Card #1184 (G2): "Forecast ran high by" 3.2%.
                     if (showBias) metric(model.bias === null ? this.t("bias") : model.bias > 0 ? this.t("biasRanHighLabel") : model.bias < 0 ? this.t("biasRanLowLabel") : this.t("biasOnTarget"),
                         model.bias === null ? biasPct(model.bias) : pct1(absBias), "fg-bias", biasDef);
@@ -635,8 +647,8 @@ export class Visual implements IVisual {
                     // The tooltip leads with the headline itself, so an ellipsised headline still shows in full on hover (fix7 F1).
                     // On a compact card the headline names the measure by its abbreviation (MAPE / WAPE): the long label
                     // wrapped to two lines there and took the height from the plot (fix12 R10, 318 cells under the floor).
-                    const lead = `${compact ? this.t(wape ? "wapeHeadlineShort" : "mapeHeadlineShort") : errLabel} ${pct1(errValue)}`;
-                    span(summary, "fg-lead-value", lead, "strong").title = `${lead}\n${errDef}`;
+                    const lead = headText(compact ? headShort : headLabel);
+                    span(summary, "fg-lead-value", lead, "strong").title = `${lead}\n${headDef}`;
                     sub = span(summary, "fg-sub", "", "div");
                     if (showBias) {
                         // Card #1184 (G2): "Forecast ran high by 3.2%" ("Ran high by 3.2%" compact).
@@ -837,7 +849,7 @@ export class Visual implements IVisual {
                 plot.setAttribute("role", "img"); plot.setAttribute("tabindex", "0");
                 const items = [
                     ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
-                    { displayName: errLabel, value: pct1(errValue) },
+                    { displayName: headLabel, value: headValue },
                     // Card #1184 (G2): the bias in the summary's own words ("Forecast ran low by 8.8%").
                     ...(showBias ? [{ displayName: this.t("bias"), value: model.bias === null ? biasPct(model.bias) :
                         this.t(model.bias > 0 ? "biasRanHigh" : model.bias < 0 ? "biasRanLow" : "biasOnTarget", pct1(absBias)) }] : []),
@@ -846,7 +858,7 @@ export class Visual implements IVisual {
                     // Fix round 7, finding 1: the notes ride in the compact summary's tooltip too.
                     ...(noticeTexts.length ? [{ displayName: noteCount(), value: noticeTexts.join("\n") }] : [])
                 ];
-                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${errLabel} ${pct1(errValue)}`)));
+                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), headText(headLabel))));
                 const show = (point?: [number, number]) => {
                     const box = plot.getBoundingClientRect();
                     this.host.tooltipService.show({ coordinates: point ?? [box.left + box.width / 2, box.top + box.height / 2], isTouchEvent: false, dataItems: items, identities: [] });

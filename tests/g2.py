@@ -86,6 +86,44 @@ def summary_checks(page):
     check("summary-defaults-leave-css-alone", st == ["", "", ""], st)
 
 
+def accuracy_checks(page):
+    """Fix round (card #1184, Lyra's spec): Show as Error | Accuracy. Display only, Error by default."""
+    def rows(pairs):
+        return [dict(category=f"{i+1:02d}", actual=a, forecast=f) for i, (a, f) in enumerate(pairs)]
+    acc = {"summary": {"showAs": "accuracy"}}
+    # 12% WAPE: sum |A - F| = 24 over sum |A| = 200.
+    render(page, rows=rows([(100, 112), (100, 112)]), objects={"summary": {"metric": "wape", "showAs": "accuracy"}})
+    lead, tip = text(page, ".fg-lead-value"), attrs(page, ".fg-lead-value", "title")
+    check("accuracy-wape-12-shows-88", lead == ["Weighted forecast accuracy 88%"], lead)
+    check("accuracy-tooltip-gives-the-error", tip and "WAPE 12%" in tip[0] and tip[0].split("\n")[-1].startswith("WAPE:"), tip)
+    # 140% error: accuracy floors at 0% and the tooltip gives the real 140%.
+    render(page, rows=rows([(10, 24), (10, 24)]), objects=acc)
+    lead, tip = text(page, ".fg-lead-value"), attrs(page, ".fg-lead-value", "title")
+    check("accuracy-140-floors-at-0", lead == ["Avg. forecast accuracy 0%"], lead)
+    check("accuracy-floor-tooltip-shows-140", tip and "MAPE is 140%, above 100%" in tip[0], tip)
+    # Error not computable (every actual is 0: MAPE and WAPE are undefined): Unavailable; accuracy is blank, never 0%.
+    # (With no complete pair at all the visual shows its own "No complete numeric Actual / Forecast pairs." state.)
+    render(page, rows=rows([(0, 5), (0, 7)]), objects=acc)
+    lead, tip = text(page, ".fg-lead-value"), attrs(page, ".fg-lead-value", "title")
+    check("accuracy-no-data-blank", lead == ["Avg. forecast accuracy"] and "0%" not in lead[0], lead)
+    check("accuracy-no-data-tooltip-says-why", tip and "cannot be computed" in tip[0], tip)
+    render(page, rows=rows([(0, 5), (0, 7)]))
+    check("error-no-data-unchanged", text(page, ".fg-lead-value") == ["Avg. forecast error Unavailable"], text(page, ".fg-lead-value"))
+    # Compact: the short label.
+    render(page, rows=rows([(100, 112), (100, 112)]), objects=acc, size=(200, 150))
+    lead = text(page, ".fg-lead-value")
+    check("accuracy-compact-short-label", q(page, "!!document.querySelector('.fg-compact')") and lead == ["Accuracy 88%"], lead)
+    # Columns scorecard tile and the default (Error) unchanged.
+    render(page, rows=rows([(100, 112), (100, 112)]), objects=acc, style="columns")
+    check("accuracy-scorecard-tile", text(page, ".fg-metric-label")[:1] == ["Avg. forecast accuracy"] and text(page, ".fg-metric-value")[:1] == ["88%"],
+          [text(page, ".fg-metric-label")[:1], text(page, ".fg-metric-value")[:1]])
+    render(page, rows=rows([(100, 112), (100, 112)]))
+    d0 = q(page, "document.querySelector('#host').innerHTML")
+    render(page, rows=rows([(100, 112), (100, 112)]), objects={"summary": {"showAs": "error"}})
+    check("show-as-error-is-the-default", q(page, "document.querySelector('#host').innerHTML") == d0 and text(page, ".fg-lead-value") == ["Avg. forecast error 12%"],
+          text(page, ".fg-lead-value"))
+
+
 def lines_checks(page):
     render(page, objects={"lines": {"actualWidth": 4, "forecastWidth": 3, "forecastStyle": "dotted"}})
     check("actual-width", attrs(page, ".fg-actual-line", "stroke-width") == ["4"])
@@ -253,7 +291,7 @@ def main():
         page.set_content(page_html())
         page.add_script_tag(path=bundle_path())
         page.add_script_tag(path=str(ROOT / "tests/host.js"))
-        for fn in (summary_checks, lines_checks, area_checks, axis_checks, grid_checks, along_checks):
+        for fn in (summary_checks, accuracy_checks, lines_checks, area_checks, axis_checks, grid_checks, along_checks):
             fn(page)
         check("no-page-errors", not errors, errors[:3])
     print(f"G2 {CHECKS - len(FAILS)}/{CHECKS} checks passed; 0 harness errors")
