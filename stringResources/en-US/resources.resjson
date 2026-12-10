@@ -210,5 +210,20 @@
   "biasRanHighLabel": "Forecast ran high by",
   "biasRanLowLabel": "Forecast ran low by",
   "rangeInvalid": "Y axis Start must be below End.",
-  "rangeInvalidFix": "Lower Start, raise End, or clear one to use Auto."
+  "rangeInvalidFix": "Lower Start, raise End, or clear one to use Auto.",
+  "legend": "Legend",
+  "legend_position": "Position",
+  "legend_position_top": "Top",
+  "legend_position_bottom": "Bottom",
+  "legend_fontFamily": "Font family",
+  "legend_fontSize": "Font size",
+  "legend_font": "Font",
+  "legend_color": "Colour",
+  "dataLabels": "Data labels",
+  "dataLabels_fontFamily": "Font family",
+  "dataLabels_color": "Colour",
+  "dataLabels_decimals": "Decimal places",
+  "dataLabels_background": "Background",
+  "dataLabels_backgroundColor": "Background colour",
+  "dataLabels_backgroundTransparency": "Background transparency"
 }

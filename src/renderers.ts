@@ -51,13 +51,17 @@ export interface ChartOpts {
     actualArea: AreaFill | null; forecastArea: AreaFill | null;
     /** Lines: the gap shading's opacity where the report saved Gap shading transparency; null keeps the 1.0.0.1 rule. */
     shadeOpacity: number | null;
+    /** Card #1184 (G3): Data labels card. Each null draws what 1.0.0.1 drew (Segoe UI, the gap's or ink colour, no box). */
+    labelFamily: string | null;
+    labelColor: string | null;
+    labelBg: { color: string; opacity: number } | null;
 }
 export interface AreaFill { color: string; opacity: number; gradient: boolean }
 export const DEFAULT_CHART: ChartOpts = {
     actualWidth: 2, forecastWidth: 1.6, forecastDash: "4 3", actualMarkers: "auto", forecastMarkers: "auto", markerShape: "circle", markerSize: null,
     xShow: true, xFont: null, xFamily: null, xColor: null, yShow: true, yFont: null, yFamily: null, yColor: null,
     yStart: null, yEnd: null, invert: false, gridShow: true, gridColor: null, gridWidth: 1, gridDash: "2 4", gridOpacity: 1, along: false,
-    actualArea: null, forecastArea: null, shadeOpacity: null
+    actualArea: null, forecastArea: null, shadeOpacity: null, labelFamily: null, labelColor: null, labelBg: null
 };
 /** The family every label is measured and drawn in unless an axis sets its own. */
 const FAM = '"Segoe UI", sans-serif';
@@ -197,6 +201,19 @@ function draw(parent: Element, value: string, at: Layout, s: LabelSpec): SVGText
 /** Fix round 5, item 1: a data label may extend over a neighbouring period's hit cell, and the label itself takes no
  *  pointer events, so the pointer used to reach the neighbour. Each placed data label gets a transparent target over
  *  its whole box, painted above every hit cell; `data-hit-row` names the label's own period (its mark index). */
+/** Card #1184 (G3): the Data labels card's family and colour on a data label spec (unchanged when unsaved). */
+function dataSpec<T extends LabelSpec>(c: ChartOpts, s: T): T {
+    return { ...s, ...(c.labelColor ? { color: c.labelColor } : {}), ...(c.labelFamily ? { family: c.labelFamily } : {}) };
+}
+/** Card #1184 (G3): Data labels > Background, a rounded box behind the placed label (drawn under it). */
+function labelBack(c: ChartOpts, el: SVGTextElement): void {
+    const b = placedBox.get(el);
+    if (!b || !c.labelBg || c.labelBg.opacity <= 0) return;
+    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    for (const [k, v] of Object.entries({ x: b.l - 3, y: b.t - 1.5, width: b.r - b.l + 6, height: b.b - b.t + 3, rx: 3, fill: c.labelBg.color,
+        "fill-opacity": c.labelBg.opacity, class: "fg-label-bg" })) r.setAttribute(k, String(v));
+    el.parentNode?.insertBefore(r, el);
+}
 function labelTarget(svg: Element, el: SVGTextElement, row: number, surface: string): void {
     const b = placedBox.get(el);
     if (!b) return;
@@ -736,8 +753,9 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     // with a pointer target over its box bound to its own period (fix round 5, item 1).
     for (const b of q.labels) {
         const el = draw(svg, b.text, { shown: b.text, x: b.x, y: q.bandY, box: bandBox(b) },
-            { cls: columns ? "fg-value" : "fg-gaplabel", color: columns ? p.textInk : p.textColor(rows[b.i]), font, bold: true, anchor: "middle" });
+            dataSpec(c, { cls: columns ? "fg-value" : "fg-gaplabel", color: columns ? p.textInk : p.textColor(rows[b.i]), font, bold: true, anchor: "middle" }));
         if (!el) continue;
+        labelBack(c, el);
         el.setAttribute("data-row", String(b.i));
         labelTarget(svg, el, b.i, p.surface);
     }
@@ -763,8 +781,8 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
             const above = hiY - 4, below = loY + font * .95 + 4;
             // The side of the mark that leads (Actual in Lines, the bar's end in Columns) first, the other second.
             const lead = ends[0] <= ends[1] ? [above, below] : [below, above];
-            const spec = { cls: columns ? "fg-value fg-along" : "fg-gaplabel fg-along", color: columns ? p.textInk : p.textColor(r), font, bold: true,
-                anchor: "middle" as const, numeric: true, bounds: [chartLeft, width] as [number, number], avoid: hits };
+            const spec = dataSpec(c, { cls: columns ? "fg-value fg-along" : "fg-gaplabel fg-along", color: columns ? p.textInk : p.textColor(r), font, bold: true,
+                anchor: "middle" as const, numeric: true, bounds: [chartLeft, width] as [number, number], avoid: hits });
             for (const yy of lead) {
                 const at = layout(cnd.text, x(cnd.i), yy, spec);
                 if (!at || !placer.free(at.box)) continue;
@@ -772,6 +790,7 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
                 if (!el) continue;
                 el.setAttribute("data-row", String(cnd.i));
                 el.setAttribute("data-pos", yy === above ? "above" : "below");
+                labelBack(c, el);
                 labelTarget(svg, el, cnd.i, p.surface);
                 break;
             }
@@ -779,8 +798,9 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
     }
     if (q.last) {
         const el = draw(svg, q.last.text, { shown: q.last.text, x: q.last.x, y: q.last.y, box: { l: q.last.x, t: q.last.y - font * .95, r: q.last.x + q.last.w, b: q.last.y + font * .3 } },
-            { cls: "fg-last", color: p.textInk, font, bold: true, anchor: "start" });
+            dataSpec(c, { cls: "fg-last", color: p.textInk, font, bold: true, anchor: "start" }));
         if (el) {
+            labelBack(c, el);
             el.setAttribute("data-row", String(n - 1));
             labelTarget(svg, el, n - 1, p.surface);
         }

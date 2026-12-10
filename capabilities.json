@@ -19,6 +19,11 @@
       "kind": "Measure"
     }
   ],
+  "drilldown": {
+    "roles": [
+      "period"
+    ]
+  },
   "dataViewMappings": [
     {
       "conditions": [
@@ -1112,10 +1117,121 @@
           }
         }
       }
+    },
+    "legend": {
+      "displayName": "Legend",
+      "displayNameKey": "legend",
+      "properties": {
+        "position": {
+          "displayName": "Position",
+          "displayNameKey": "legend_position",
+          "type": {
+            "enumeration": [
+              {
+                "value": "top",
+                "displayName": "Top",
+                "displayNameKey": "legend_position_top"
+              },
+              {
+                "value": "bottom",
+                "displayName": "Bottom",
+                "displayNameKey": "legend_position_bottom"
+              }
+            ]
+          }
+        },
+        "fontFamily": {
+          "displayName": "Font family",
+          "displayNameKey": "legend_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "fontSize": {
+          "displayName": "Font size",
+          "displayNameKey": "legend_fontSize",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          }
+        },
+        "color": {
+          "displayName": "Colour",
+          "displayNameKey": "legend_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "dataLabels": {
+      "displayName": "Data labels",
+      "displayNameKey": "dataLabels",
+      "properties": {
+        "fontFamily": {
+          "displayName": "Font family",
+          "displayNameKey": "dataLabels_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "color": {
+          "displayName": "Colour",
+          "displayNameKey": "dataLabels_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "decimals": {
+          "displayName": "Decimal places",
+          "displayNameKey": "dataLabels_decimals",
+          "type": {
+            "numeric": true
+          }
+        },
+        "background": {
+          "displayName": "Background",
+          "displayNameKey": "dataLabels_background",
+          "type": {
+            "bool": true
+          }
+        },
+        "backgroundColor": {
+          "displayName": "Background colour",
+          "displayNameKey": "dataLabels_backgroundColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "backgroundTransparency": {
+          "displayName": "Background transparency",
+          "displayNameKey": "dataLabels_backgroundTransparency",
+          "type": {
+            "numeric": true
+          }
+        }
+      }
     }
   },
   "privileges": [],
-  "supportsHighlight": false,
+  "supportsHighlight": true,
   "supportsKeyboardFocus": true,
   "supportsLandingPage": true,
   "supportsEmptyDataView": true,

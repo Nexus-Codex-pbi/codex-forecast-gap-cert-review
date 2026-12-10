@@ -34,10 +34,11 @@ const TB_HARNESS_SENTINEL = "TB_HARNESS_SENTINEL_9c1d";
     function buildDataView(rows, objects, options = {}) {
         const columns = [];
         const categories = [];
-        const catKeys = [['category', 't.category'], ['category2', 't.category2']];
+        // Card #1184 (G3): `outer` is a drill-down parent level (Expand to next level sends it before the period).
+        const catKeys = [['outer', 't.outer'], ['category', 't.category'], ['category2', 't.category2']];
         for (const [key, queryName] of catKeys) {
             if (!rows.some(r => has(r, key))) continue;
-            const source = { displayName: key === 'category' ? 'Period' : 'Period 2', queryName, roles: { period: true },
+            const source = { displayName: key === 'category' ? 'Period' : key === 'outer' ? 'Year' : 'Period 2', queryName, roles: { period: true },
                 type: options.categoryType === 'dateTime' ? { dateTime: true } : options.categoryType === 'numeric' ? { numeric: true } : { text: true } };
             if (options.categoryFormat) source.format = options.categoryFormat;
             columns.push(source);
@@ -54,7 +55,10 @@ const TB_HARNESS_SENTINEL = "TB_HARNESS_SENTINEL_9c1d";
                 format: formats[key] !== undefined ? formats[key] : '0', isMeasure: true,
             };
             columns.push(source);
-            values.push({ source, values: rows.map(r => decode(has(r, key) ? r[key] : null)) });
+            const col = { source, values: rows.map(r => decode(has(r, key) ? r[key] : null)) };
+            // Card #1184 (G3): options.highlights {actual: [...], forecast: [...]} is a cross-highlight from another visual.
+            if (options.highlights && options.highlights[key]) col.highlights = options.highlights[key].map(decode);
+            values.push(col);
         }
         values.grouped = () => [{ values }];
         const categorical = { values };

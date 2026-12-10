@@ -161,7 +161,7 @@ check("P3-revert-descriptors-on-saved-objects", () => {
     console.log(`  revert descriptors: 1.0.0.1 ${old.reverts.length}, new ${now.reverts.length}`);
 });
 check("P4-every-saved-value-reads-back", () => {
-    let compared = 0;
+    let compared = 0, savedAll = 0;
     for (const flip of [false, true]) {
         const objects = synthetic(flip), old = build(OldSettings, objects), now = build(NewSettings, objects);
         for (const [k, v] of old.pairs) {
@@ -179,8 +179,9 @@ check("P4-every-saved-value-reads-back", () => {
             saved++;
         }
         assert(saved >= old.pairs.size, () => `only ${saved} saved values checked`);
+        savedAll += saved;
     }
-    console.log(`  ${compared} pair values identical across two full saved sets`);
+    console.log(`  ${compared} pair values identical across two full saved sets; ${savedAll} saved values (every pane pair, both sets) read back as saved`);
 });
 check("P5-sample-pbix-objects-read-back", () => {
     const sample = JSON.parse(fs.readFileSync(SAMPLE, "utf8"));

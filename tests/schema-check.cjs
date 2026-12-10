@@ -7,10 +7,13 @@ assert(ajv.validate(schema,cap),JSON.stringify(ajv.errors));
 assert.equal(cap.dataViewMappings.length,1);
 assert.deepEqual(cap.dataRoles.map(r=>r.name),["period","actual","forecast"]);
 assert.equal(cap.dataViewMappings[0].categorical.categories.dataReductionAlgorithm.window.count,1000);
-assert.equal(cap.supportsHighlight,false);
+// Card #1184 (G3, 2026-12-10): cross-highlight and Period drill-down are on; the drill role keeps max 1 (Microsoft's rule).
+assert.equal(cap.supportsHighlight,true);
+assert.deepEqual(cap.drilldown,{roles:["period"]});
+assert(cap.dataViewMappings[0].conditions.every(c=>c.period&&c.period.max===1));
 for(const group of ["formatting","licensing"]){
  for(const file of fs.readdirSync(`../_shared/${group}`).filter(f=>f.endsWith(".ts"))){
    assert(fs.readFileSync(`../_shared/${group}/${file}`).equals(fs.readFileSync(`src/shared/${file}`)),file);
  }
 }
-console.log("SCHEMA OK: API 5.11.0; 3 roles; 1 mapping; 1000-row window; canonical vendors byte-identical");
+console.log("SCHEMA OK: API 5.11.0; 3 roles; 1 mapping; 1000-row window; highlight + Period drill; canonical vendors byte-identical");

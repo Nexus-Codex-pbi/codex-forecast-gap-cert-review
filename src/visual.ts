@@ -48,6 +48,8 @@ export class Visual implements IVisual {
     private loc: powerbi.extensibility.ILocalizationManager;
     private last?: VisualUpdateOptions;
     private destroyed = false;
+    /** Card #1184 (G3): cross-highlight from another visual (supportsHighlight). Per mark, true = not highlighted. */
+    private hlDim: boolean[] | null = null;
     private tooltipOpen = false;
     private hovered = -1;
     private focusIndex = 0;
@@ -197,11 +199,13 @@ export class Visual implements IVisual {
         if (this.destroyed) return;
         const selected = this.selection.getSelectionIds() as ISelectionId[];
         const dim: boolean[] = [];
-        for (const mark of this.marks) {
+        const hl = !selected.length && this.hlDim ? this.hlDim : null;
+        for (const [k, mark] of this.marks.entries()) {
             const active = selected.length > 0 && selected.some(id => id.equals(mark.id));
             mark.node.setAttribute("aria-pressed", String(active));
-            mark.node.style.opacity = selected.length && !active ? ".35" : "";
-            dim.push(selected.length > 0 && !active);
+            const off = selected.length > 0 ? !active : !!hl?.[k];
+            mark.node.style.opacity = off ? ".35" : "";
+            dim.push(off);
         }
         // Fix round 6, item 7: a data label (gap, value or last-actual label, and a Columns leader) sits outside its mark's
         // group, so it takes its mark's opacity here; data-row is the mark index (paint binds one mark per row, in order).
@@ -213,7 +217,7 @@ export class Visual implements IVisual {
             el.style.opacity = dim[k] ? ".35" : "";
         });
         this.root.querySelectorAll<SVGElement>(".fg-plot .fg-actual-line, .fg-plot .fg-forecast-line").forEach(el => {
-            el.style.opacity = selected.length ? ".35" : "";
+            el.style.opacity = selected.length || hl ? ".35" : "";
         });
     }
     private select(i: number, multi: boolean): void {
@@ -292,6 +296,7 @@ export class Visual implements IVisual {
     public update(options: VisualUpdateOptions): void {
         if (this.destroyed) return;
         this.last = options;
+        this.hlDim = null;
         this.host.eventService.renderingStarted(options);
         let failed = false;
         try {
@@ -396,13 +401,15 @@ export class Visual implements IVisual {
             const categories = dv.categorical?.categories?.filter(c => c.source.roles?.period) || [];
             const actuals = dv.categorical?.values?.filter(c => c.source.roles?.actual) || [];
             const forecasts = dv.categorical?.values?.filter(c => c.source.roles?.forecast) || [];
-            if (categories.length > 1 || actuals.length > 1 || forecasts.length > 1) { notice("ambiguous"); return; }
+            // Card #1184 (G3): Period is a drill-down role, so "Expand to next level" sends one category column per level
+            // (outermost first). The innermost level is the period; the outer ones prefix its label.
+            if (actuals.length > 1 || forecasts.length > 1) { notice("ambiguous"); return; }
             let missing = false;
             for (const [length, message] of [[categories.length, "missingPeriod"], [actuals.length, "missingActual"], [forecasts.length, "missingForecast"]] as [number, string][]) {
                 if (!length) { notice(message); missing = true; }
             }
             if (missing) return;
-            const category = categories[0], actual = actuals[0], forecast = forecasts[0];
+            const category = categories[categories.length - 1], outer = categories.slice(0, -1), actual = actuals[0], forecast = forecasts[0];
             if (!category.values.length) { notice("empty"); return; }
             const count = Math.min(1000, category.values.length);
             const model = compute(Array.from({ length: count }, (_, i) => ({ actual: actual.values[i], forecast: forecast.values[i] })));
@@ -437,6 +444,7 @@ export class Visual implements IVisual {
             const saved = (o: string, k: string) => objs[o]?.[k] !== undefined && objs[o]?.[k] !== null;
             const num = (o: string, k: string, v: unknown) => saved(o, k) && typeof v === "number" && Number.isFinite(v) ? v : null;
             const yDecimals = num("yAxis", "decimals", s.yAxis.decimals.value);
+            const dlDecimals = num("dataLabels", "decimals", s.dataLabels.decimals.value);
             const axis = (maxAbs: number, step: number) => {
                 const u = chooseUnits(units, maxAbs, !actualFormat.unitsAllowed, k => this.t(k));
                 const stepDigits = decimalsFor(step * Math.pow(10, actualFormat.shift) / u.divisor);
@@ -449,13 +457,22 @@ export class Visual implements IVisual {
                 const value = u.divisor === 1 ? (n: number) => actualText(n) : (n: number) => actualFormat.text(n, { digits: short, divisor: u.divisor, unit: u.suffix, mode: "less", compact: true });
                 // Item 9 (round 2) / item 4 (round 4): gap labels share the ticks' convention and always carry a sign; a
                 // nonzero gap that would round to zero prints a "<" form in the measure's format.
-                const gap = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: true });
-                return { ticks, value, gap };
+                const gap0 = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: true });
+                // Card #1184 (G3): Data labels > Decimal places, once saved, fixes the in-plot labels' digits.
+                const dl = dlDecimals === null ? -1 : Math.round(bound(dlDecimals, 0, 0, 9));
+                if (dl >= 0) {
+                    const digits: [number, number] = [dl, dl];
+                    return { ticks, value: (n: number) => actualFormat.text(n, { digits, divisor: u.divisor, unit: u.suffix, mode: "less", compact: u.divisor !== 1 }),
+                        gap: (n: number) => actualFormat.text(n, { digits, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: u.divisor !== 1 }) };
+                }
+                return { ticks, value, gap: gap0 };
             };
             const catFormat = category.source.format;
             const asDate = dateFn(catFormat, F), asNumber = catFormat ? modelNumber(catFormat, F) : null;
             const labelOf = (v: unknown) => v instanceof Date ? asDate(v) : typeof v === "number" && asNumber ? asNumber(v) :
                 v === null || v === undefined ? unavailable : String(v);
+            const outerOf = (i: number) => outer.map(c => { const v = c.values[i]; return v instanceof Date ? asDate(v) : v === null || v === undefined ? unavailable : String(v); });
+            const periodLabel = (i: number) => outer.length ? [...outerOf(i), labelOf(category.values[i])].join(" ") : labelOf(category.values[i]);
 
             // ---- colours ----
             const explicit = dv.metadata.objects?.comparison;
@@ -529,7 +546,13 @@ export class Visual implements IVisual {
                 along: pick(s.comparison.labelPosition, "top") === "along",
                 actualArea: style === "lines" ? area("actual", colors.actual) : null,
                 forecastArea: style === "lines" ? area("forecast", colors.forecast) : null,
-                shadeOpacity: style === "lines" && saved("lines", "gapTransparency") ? opacityOf(bound(s.lines.gapTransparency.value, 70, 0, 100)) : null
+                shadeOpacity: style === "lines" && saved("lines", "gapTransparency") ? opacityOf(bound(s.lines.gapTransparency.value, 70, 0, 100)) : null,
+                // Card #1184 (G3): Data labels. Family and colour apply once saved; the background is off by default and, when
+                // on, takes the card's surface unless a colour was saved. High contrast keeps the system colours and no box.
+                labelFamily: family("dataLabels", "fontFamily", s.dataLabels.fontFamily.value),
+                labelColor: userColor("dataLabels", "color", s.dataLabels.color),
+                labelBg: !hc && s.dataLabels.background.value === true ? { color: userColor("dataLabels", "backgroundColor", s.dataLabels.backgroundColor) ?? surface,
+                    opacity: opacityOf(bound(s.dataLabels.backgroundTransparency.value, 20, 0, 100)) } : null
             };
             // The headline measure: MAPE (1.0.0.1) or WAPE = sum |A - F| / sum |A|.
             const wape = pick(s.summary.metric, "mape") === "wape";
@@ -606,6 +629,13 @@ export class Visual implements IVisual {
             // fits at no cost), so the title, drawn only with it, never swaps with it at a fixed height threshold.
             if (s.comparison.showLegend.value !== false && (style === "rows" || innerH >= 230)) {
                 const legend = legendEl = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
+                // Card #1184 (G3): Legend card. Font, size and colour apply once saved; Bottom moves the legend below the plot.
+                if (saved("legend", "fontSize")) legend.style.fontSize = `${bound(s.legend.fontSize.value, 11, 6, 40)}px`;
+                const legendFamily = family("legend", "fontFamily", s.legend.fontFamily.value);
+                if (legendFamily) legend.style.fontFamily = legendFamily;
+                const legendColor = userColor("legend", "color", s.legend.color);
+                if (legendColor) legend.style.color = legendColor;
+                if (pick(s.legend.position, "top") === "bottom") { legend.style.order = "1"; legend.classList.add("fg-legend-bottom"); }
                 const key = (text: string, draw: (svg: SVGSVGElement) => void) => {
                     const item = span(legend, "fg-key", "");
                     const svg = document.createElementNS(SVG_NS, "svg"); svg.setAttribute("width", "18"); svg.setAttribute("height", "10");
@@ -656,7 +686,10 @@ export class Visual implements IVisual {
             let shedTitle = titleProto ? titleProto.textContent || "" : "";
             if (titleEl) { titleEl.remove(); titleEl = null; }
             legendEl?.remove();
-            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
+            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: periodLabel(r.index) }));
+            // Card #1184 (G3): cross-highlight. Values stay the full figures; a period with neither value highlighted dims.
+            const hlA = actual.highlights, hlF = forecast.highlights;
+            this.hlDim = hlA || hlF ? rows.map(r => (hlA?.[r.index] ?? null) === null && (hlF?.[r.index] ?? null) === null) : null;
             // Fix round 10, fix 3: a Rows card uses the expanded summary (the Above forecast line) only where the plot it
             // leaves still draws every row whole with its headings, scale and Miss; elsewhere the compact summary, so the
             // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
