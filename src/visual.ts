@@ -615,15 +615,20 @@ export class Visual implements IVisual {
                 summary.replaceChildren(); summary.className = "fg-summary"; sub = undefined;
                 if (style === "columns" && !compact) {
                     summary.classList.add("fg-scorecard");
-                    const metric = (label: string, value: string, cls = "") => {
+                    // A tile reads as one phrase ("Forecast ran high by 10.4%") in its tooltip and its text, so a label
+                    // ellipsised on a narrow card keeps its direction (fix9 A2). The space between the two flex items
+                    // is not laid out (a whitespace-only flex item is not rendered).
+                    const metric = (label: string, value: string, cls = "", def = "") => {
                         const el = span(summary, `fg-metric ${cls}`.trim(), "", "div");
-                        span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
+                        span(el, "fg-metric-label", label); el.appendChild(document.createTextNode(" "));
+                        span(el, "fg-metric-value", value, "strong");
+                        el.title = def ? `${label} ${value}\n${def}` : `${label} ${value}`;
                         return el;
                     };
-                    metric(errLabel, pct1(errValue)).title = errDef;
+                    metric(errLabel, pct1(errValue), "", errDef);
                     // Card #1184 (G2): "Forecast ran high by" 3.2%.
                     if (showBias) metric(model.bias === null ? this.t("bias") : model.bias > 0 ? this.t("biasRanHighLabel") : model.bias < 0 ? this.t("biasRanLowLabel") : this.t("biasOnTarget"),
-                        model.bias === null ? biasPct(model.bias) : pct1(absBias), "fg-bias").title = biasDef;
+                        model.bias === null ? biasPct(model.bias) : pct1(absBias), "fg-bias", biasDef);
                     metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
                 } else {
                     summary.classList.add("fg-leadline");
