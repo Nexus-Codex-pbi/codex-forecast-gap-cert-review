@@ -7,7 +7,7 @@ import { LicenceSettings } from "./shared/licenceSettings";
 import { BorderSettings } from "./shared/borderSettings";
 import { CardSignatureSettings } from "./shared/cardSignatureSettings";
 import { PaneCard, groupFromCard } from "./paneLayout";
-import { SummaryCard, LinesCard, XAxisCard, YAxisCard, GridlinesCard, LegendCard, DataLabelsCard } from "./chartSettings";
+import { SummaryCard, LinesCard, XAxisCard, YAxisCard, GridlinesCard, LegendCard, DataLabelsCard, EventsCard, ShiftBandsCard, StaffingCard } from "./chartSettings";
 const toggle = (name: string, displayName: string, value: boolean) => new f.ToggleSwitch({ name, displayName, value });
 const numeric = (name: string, displayName: string, value: number, min: number, max: number) => new f.NumUpDown({
     name, displayName, value, options: {
@@ -96,10 +96,14 @@ export class Settings extends f.Model {
     // Card #1184 (G3): native parity. Legend on/off stays Comparison > Show legend; data label size stays Label font size.
     legend = new LegendCard();
     dataLabels = new DataLabelsCard();
+    // Card #1184 (G4): the optional roles' cards (each draws nothing until its field is bound; the strip is off by default).
+    events = new EventsCard();
+    shiftBands = new ShiftBandsCard();
+    staffing = new StaffingCard();
     /** The cards that own capabilities objects, in their 1.0.0.1 order. Every slice of each is bound to that card's
      *  object (paneLayout.ts), whichever pane card shows it. */
     objectCards: f.SimpleCard[] = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence,
-        this.summary, this.lines, this.xAxis, this.yAxis, this.gridlines, this.legend, this.dataLabels];
+        this.summary, this.lines, this.xAxis, this.yAxis, this.gridlines, this.legend, this.dataLabels, this.events, this.shiftBands, this.staffing];
     // Card #1184 (G1): three top-level cards. Built in the constructor, after the display-name keys are set.
     appearance!: PaneCard;
     chartSettings!: PaneCard;
@@ -138,7 +142,10 @@ export class Settings extends f.Model {
             groupFromCard(this.yAxis, { name: "chartYAxis" }),
             groupFromCard(this.gridlines, { name: "chartGridlines" }),
             groupFromCard(this.legend, { name: "chartLegend" }),
-            groupFromCard(this.dataLabels, { name: "chartDataLabels" })
+            groupFromCard(this.dataLabels, { name: "chartDataLabels" }),
+            groupFromCard(this.events, { name: "chartEvents" }),
+            groupFromCard(this.shiftBands, { name: "chartShiftBands" }),
+            groupFromCard(this.staffing, { name: "chartStaffing" })
         ]);
         this.nexusCodex = new PaneCard("nexusCodex", "Nexus Codex", [
             groupFromCard(this.codexTheme, { name: "nexusCodexTheme" }),

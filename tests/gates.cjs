@@ -37,6 +37,7 @@ const commands=[
  ["fix14","python3",["-B","tests/fix14.py"]],
  ["g2","python3",["-B","tests/g2.py"]],
  ["g3","python3",["-B","tests/g3.py"]],
+ ["g4","python3",["-B","tests/g4.py"]],
  ["mutate-self-test","python3",["-B","tests/mutate.py","--self-test"]],
  ["load-mutations","uptime",[]],
  ["mutations","python3",["-B","tests/mutate.py"]],

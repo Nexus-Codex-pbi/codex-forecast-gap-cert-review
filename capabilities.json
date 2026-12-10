@@ -17,6 +17,62 @@
       "displayName": "Forecast",
       "displayNameKey": "forecast",
       "kind": "Measure"
+    },
+    {
+      "name": "eventNote",
+      "displayName": "Event note",
+      "displayNameKey": "role_eventNote",
+      "kind": "Measure",
+      "description": "Optional text measure, blank on periods without an event",
+      "descriptionKey": "role_eventNote_desc"
+    },
+    {
+      "name": "eventType",
+      "displayName": "Event type",
+      "displayNameKey": "role_eventType",
+      "kind": "Measure",
+      "description": "Optional text measure shown with the note (e.g. Outage, Campaign)",
+      "descriptionKey": "role_eventType_desc"
+    },
+    {
+      "name": "shift",
+      "displayName": "Shift",
+      "displayNameKey": "role_shift",
+      "kind": "Measure",
+      "description": "Optional text measure naming the shift for each period; consecutive equal names form a band",
+      "descriptionKey": "role_shift_desc"
+    },
+    {
+      "name": "onQueue",
+      "displayName": "On queue",
+      "displayNameKey": "role_onQueue",
+      "kind": "Measure",
+      "description": "Optional number: agents on queue (staffing strip)",
+      "descriptionKey": "role_onQueue_desc"
+    },
+    {
+      "name": "offQueue",
+      "displayName": "Off queue",
+      "displayNameKey": "role_offQueue",
+      "kind": "Measure",
+      "description": "Optional number: agents off queue (staffing strip)",
+      "descriptionKey": "role_offQueue_desc"
+    },
+    {
+      "name": "staffStatus",
+      "displayName": "Staffing status",
+      "displayNameKey": "role_staffStatus",
+      "kind": "Measure",
+      "description": "Optional text measure shown in the staffing strip's tooltip",
+      "descriptionKey": "role_staffStatus_desc"
+    },
+    {
+      "name": "scheduled",
+      "displayName": "Scheduled",
+      "displayNameKey": "role_scheduled",
+      "kind": "Measure",
+      "description": "Optional number: agents scheduled (staffing strip)",
+      "descriptionKey": "role_scheduled_desc"
     }
   ],
   "drilldown": {
@@ -35,6 +91,27 @@
             "max": 1
           },
           "forecast": {
+            "max": 1
+          },
+          "eventNote": {
+            "max": 1
+          },
+          "eventType": {
+            "max": 1
+          },
+          "shift": {
+            "max": 1
+          },
+          "onQueue": {
+            "max": 1
+          },
+          "offQueue": {
+            "max": 1
+          },
+          "staffStatus": {
+            "max": 1
+          },
+          "scheduled": {
             "max": 1
           }
         }
@@ -60,6 +137,41 @@
             {
               "bind": {
                 "to": "forecast"
+              }
+            },
+            {
+              "bind": {
+                "to": "eventNote"
+              }
+            },
+            {
+              "bind": {
+                "to": "eventType"
+              }
+            },
+            {
+              "bind": {
+                "to": "shift"
+              }
+            },
+            {
+              "bind": {
+                "to": "onQueue"
+              }
+            },
+            {
+              "bind": {
+                "to": "offQueue"
+              }
+            },
+            {
+              "bind": {
+                "to": "staffStatus"
+              }
+            },
+            {
+              "bind": {
+                "to": "scheduled"
               }
             }
           ]
@@ -1223,6 +1335,150 @@
         "backgroundTransparency": {
           "displayName": "Background transparency",
           "displayNameKey": "dataLabels_backgroundTransparency",
+          "type": {
+            "numeric": true
+          }
+        }
+      }
+    },
+    "events": {
+      "displayName": "Event notes",
+      "displayNameKey": "events",
+      "properties": {
+        "show": {
+          "displayName": "Show event notes",
+          "displayNameKey": "events_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "style": {
+          "displayName": "Show notes as",
+          "displayNameKey": "events_style",
+          "type": {
+            "enumeration": [
+              {
+                "value": "pins",
+                "displayName": "Pins (tooltip)",
+                "displayNameKey": "events_style_pins"
+              },
+              {
+                "value": "list",
+                "displayName": "Pins and a list",
+                "displayNameKey": "events_style_list"
+              }
+            ]
+          }
+        },
+        "color": {
+          "displayName": "Pin colour",
+          "displayNameKey": "events_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "shiftBands": {
+      "displayName": "Shift bands",
+      "displayNameKey": "shiftBands",
+      "properties": {
+        "show": {
+          "displayName": "Show shift bands",
+          "displayNameKey": "shiftBands_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "color1": {
+          "displayName": "First colour",
+          "displayNameKey": "shiftBands_color1",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "color2": {
+          "displayName": "Second colour",
+          "displayNameKey": "shiftBands_color2",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "transparency": {
+          "displayName": "Transparency",
+          "displayNameKey": "shiftBands_transparency",
+          "type": {
+            "numeric": true
+          }
+        },
+        "showLabels": {
+          "displayName": "Show shift names",
+          "displayNameKey": "shiftBands_showLabels",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "staffing": {
+      "displayName": "Staffing strip",
+      "displayNameKey": "staffing",
+      "properties": {
+        "show": {
+          "displayName": "Show staffing strip",
+          "displayNameKey": "staffing_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "onQueueColor": {
+          "displayName": "On-queue colour",
+          "displayNameKey": "staffing_onQueueColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "offQueueColor": {
+          "displayName": "Off-queue colour",
+          "displayNameKey": "staffing_offQueueColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "scheduledColor": {
+          "displayName": "Scheduled colour",
+          "displayNameKey": "staffing_scheduledColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "height": {
+          "displayName": "Height (%)",
+          "displayNameKey": "staffing_height",
           "type": {
             "numeric": true
           }

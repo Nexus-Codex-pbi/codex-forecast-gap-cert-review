@@ -105,3 +105,35 @@ export class DataLabelsCard extends f.SimpleCard {
     backgroundTransparency = new f.NumUpDown({ name: "backgroundTransparency", displayName: "Background transparency", value: 20, options: range(0, 100) });
     slices: f.Slice[] = [this.fontFamily, this.color, this.decimals, this.background, this.backgroundColor, this.backgroundTransparency];
 }
+
+// GENERATED (G4 part) by the card #1184 G2 spec (gen.py in the build notes); additions only. Every default draws what 1.0.0.1 drew:
+// a value that only matters once saved (fonts, colours, marker size, shading) is applied only where the report saved it
+// (visual.ts reads metadata.objects), so a default here is what the pane shows, not a forced change.
+export class EventsCard extends f.SimpleCard {
+    name = "events"; displayName = "Event notes";
+    show = new f.ToggleSwitch({ name: "show", displayName: "Show event notes", value: true });
+    style = new f.ItemDropdown({ name: "style", displayName: "Show notes as", items: [{ value: "pins", displayName: "Pins (tooltip)" }, { value: "list", displayName: "Pins and a list" }], value: { value: "pins", displayName: "Pins (tooltip)" } });
+    color = new f.ColorPicker({ name: "color", displayName: "Pin colour", value: { value: "#61616f" } });
+    topLevelSlice = this.show;
+    slices: f.Slice[] = [this.style, this.color];
+}
+export class ShiftBandsCard extends f.SimpleCard {
+    name = "shiftBands"; displayName = "Shift bands";
+    show = new f.ToggleSwitch({ name: "show", displayName: "Show shift bands", value: true });
+    color1 = new f.ColorPicker({ name: "color1", displayName: "First colour", value: { value: "#4b6cb7" } });
+    color2 = new f.ColorPicker({ name: "color2", displayName: "Second colour", value: { value: "#c9822b" } });
+    transparency = new f.NumUpDown({ name: "transparency", displayName: "Transparency", value: 88, options: range(0, 100) });
+    showLabels = new f.ToggleSwitch({ name: "showLabels", displayName: "Show shift names", value: true });
+    topLevelSlice = this.show;
+    slices: f.Slice[] = [this.color1, this.color2, this.transparency, this.showLabels];
+}
+export class StaffingCard extends f.SimpleCard {
+    name = "staffing"; displayName = "Staffing strip";
+    show = new f.ToggleSwitch({ name: "show", displayName: "Show staffing strip", value: false });
+    onQueueColor = new f.ColorPicker({ name: "onQueueColor", displayName: "On-queue colour", value: { value: "#2f6f8f" } });
+    offQueueColor = new f.ColorPicker({ name: "offQueueColor", displayName: "Off-queue colour", value: { value: "#a9b4c2" } });
+    scheduledColor = new f.ColorPicker({ name: "scheduledColor", displayName: "Scheduled colour", value: { value: "#242433" } });
+    height = new f.NumUpDown({ name: "height", displayName: "Height (%)", value: 22, options: range(10, 40) });
+    topLevelSlice = this.show;
+    slices: f.Slice[] = [this.onQueueColor, this.offQueueColor, this.scheduledColor, this.height];
+}

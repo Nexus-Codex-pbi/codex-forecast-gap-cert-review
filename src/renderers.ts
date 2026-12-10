@@ -1,4 +1,5 @@
 import { GapRow } from "./model";
+import { drawArea, drawBands, bandSpans, placePins, PINS } from "./shared/chartKit";
 export interface PaintedRow extends GapRow { label: string }
 /** `ticks` labels a whole tick set at once (fix round 4, item 2): distinct ticks never share a label. */
 export interface AxisText { ticks: (values: number[], step: number) => string[]; value: (n: number) => string; gap: (n: number) => string }
@@ -55,13 +56,28 @@ export interface ChartOpts {
     labelFamily: string | null;
     labelColor: string | null;
     labelBg: { color: string; opacity: number } | null;
+    /** Card #1184 (G4): the optional roles. Each null (its field empty) draws exactly what was drawn without it. */
+    events: EventPlot | null;
+    shifts: ShiftPlot | null;
+    strip: StripPlot | null;
 }
 export interface AreaFill { color: string; opacity: number; gradient: boolean }
+/** Card #1184 (G4): an event note per painted row (null: none). Pins carry their number (1-based, in date order). */
+export interface EventPlot { notes: (string | null)[]; color: string; numbered: boolean }
+/** Card #1184 (G4): a shift name per painted row (null: none); consecutive equal names make one band. */
+export interface ShiftPlot { names: (string | null)[]; colors: [string, string]; opacity: number; labels: boolean }
+/** Card #1184 (G4): the staffing strip under the plot, with its own small axis. `pct` of the plot height. */
+export interface StripPlot {
+    on: (number | null)[]; off: (number | null)[]; scheduled: (number | null)[]; status: (string | null)[];
+    colors: { on: string; off: string; scheduled: string }; pct: number; text: (n: number) => string;
+    names: { title: string; on: string; off: string; scheduled: string; status: string };
+}
 export const DEFAULT_CHART: ChartOpts = {
     actualWidth: 2, forecastWidth: 1.6, forecastDash: "4 3", actualMarkers: "auto", forecastMarkers: "auto", markerShape: "circle", markerSize: null,
     xShow: true, xFont: null, xFamily: null, xColor: null, yShow: true, yFont: null, yFamily: null, yColor: null,
     yStart: null, yEnd: null, invert: false, gridShow: true, gridColor: null, gridWidth: 1, gridDash: "2 4", gridOpacity: 1, along: false,
-    actualArea: null, forecastArea: null, shadeOpacity: null, labelFamily: null, labelColor: null, labelBg: null
+    actualArea: null, forecastArea: null, shadeOpacity: null, labelFamily: null, labelColor: null, labelBg: null,
+    events: null, shifts: null, strip: null
 };
 /** The family every label is measured and drawn in unless an axis sets its own. */
 const FAM = '"Segoe UI", sans-serif';
@@ -293,7 +309,10 @@ export function plotNeeds(style: string, font: number): { axis: number; any: num
  *  Fix round 11, R1/R2: a Lines or Columns plot is laid out once, from plotPlan; the marks are bound (p.bind) as painted. */
 export function paint(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions): number {
     if (p.style === "rows") return paintRows(parent, rows, p);
-    paintPlot(parent, rows, p, plotPlan(rows, p));
+    const q = plotPlan(rows, p);
+    paintPlot(parent, rows, p, q);
+    // Card #1184 (G4): the staffing strip under the chart, sharing its periods' x positions.
+    if (q.strip && p.chart?.strip && !q.invalid) paintStrip(parent, rows, p, q, p.chart.strip);
     return plotShort(p.width);
 }
 /** Fix round 11, R5: a Lines or Columns plot is laid out at least PLOT_MIN_W wide; a narrower plot box would clip the
@@ -360,6 +379,8 @@ interface PlotPlan {
      *  fonts; a typed Y bound (the marks are clipped to the plot); start >= end (nothing is plotted, a message is). */
     labelRoom: boolean; along: GapCand[]; xf: number; xfam: string; yf: number; yfam: string; clip: boolean; invalid: boolean;
     domain: [number, number];
+    /** Card #1184 (G4): the staffing strip's height under the chart (0: none). */
+    strip: number;
     chartLeft: number; chartRight: number; cell: number; x: (i: number) => number; y: (v: number) => number;
     labels: BandLabel[]; last: { text: string; x: number; y: number; w: number } | null;
 }
@@ -385,9 +406,11 @@ interface GapCand { i: number; gap: number; text: string; w: number }
 function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // Item 4: the SVG is never taller than the plot box (it used to be at least 60 px and was clipped). Fix round 5,
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
-    const width = Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height));
-    const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const c = p.chart ?? DEFAULT_CHART;
+    // Card #1184 (G4): the staffing strip takes its share of the plot box's bottom; the chart is planned in what is left.
+    const strip = stripHeight(c, Math.floor(p.height));
+    const width = Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height) - strip);
+    const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const xf = c.xFont ?? font, xfam = c.xFamily ?? FAM, xLineH = Math.ceil(xf * 1.3), yf = c.yFont ?? font, yfam = c.yFamily ?? FAM;
     const vals: number[] = [];
     for (const r of rows) {
@@ -541,7 +564,7 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     }
     return { width, height, columns, font, lineH, n, tight, band, bandBottom: band ? bandBottom0 : 0, bandY: Math.ceil(font * .95) + 1, top, bottom,
         periodAxis, axisRoom, ticks, step, tickText: ticks.map((t, i) => ticksOn ? tickLabels[i] : ""),
-        labelRoom, along: c.along && labelRoom ? order.slice(0, quota) : [], xf, xfam, yf, yfam, clip: c.yStart !== null || c.yEnd !== null, invalid, domain: [d0, d1],
+        labelRoom, along: c.along && labelRoom ? order.slice(0, quota) : [], xf, xfam, yf, yfam, clip: c.yStart !== null || c.yEnd !== null, invalid, domain: [d0, d1], strip,
         chartLeft: g.chartLeft, chartRight: g.chartRight, cell: g.cell, x: g.x, y, labels: g.labels, last: lastAt };
 }
 
@@ -583,6 +606,8 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
         return;
     }
     const placer = new Placer();
+    // Card #1184 (G4): shift bands first, behind the gridlines and the marks (the shared chart kit draws them).
+    if (c.shifts) drawBands(svg, shiftSpans(q, c.shifts), top, bottom, "fg-shift");
     // Card #1184 (G2): with a typed bound the marks are clipped at the plot's top and bottom edges.
     let layer: SVGElement = svg;
     if (q.clip) {
@@ -669,25 +694,10 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
         for (const key of ["forecast", "actual"] as const) {
             const fill = key === "actual" ? c.actualArea : c.forecastArea;
             if (!fill || fill.opacity <= 0) continue;
-            let paint = fill.color;
-            if (fill.gradient) {
-                const id = `fg-area-${++clipSeq}`;
-                const g = node(node(layer, "defs"), "linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: top, y2: y(base) });
-                node(g, "stop", { offset: 0, "stop-color": fill.color, "stop-opacity": 1 });
-                node(g, "stop", { offset: 1, "stop-color": fill.color, "stop-opacity": 0 });
-                paint = `url(#${id})`;
-            }
-            let run: number[] = [];
-            const flush = () => {
-                if (run.length) {
-                    const pts = run.map(i => `${x(i)},${y(rows[i][key] as number)}`);
-                    pts.push(`${x(run[run.length - 1])},${y(base)}`, `${x(run[0])},${y(base)}`);
-                    node(layer, "polygon", { points: pts.join(" "), fill: paint, "fill-opacity": fill.opacity, class: `fg-area fg-${key}-area` });
-                }
-                run = [];
-            };
-            rows.forEach((r, i) => { if (r[key] === null) flush(); else run.push(i); });
-            flush();
+            // Card #1184 (G5): the shared chart kit draws it (Annotated Trend uses the same helper).
+            const runs: [number, number][][] = [[]];
+            rows.forEach((r, i) => { if (r[key] === null) { if (runs[runs.length - 1].length) runs.push([]); } else runs[runs.length - 1].push([x(i), y(r[key] as number)]); });
+            drawArea(layer, runs, y(base), fill, `fg-area fg-${key}-area`, `fg-area-${++clipSeq}`, top);
         }
         for (let i = 1; i < n; i++) {
             const a = rows[i - 1], b = rows[i];
@@ -805,6 +815,109 @@ function paintPlot(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: 
             labelTarget(svg, el, n - 1, p.surface);
         }
     }
+    // Card #1184 (G4): event pins and shift names come after every data label (a data label keeps its place; a pin or a
+    // name with no free place is left out, its text still in the tooltip, the list and the accessible name).
+    if (c.events) paintPins(svg, rows, p, q, c.events, placer);
+    if (c.shifts?.labels) shiftNames(svg, q, c.shifts, placer, p);
+}
+
+/** Card #1184 (G4): shift bands, consecutive periods with the same shift name, each a span from half-way to its left
+ *  neighbour to half-way to its right one; names alternate between the two colours in order of appearance. */
+function shiftSpans(q: PlotPlan, sh: ShiftPlot) {
+    const seen = new Map<string, number>(), cuts: number[] = [], keys: (string | null)[] = [];
+    const half = q.n > 1 ? (q.x(1) - q.x(0)) / 2 : (q.chartRight - q.chartLeft) / 2;
+    let prev: string | null | undefined;
+    sh.names.forEach((name, i) => {
+        if (name === prev) return;
+        prev = name; cuts.push(Math.max(q.chartLeft, q.x(i) - half)); keys.push(name);
+    });
+    const right = Math.min(q.chartRight, q.x(q.n - 1) + half);
+    for (const k of keys) if (k !== null && !seen.has(k)) seen.set(k, seen.size);
+    return bandSpans(cuts, right, k => {
+        const name = keys[k];
+        return { color: name === null ? "none" : sh.colors[(seen.get(name) ?? 0) % 2], key: name ?? "", label: name ?? undefined };
+    }, sh.opacity).filter(b => b.label !== undefined);
+}
+function shiftNames(svg: SVGElement, q: PlotPlan, sh: ShiftPlot, placer: Placer, p: PaintOptions): void {
+    const f = Math.max(8, Math.round(q.font * .85));
+    for (const b of shiftSpans(q, sh)) {
+        if (!b.label) continue;
+        label(svg, b.label, b.x0 + 3, q.top + f, { cls: "fg-shift-name", color: p.textMuted, font: f, anchor: "start", maxWidth: b.x1 - b.x0 - 6, placer, bounds: [b.x0, b.x1] });
+    }
+}
+
+/** Card #1184 (G4): a pin above each event's period (the shared chart kit's numbered-pin placement), clear of the marks,
+ *  the plot top, every other pin and every data label. */
+function paintPins(svg: SVGElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan, ev: EventPlot, placer: Placer): void {
+    const tops = rows.map(r => {
+        const vs = (q.columns ? [r.gap, r.gap === null ? null : 0] : [r.actual, r.forecast]).filter((v): v is number => v !== null);
+        return vs.length ? Math.min(...vs.map(q.y)) : null;
+    });
+    const xs = rows.map((r, i) => q.x(i));
+    const opts = ev.numbered ? PINS : { ...PINS, r: 5, levelStep: 12 };
+    const notes = ev.notes.map((t, i) => t ? { id: i, x: xs[i], top: tops[i] ?? q.bottom } : null).filter((m): m is { id: number; x: number; top: number } => m !== null);
+    const numberOf = new Map(notes.map((m, k) => [m.id, k + 1]));
+    const placed = placePins(notes, { x: q.chartLeft, y: q.top, w: q.chartRight - q.chartLeft, h: q.bottom - q.top },
+        { xs, tops, band: q.columns ? q.cell * .6 : 0 }, notes.length, opts, { left: q.chartLeft, right: q.chartRight }).placed;
+    const ink = p.hc ? p.surface : contrastOn(ev.color);
+    for (const pin of placed) {
+        const box = { l: pin.cx - opts.r, t: pin.cy - opts.r, r: pin.cx + opts.r, b: pin.cy + opts.r };
+        if (!placer.free(box)) continue;
+        placer.add(box);
+        const g = node(svg, "g", { class: "fg-pin", "data-row": pin.id });
+        node(g, "line", { x1: pin.x, x2: pin.x, y1: pin.cy + opts.r, y2: pin.top - 2, stroke: ev.color, "stroke-width": 1, class: "fg-pin-stem" });
+        node(g, "circle", { cx: pin.cx, cy: pin.cy, r: opts.r, fill: ev.color, stroke: p.surface, "stroke-width": 1 });
+        const k = numberOf.get(pin.id) ?? 0;
+        if (ev.numbered) {
+            const t = node(g, "text", { x: pin.cx, y: pin.cy + 3.5, "font-size": 10, "font-weight": "700", fill: ink, "text-anchor": "middle", class: "fg-pin-n" });
+            t.textContent = String(k);
+        }
+        node(g, "title").textContent = `${ev.numbered ? `${k}. ` : ""}${rows[pin.id].label}: ${ev.notes[pin.id]}`;
+    }
+}
+/** Dark or light text on a pin's fill, whichever reads (the pin number). */
+function contrastOn(hex: string): string {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return "#ffffff";
+    const v = parseInt(m[1], 16), lum = (.2126 * (v >> 16) + .7152 * (v >> 8 & 255) + .0722 * (v & 255)) / 255;
+    return lum > .55 ? "#1b1b24" : "#ffffff";
+}
+
+/** Card #1184 (G4): Staffing strip, its own svg under the chart: on-queue and off-queue stacked per period, scheduled as
+ *  a step line, a small axis (0 and the top tick) in the value ticks' column, the status in each period's tooltip. */
+export function stripHeight(c: ChartOpts, height: number): number {
+    if (!c.strip) return 0;
+    const h = Math.round(height * c.strip.pct / 100);
+    return h >= 36 && height - h >= 80 ? h : 0;
+}
+function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan, st: StripPlot): void {
+    const h = q.strip, f = Math.max(8, Math.round(Math.min(q.yf, q.font) * .85));
+    const svg = node(parent, "svg", { width: q.width, height: h, role: "group", "aria-label": st.names.title, class: "fg-strip" });
+    const top = Math.ceil(f * 1.3) + 2, bottom = h - 3;
+    const totals = rows.map((r, i) => (st.on[i] ?? 0) + (st.off[i] ?? 0));
+    const max = Math.max(0, ...totals, ...st.scheduled.map(v => v ?? 0));
+    const hi = max > 0 ? niceTicks(0, max, 2).ticks.slice(-1)[0] || max : 1;
+    const y = linear(0, hi, bottom, top);
+    node(svg, "line", { x1: q.chartLeft, x2: q.chartRight, y1: bottom, y2: bottom, stroke: p.grid, class: "fg-strip-base" });
+    node(svg, "line", { x1: q.chartLeft, x2: q.chartRight, y1: y(hi), y2: y(hi), stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-strip-grid" });
+    label(svg, st.names.title, q.chartLeft, f, { cls: "fg-strip-title", color: p.textMuted, font: f, anchor: "start", maxWidth: q.chartRight - q.chartLeft, bounds: [0, q.width] });
+    label(svg, st.text(hi), q.chartLeft - 4, y(hi) + f * .35, { cls: "fg-strip-tick", color: p.textMuted, font: f, anchor: "end", numeric: true, bounds: [0, q.width] });
+    label(svg, st.text(0), q.chartLeft - 4, bottom, { cls: "fg-strip-tick", color: p.textMuted, font: f, anchor: "end", numeric: true, bounds: [0, q.width] });
+    const step = q.n > 1 ? q.x(1) - q.x(0) : q.chartRight - q.chartLeft;
+    const bw = Math.max(1, Math.min(step * .6, 16));
+    let sched = "";
+    rows.forEach((r, i) => {
+        const x = q.x(i), on = st.on[i], off = st.off[i], sc = st.scheduled[i];
+        const g = node(svg, "g", { class: "fg-strip-period", "data-row": i });
+        if (on !== null && on > 0) node(g, "rect", { x: x - bw / 2, y: y(on), width: bw, height: bottom - y(on), fill: st.colors.on, class: "fg-strip-on" });
+        if (off !== null && off > 0) node(g, "rect", { x: x - bw / 2, y: y((on ?? 0) + off), width: bw, height: y(on ?? 0) - y((on ?? 0) + off), fill: st.colors.off, class: "fg-strip-off" });
+        if (sc !== null) sched += `M${Math.max(q.chartLeft, x - step / 2)},${y(sc)}H${Math.min(q.chartRight, x + step / 2)}`;
+        const parts = [on !== null ? `${st.names.on} ${st.text(on)}` : "", off !== null ? `${st.names.off} ${st.text(off)}` : "",
+            sc !== null ? `${st.names.scheduled} ${st.text(sc)}` : "", st.status[i] ? `${st.names.status} ${st.status[i]}` : ""].filter(Boolean);
+        node(g, "rect", { x: x - step / 2, y: top, width: step, height: bottom - top, fill: p.surface, "fill-opacity": 0, class: "fg-strip-hit" });
+        node(g, "title").textContent = `${r.label}: ${parts.join(" \u00b7 ")}`;
+    });
+    if (sched) node(svg, "path", { d: sched, fill: "none", stroke: st.colors.scheduled, "stroke-width": 1.5, class: "fg-strip-sched" });
 }
 
 export type CompleteOptions = Pick<PaintOptions, "width" | "height" | "font" | "axis" | "percent" | "text" | "density" | "labelLast" | "chart">;

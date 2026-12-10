@@ -527,6 +527,36 @@ export class Visual implements IVisual {
                 color: userColor("lines", `${key}AreaColor`, s.lines[`${key}AreaColor`]) ?? base,
                 opacity: opacityOf(bound(s.lines[`${key}AreaTransparency`].value, 80, 0, 100)),
                 gradient: s.lines[`${key}AreaGradient`].value === true } : null;
+            // Card #1184 (G4): the optional roles, read per model row (its category index). An empty field gives null, and
+            // a null option draws nothing: with every new field empty the visual renders as it did without them.
+            const roleCol = (r: string) => dv.categorical?.values?.find(col => col.source.roles?.[r]);
+            const textAt = (col: powerbi.DataViewValueColumn | undefined, i: number) => {
+                const v = col?.values[i]; return v === null || v === undefined || String(v).trim() === "" ? null : String(v);
+            };
+            const numAt = (col: powerbi.DataViewValueColumn | undefined, i: number) => { const v = col?.values[i]; return typeof v === "number" && Number.isFinite(v) ? v : null; };
+            const noteCol = roleCol("eventNote"), typeCol = roleCol("eventType"), shiftCol = roleCol("shift");
+            const onCol = roleCol("onQueue"), offCol = roleCol("offQueue"), schedCol = roleCol("scheduled"), statusCol = roleCol("staffStatus");
+            const noteOf = (i: number) => { const t = textAt(noteCol, i); if (!t) return null; const ty = textAt(typeCol, i); return ty ? `${ty}: ${t}` : t; };
+            const notes = noteCol ? model.rows.map(r => noteOf(r.index)) : [];
+            const shiftNames = shiftCol ? model.rows.map(r => textAt(shiftCol, r.index)) : [];
+            const staffCols = [onCol, offCol, schedCol];
+            const staffHas = staffCols.some(col => col && model.rows.some(r => numAt(col, r.index) !== null));
+            const events: ChartOpts["events"] = style !== "rows" && s.events.show.value !== false && notes.some(Boolean) ?
+                { notes, color: hc ? ink : userColor("events", "color", s.events.color) ?? muted, numbered: pick(s.events.style, "pins") === "list" } : null;
+            const shifts: ChartOpts["shifts"] = style !== "rows" && !hc && s.shiftBands.show.value !== false && shiftNames.some(Boolean) ? {
+                names: shiftNames, opacity: opacityOf(bound(s.shiftBands.transparency.value, 88, 0, 100)), labels: s.shiftBands.showLabels.value !== false,
+                colors: [userColor("shiftBands", "color1", s.shiftBands.color1) ?? (marksDark ? "#7f9be0" : "#4b6cb7"), userColor("shiftBands", "color2", s.shiftBands.color2) ?? (marksDark ? "#e0a75a" : "#c9822b")]
+            } : null;
+            const staffNf = F.nf(0, 1);
+            const strip: ChartOpts["strip"] = style !== "rows" && s.staffing.show.value === true && staffHas ? {
+                on: model.rows.map(r => numAt(onCol, r.index)), off: model.rows.map(r => numAt(offCol, r.index)),
+                scheduled: model.rows.map(r => numAt(schedCol, r.index)), status: model.rows.map(r => textAt(statusCol, r.index)),
+                colors: { on: hc ? ink : userColor("staffing", "onQueueColor", s.staffing.onQueueColor) ?? (marksDark ? "#6fb3d2" : "#2f6f8f"),
+                    off: hc ? muted : userColor("staffing", "offQueueColor", s.staffing.offQueueColor) ?? (marksDark ? "#5d6675" : "#a9b4c2"),
+                    scheduled: hc ? ink : userColor("staffing", "scheduledColor", s.staffing.scheduledColor) ?? ink },
+                pct: bound(s.staffing.height.value, 22, 10, 40), text: n => staffNf.format(n),
+                names: { title: this.t("staffingTitle"), on: this.t("staffOn"), off: this.t("staffOff"), scheduled: this.t("staffSched"), status: this.t("staffStatus") }
+            } : null;
             const chart: ChartOpts = {
                 actualWidth: style === "lines" ? bound(s.lines.actualWidth.value, 2, .5, 10) : 2,
                 forecastWidth: style === "lines" ? bound(s.lines.forecastWidth.value, 1.6, .5, 10) : 1.6,
@@ -552,7 +582,8 @@ export class Visual implements IVisual {
                 labelFamily: family("dataLabels", "fontFamily", s.dataLabels.fontFamily.value),
                 labelColor: userColor("dataLabels", "color", s.dataLabels.color),
                 labelBg: !hc && s.dataLabels.background.value === true ? { color: userColor("dataLabels", "backgroundColor", s.dataLabels.backgroundColor) ?? surface,
-                    opacity: opacityOf(bound(s.dataLabels.backgroundTransparency.value, 20, 0, 100)) } : null
+                    opacity: opacityOf(bound(s.dataLabels.backgroundTransparency.value, 20, 0, 100)) } : null,
+                events, shifts, strip
             };
             // The headline measure: MAPE (1.0.0.1) or WAPE = sum |A - F| / sum |A|.
             const wape = pick(s.summary.metric, "mape") === "wape";
@@ -682,6 +713,24 @@ export class Visual implements IVisual {
             // everything else. The card is laid out without them first (summary form, header fit, plot or no plot); each
             // returns below only where the plot it leaves is complete and still shows everything the card shows without it.
             const needs = plotNeeds(style, font);
+            // Card #1184 (G4): "Pins and a list": the numbered notes under the plot, as many whole lines as leave the plot its
+            // full frame (at most 4; the rest counted), each note's full text in its own tooltip.
+            let eventList: HTMLElement | null = null;
+            if (events?.numbered) {
+                const list = eventList = document.createElement("ol"); list.className = "fg-events";
+                list.setAttribute("aria-label", this.t("eventsTitle"));
+                const all = model.rows.map((r, k) => [periodLabel(r.index), notes[k]] as const).filter(([, t]) => !!t);
+                const lineH = Math.ceil(labelFont * 1.35);
+                const fit = Math.max(0, Math.min(4, all.length, Math.floor((plot.clientHeight - needs.any - 40) / lineH)));
+                const shown = fit < all.length ? Math.max(0, fit - 1) : fit;
+                all.slice(0, shown).forEach(([when, t], k) => {
+                    const li = document.createElement("li"); li.className = "fg-event";
+                    li.textContent = `${k + 1}. ${when}: ${t}`; li.title = li.textContent; list.appendChild(li);
+                });
+                if (shown < all.length && shown > 0) { const li = document.createElement("li"); li.className = "fg-event fg-event-more"; li.textContent = this.t("eventMore", count0(all.length - shown)); list.appendChild(li); }
+                list.style.fontSize = `${labelFont}px`;
+                if (shown > 0) content.insertBefore(list, plot.nextSibling); else eventList = null;
+            }
             const titleProto = titleEl, legendProto = legendEl;
             let shedTitle = titleProto ? titleProto.textContent || "" : "";
             if (titleEl) { titleEl.remove(); titleEl = null; }
@@ -754,7 +803,10 @@ export class Visual implements IVisual {
                 { displayName: actual.source.displayName, value: actualText(row.actual) },
                 { displayName: forecast.source.displayName, value: forecastText(row.forecast) },
                 { displayName: this.t("gap"), value: gapText(row.gap) },
-                { displayName: this.t("ape"), value: pct2(row.ape) }
+                { displayName: this.t("ape"), value: pct2(row.ape) },
+                // Card #1184 (G4): the period's event note, shift and staffing in its tooltip.
+                ...(noteOf(row.index) ? [{ displayName: this.t("eventsTitle"), value: noteOf(row.index) as string }] : []),
+                ...(textAt(shiftCol, row.index) ? [{ displayName: this.t("role_shift"), value: textAt(shiftCol, row.index) as string }] : [])
             ];
             const allow = this.host.hostCapabilities?.allowInteractions !== false;
             this.focusIndex = 0;
@@ -769,7 +821,7 @@ export class Visual implements IVisual {
                 if (!allow) node.setAttribute("aria-disabled", "true");
             };
             if (plot.clientHeight < needs.any) {
-                xTitleEl?.remove(); yTitleEl?.remove(); plot.style.paddingLeft = "";
+                xTitleEl?.remove(); yTitleEl?.remove(); eventList?.remove(); plot.style.paddingLeft = "";
                 // Too short for any plot: the summary line stands alone, and a compact element in the plot's place
                 // carries the shed title and the series in its accessible name and its tooltip.
                 plot.className = "fg-noplot";

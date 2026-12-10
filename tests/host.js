@@ -23,7 +23,11 @@ const TB_HARNESS_SENTINEL = "TB_HARNESS_SENTINEL_9c1d";
     // `s1b` / `total2` are a SECOND column carrying the same role (ambiguous binding fixtures).
     const MEASURES = [
         ['actual', 'actual', 'Actual'], ['actual', 'actual2', 'Actual 2'],
-        ['forecast', 'forecast', 'Forecast'], ['forecast', 'forecast2', 'Forecast 2']
+        ['forecast', 'forecast', 'Forecast'], ['forecast', 'forecast2', 'Forecast 2'],
+        // Card #1184 (G4): the optional roles (a column exists only when some row carries its key).
+        ['eventNote', 'eventNote', 'Event note'], ['eventType', 'eventType', 'Event type'], ['shift', 'shift', 'Shift'],
+        ['onQueue', 'onQueue', 'On queue'], ['offQueue', 'offQueue', 'Off queue'], ['staffStatus', 'staffStatus', 'Status'],
+        ['scheduled', 'scheduled', 'Scheduled']
     ];
     const has = (r, key) => Object.prototype.hasOwnProperty.call(r, key);
 
