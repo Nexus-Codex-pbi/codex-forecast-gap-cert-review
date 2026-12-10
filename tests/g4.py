@@ -124,6 +124,13 @@ def strip_checks(page):
     tip = text(page, ".fg-strip-period title")
     check("strip-status-in-tooltip", any("Status Short" in t and "On queue 14" in t for t in tip), tip[4:5])
     check("strip-no-text-overlap", q(page, GLYPHS) == [], q(page, GLYPHS)[:3])
+    keys = text(page, ".fg-strip-key-text")
+    check("strip-key-lists-bound-series", keys == ["On queue", "Off queue", "Scheduled"], keys)
+    render(page, rows=[{k: v for k, v in r.items() if k not in ("offQueue", "scheduled", "staffStatus")} for r in with_staff()],
+           size=(1200, 700), objects={"staffing": {"show": True}})
+    keys = text(page, ".fg-strip-key-text")
+    check("strip-key-omits-empty-wells", keys == ["On queue"], keys)
+    render(page, rows=with_staff(), size=(1200, 700), objects={"staffing": {"show": True}})
     xs_main = q(page, "[...document.querySelectorAll('.fg-plot > svg:first-of-type .fg-period')].length")
     check("strip-keeps-period-axis-on-large-card", xs_main > 0, xs_main)
     render(page, rows=with_staff(), size=(1200, 700), objects={"staffing": {"show": True, "height": 40}})

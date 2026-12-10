@@ -904,7 +904,11 @@ function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q:
     const titleW = measure(st.names.title, f);
     label(svg, st.names.title, q.chartLeft, f, { cls: "fg-strip-title", color: p.textMuted, font: f, anchor: "start", maxWidth: q.chartRight - q.chartLeft, bounds: [0, q.width] });
     let kx = q.chartLeft + titleW + f;
-    for (const [name, colour, line] of [[st.names.on, st.colors.on, false], [st.names.off, st.colors.off, false], [st.names.scheduled, st.colors.scheduled, true]] as [string, string, boolean][]) {
+    // Per-well renders (coordinator 2026-12-10): a series whose well is empty has no key item.
+    const has = (v: (number | null)[]) => v.some(x => x !== null);
+    const keyItems = ([[st.names.on, st.colors.on, false, has(st.on)], [st.names.off, st.colors.off, false, has(st.off)],
+        [st.names.scheduled, st.colors.scheduled, true, has(st.scheduled)]] as [string, string, boolean, boolean][]).filter(k => k[3]);
+    for (const [name, colour, line] of keyItems) {
         const w = f * .9 + 4 + measure(name, f);
         if (kx + w > q.chartRight) break;
         const k = node(svg, "g", { class: "fg-strip-key" });
