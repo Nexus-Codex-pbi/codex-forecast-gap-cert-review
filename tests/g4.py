@@ -124,6 +124,11 @@ def strip_checks(page):
     tip = text(page, ".fg-strip-period title")
     check("strip-status-in-tooltip", any("Status Short" in t and "On queue 14" in t for t in tip), tip[4:5])
     check("strip-no-text-overlap", q(page, GLYPHS) == [], q(page, GLYPHS)[:3])
+    bars = q(page, """(()=>{const r=[...document.querySelectorAll('.fg-strip-on')].map(e=>[+e.getAttribute('x'),+e.getAttribute('width')]);
+        const b=document.querySelector('.fg-strip-base');return {r,l:+b.getAttribute('x1'),R:+b.getAttribute('x2')}})()""")
+    ws = [w for _, w in bars["r"]]
+    check("strip-end-bars-full-width-inside-plot", len(set(ws)) == 1 and all(bars["l"] - 1e-6 <= x and x + w <= bars["R"] + 1e-6 for x, w in bars["r"]),
+          {"widths": sorted(set(ws)), "first": bars["r"][:1], "last": bars["r"][-1:], "plot": [bars["l"], bars["R"]]})
     keys = text(page, ".fg-strip-key-text")
     check("strip-key-lists-bound-series", keys == ["On queue", "Off queue", "Scheduled"], keys)
     render(page, rows=[{k: v for k, v in r.items() if k not in ("offQueue", "scheduled", "staffStatus")} for r in with_staff()],

@@ -927,7 +927,10 @@ function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q:
         const g = node(svg, "g", { class: "fg-strip-period", "data-row": i });
         // Review fix (G6): bars stay inside the plot's x range (the first and last overhung it and covered the "0"), and a
         // 1 px gap separates the off-queue segment from the on-queue one.
-        const bx0 = Math.max(q.chartLeft, x - bw / 2), bx1 = Math.min(q.chartRight, x + bw / 2), bwi = Math.max(0, bx1 - bx0);
+        // Fix round (card #1184, reviewer residual): the first and last bars keep their full width, moved inside the plot
+        // (on Lines the end periods sit on the plot's edges; clipping halved those two bars).
+        const bwi = Math.max(0, Math.min(bw, q.chartRight - q.chartLeft));
+        const bx0 = Math.min(Math.max(q.chartLeft, x - bw / 2), q.chartRight - bwi);
         if (on !== null && on > 0) node(g, "rect", { x: bx0, y: y(on), width: bwi, height: bottom - y(on), fill: st.colors.on, class: "fg-strip-on" });
         if (off !== null && off > 0) node(g, "rect", { x: bx0, y: y((on ?? 0) + off), width: bwi, height: Math.max(0.5, y(on ?? 0) - y((on ?? 0) + off) - (on ? 1 : 0)), fill: st.colors.off, class: "fg-strip-off" });
         if (sc !== null) sched += `M${Math.max(q.chartLeft, x - step / 2)},${y(sc)}H${Math.min(q.chartRight, x + step / 2)}`;
