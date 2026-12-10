@@ -120,8 +120,8 @@ export class EventsCard extends f.SimpleCard {
 export class ShiftBandsCard extends f.SimpleCard {
     name = "shiftBands"; displayName = "Shift bands";
     show = new f.ToggleSwitch({ name: "show", displayName: "Show shift bands", value: true });
-    color1 = new f.ColorPicker({ name: "color1", displayName: "First colour", value: { value: "#4b6cb7" } });
-    color2 = new f.ColorPicker({ name: "color2", displayName: "Second colour", value: { value: "#c9822b" } });
+    color1 = new f.ColorPicker({ name: "color1", displayName: "First colour", value: { value: "#9aa0b4" } });
+    color2 = new f.ColorPicker({ name: "color2", displayName: "Second colour", value: { value: "#5f6478" } });
     transparency = new f.NumUpDown({ name: "transparency", displayName: "Transparency", value: 88, options: range(0, 100) });
     showLabels = new f.ToggleSwitch({ name: "showLabels", displayName: "Show shift names", value: true });
     topLevelSlice = this.show;
@@ -131,7 +131,7 @@ export class StaffingCard extends f.SimpleCard {
     name = "staffing"; displayName = "Staffing strip";
     show = new f.ToggleSwitch({ name: "show", displayName: "Show staffing strip", value: false });
     onQueueColor = new f.ColorPicker({ name: "onQueueColor", displayName: "On-queue colour", value: { value: "#2f6f8f" } });
-    offQueueColor = new f.ColorPicker({ name: "offQueueColor", displayName: "Off-queue colour", value: { value: "#a9b4c2" } });
+    offQueueColor = new f.ColorPicker({ name: "offQueueColor", displayName: "Off-queue colour", value: { value: "#7f8a9c" } });
     scheduledColor = new f.ColorPicker({ name: "scheduledColor", displayName: "Scheduled colour", value: { value: "#242433" } });
     height = new f.NumUpDown({ name: "height", displayName: "Height (%)", value: 22, options: range(10, 40) });
     topLevelSlice = this.show;

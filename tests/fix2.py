@@ -325,11 +325,12 @@ def item9(page):
     mount(page, cfg(rows=simple([(100, 110), (-50, -45)])))  # |50| / 150 = 33%: no notice
     if "under 10%" in inner(page, ".fg-notices") or "sum to zero" in inner(page, ".fg-notices"):
         bad.append(("unstable notice on a stable total", inner(page, ".fg-notices")))
-    # (c) compact "<0.1%" bias keeps its sign and its direction.
-    for f, sign, word in ((1000000.5, "+", "high"), (999999.5, MINUS, "low")):
+    # (c) compact "<0.1%" bias keeps its direction. Card #1184 G2 (Neil's wording, 2026-12-10): the direction is the word
+    # ("Ran high by <0.1%" / "Ran low by <0.1%"), so the sign character is no longer printed; it must not contradict.
+    for f, wrong, word in ((1000000.5, MINUS, "high"), (999999.5, "+", "low")):
         mount(page, cfg("lines", (200, 150), rows=simple([(1000000, f)])))
         b = inner(page, ".fg-bias")
-        if "<0.1%" not in b or sign not in b or word not in b:
+        if "<0.1%" not in b or wrong in b or word not in b:
             bad.append(("compact tiny bias", f, b))
     # (d) signed gap labels in Columns and Rows; (e) U+2212 everywhere, never a hyphen before a digit.
     for style, sel in (("columns", ".fg-value"), ("rows", ".fg-gap")):

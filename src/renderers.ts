@@ -900,7 +900,19 @@ function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q:
     const y = linear(0, hi, bottom, top);
     node(svg, "line", { x1: q.chartLeft, x2: q.chartRight, y1: bottom, y2: bottom, stroke: p.grid, class: "fg-strip-base" });
     node(svg, "line", { x1: q.chartLeft, x2: q.chartRight, y1: y(hi), y2: y(hi), stroke: p.grid, "stroke-dasharray": "2 4", class: "fg-strip-grid" });
+    // Review fix (card #1184 G6): a key for the strip's three marks beside its title, each item kept only while it fits.
+    const titleW = measure(st.names.title, f);
     label(svg, st.names.title, q.chartLeft, f, { cls: "fg-strip-title", color: p.textMuted, font: f, anchor: "start", maxWidth: q.chartRight - q.chartLeft, bounds: [0, q.width] });
+    let kx = q.chartLeft + titleW + f;
+    for (const [name, colour, line] of [[st.names.on, st.colors.on, false], [st.names.off, st.colors.off, false], [st.names.scheduled, st.colors.scheduled, true]] as [string, string, boolean][]) {
+        const w = f * .9 + 4 + measure(name, f);
+        if (kx + w > q.chartRight) break;
+        const k = node(svg, "g", { class: "fg-strip-key" });
+        if (line) node(k, "line", { x1: kx, x2: kx + f * .9, y1: f * .62, y2: f * .62, stroke: colour, "stroke-width": 1.5 });
+        else node(k, "rect", { x: kx, y: f * .2, width: f * .9, height: f * .8, fill: colour });
+        label(k, name, kx + f * .9 + 4, f, { cls: "fg-strip-key-text", color: p.textMuted, font: f, anchor: "start", bounds: [0, q.width] });
+        kx += w + f;
+    }
     label(svg, st.text(hi), q.chartLeft - 4, y(hi) + f * .35, { cls: "fg-strip-tick", color: p.textMuted, font: f, anchor: "end", numeric: true, bounds: [0, q.width] });
     label(svg, st.text(0), q.chartLeft - 4, bottom, { cls: "fg-strip-tick", color: p.textMuted, font: f, anchor: "end", numeric: true, bounds: [0, q.width] });
     const step = q.n > 1 ? q.x(1) - q.x(0) : q.chartRight - q.chartLeft;
@@ -909,8 +921,11 @@ function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q:
     rows.forEach((r, i) => {
         const x = q.x(i), on = st.on[i], off = st.off[i], sc = st.scheduled[i];
         const g = node(svg, "g", { class: "fg-strip-period", "data-row": i });
-        if (on !== null && on > 0) node(g, "rect", { x: x - bw / 2, y: y(on), width: bw, height: bottom - y(on), fill: st.colors.on, class: "fg-strip-on" });
-        if (off !== null && off > 0) node(g, "rect", { x: x - bw / 2, y: y((on ?? 0) + off), width: bw, height: y(on ?? 0) - y((on ?? 0) + off), fill: st.colors.off, class: "fg-strip-off" });
+        // Review fix (G6): bars stay inside the plot's x range (the first and last overhung it and covered the "0"), and a
+        // 1 px gap separates the off-queue segment from the on-queue one.
+        const bx0 = Math.max(q.chartLeft, x - bw / 2), bx1 = Math.min(q.chartRight, x + bw / 2), bwi = Math.max(0, bx1 - bx0);
+        if (on !== null && on > 0) node(g, "rect", { x: bx0, y: y(on), width: bwi, height: bottom - y(on), fill: st.colors.on, class: "fg-strip-on" });
+        if (off !== null && off > 0) node(g, "rect", { x: bx0, y: y((on ?? 0) + off), width: bwi, height: Math.max(0.5, y(on ?? 0) - y((on ?? 0) + off) - (on ? 1 : 0)), fill: st.colors.off, class: "fg-strip-off" });
         if (sc !== null) sched += `M${Math.max(q.chartLeft, x - step / 2)},${y(sc)}H${Math.min(q.chartRight, x + step / 2)}`;
         const parts = [on !== null ? `${st.names.on} ${st.text(on)}` : "", off !== null ? `${st.names.off} ${st.text(off)}` : "",
             sc !== null ? `${st.names.scheduled} ${st.text(sc)}` : "", st.status[i] ? `${st.names.status} ${st.status[i]}` : ""].filter(Boolean);

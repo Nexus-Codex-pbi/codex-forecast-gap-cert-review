@@ -545,14 +545,14 @@ export class Visual implements IVisual {
                 { notes, color: hc ? ink : userColor("events", "color", s.events.color) ?? muted, numbered: pick(s.events.style, "pins") === "list" } : null;
             const shifts: ChartOpts["shifts"] = style !== "rows" && !hc && s.shiftBands.show.value !== false && shiftNames.some(Boolean) ? {
                 names: shiftNames, opacity: opacityOf(bound(s.shiftBands.transparency.value, 88, 0, 100)), labels: s.shiftBands.showLabels.value !== false,
-                colors: [userColor("shiftBands", "color1", s.shiftBands.color1) ?? (marksDark ? "#7f9be0" : "#4b6cb7"), userColor("shiftBands", "color2", s.shiftBands.color2) ?? (marksDark ? "#e0a75a" : "#c9822b")]
+                colors: [userColor("shiftBands", "color1", s.shiftBands.color1) ?? (marksDark ? "#8a90a6" : "#9aa0b4"), userColor("shiftBands", "color2", s.shiftBands.color2) ?? (marksDark ? "#b8bdcc" : "#5f6478")]
             } : null;
             const staffNf = F.nf(0, 1);
             const strip: ChartOpts["strip"] = style !== "rows" && s.staffing.show.value === true && staffHas ? {
                 on: model.rows.map(r => numAt(onCol, r.index)), off: model.rows.map(r => numAt(offCol, r.index)),
                 scheduled: model.rows.map(r => numAt(schedCol, r.index)), status: model.rows.map(r => textAt(statusCol, r.index)),
                 colors: { on: hc ? ink : userColor("staffing", "onQueueColor", s.staffing.onQueueColor) ?? (marksDark ? "#6fb3d2" : "#2f6f8f"),
-                    off: hc ? muted : userColor("staffing", "offQueueColor", s.staffing.offQueueColor) ?? (marksDark ? "#5d6675" : "#a9b4c2"),
+                    off: hc ? muted : userColor("staffing", "offQueueColor", s.staffing.offQueueColor) ?? (marksDark ? "#5d6675" : "#7f8a9c"),
                     scheduled: hc ? ink : userColor("staffing", "scheduledColor", s.staffing.scheduledColor) ?? ink },
                 pct: bound(s.staffing.height.value, 22, 10, 40), text: n => staffNf.format(n),
                 names: { title: this.t("staffingTitle"), on: this.t("staffOn"), off: this.t("staffOff"), scheduled: this.t("staffSched"), status: this.t("staffStatus") }
@@ -627,14 +627,16 @@ export class Visual implements IVisual {
                     metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
                 } else {
                     summary.classList.add("fg-leadline");
-                    span(summary, "fg-lead-value", `${errLabel} ${pct1(errValue)}`, "strong").title = errDef;
+                    // The tooltip leads with the headline itself, so an ellipsised headline still shows in full on hover (fix7 F1).
+                    const lead = `${errLabel} ${pct1(errValue)}`;
+                    span(summary, "fg-lead-value", lead, "strong").title = `${lead}\n${errDef}`;
                     sub = span(summary, "fg-sub", "", "div");
                     if (showBias) {
                         // Card #1184 (G2): "Forecast ran high by 3.2%" ("Ran high by 3.2%" compact).
                         const b = span(sub, "fg-bias", model.bias === null ? `${this.t("bias")} ${biasPct(model.bias)}` :
                             this.t(model.bias > 0 ? (compact ? "biasRanHighShort" : "biasRanHigh") : model.bias < 0 ? (compact ? "biasRanLowShort" : "biasRanLow") :
                                 compact ? "biasOnTargetShort" : "biasOnTarget", pct1(absBias)));
-                        b.title = biasDef;
+                        b.title = `${b.textContent}\n${biasDef}`;
                     }
                     if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
                 }

@@ -361,7 +361,8 @@ export function drawArea(parent: Element, runs: [number, number][][], base: numb
     if (fill.gradient) {
         const g = el(el(parent, "defs", {}), "linearGradient", { id: gradientId, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: gradTop, y2: base });
         el(g, "stop", { offset: 0, "stop-color": fill.color, "stop-opacity": 1 });
-        el(g, "stop", { offset: 1, "stop-color": fill.color, "stop-opacity": 0 });
+        // Review fix (card #1184 G6): the gradient keeps 15% at the baseline so the fill still reads over shaded bands.
+        el(g, "stop", { offset: 1, "stop-color": fill.color, "stop-opacity": 0.15 });
         paint = `url(#${gradientId})`;
     }
     for (const run of runs) {
