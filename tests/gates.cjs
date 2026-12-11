@@ -35,6 +35,7 @@ const commands=[
  ["fix12","python3",["-B","tests/fix12.py"]],
  ["fix13","python3",["-B","tests/fix13.py"]],
  ["fix14","python3",["-B","tests/fix14.py"]],
+ ["fix16","python3",["-B","tests/fix16.py"]],
  ["g2","python3",["-B","tests/g2.py"]],
  ["g3","python3",["-B","tests/g3.py"]],
  ["g4","python3",["-B","tests/g4.py"]],

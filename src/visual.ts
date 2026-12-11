@@ -555,7 +555,9 @@ export class Visual implements IVisual {
                     off: hc ? muted : userColor("staffing", "offQueueColor", s.staffing.offQueueColor) ?? (marksDark ? "#5d6675" : "#7f8a9c"),
                     scheduled: hc ? ink : userColor("staffing", "scheduledColor", s.staffing.scheduledColor) ?? ink },
                 pct: bound(s.staffing.height.value, 22, 10, 40), text: n => staffNf.format(n),
-                names: { title: this.t("staffingTitle"), on: this.t("staffOn"), off: this.t("staffOff"), scheduled: this.t("staffSched"), status: this.t("staffStatus") }
+                names: { title: this.t("staffingTitle"), on: this.t("staffOn"), off: this.t("staffOff"), scheduled: this.t("staffSched"), status: this.t("staffStatus") },
+                // Card #1190: Key position (Top, beside the title, is where 1.0.0.7 drew it).
+                key: pick(s.staffing.keyPosition, "top") as "top" | "bottom" | "off"
             } : null;
             const chart: ChartOpts = {
                 actualWidth: style === "lines" ? bound(s.lines.actualWidth.value, 2, .5, 10) : 2,
@@ -979,7 +981,35 @@ export class Visual implements IVisual {
                     if (pick?.[0] === "line" && el.scrollWidth <= el.clientWidth + .5) { el.classList.remove("fg-title-line"); el.removeAttribute("title"); }
                 }
             }
-            yieldFor(() => { plot.replaceChildren(...(yTitleEl ? [yTitleEl] : [])); this.marks = []; return paint(plot, rows, paintOptions()); });
+            // Card #1190 (Neil 2026-12-11): a legend at Bottom sits under the main chart's period axis, above the staffing
+            // strip, not under the strip. The arrangement above was chosen with the legend under the whole plot; here it
+            // moves into the plot between the chart and the strip, and the plan keeps the room it took (legendRoom), so the
+            // chart and the strip keep the sizes the arrangement was judged at. Where no strip is painted (none bound, Rows,
+            // too short) the legend stays where it was: only legend Bottom with a strip drawn changes.
+            const legendBottom = chart.strip ? content.querySelector<HTMLElement>(".fg-legend.fg-legend-bottom") : null;
+            if (legendBottom) {
+                const h0 = plot.clientHeight;
+                legendBottom.remove();
+                const gained = plot.clientHeight - h0;
+                Object.assign(legendBottom.style, { order: "", margin: "0", boxSizing: "border-box", alignContent: "center" });
+                plot.appendChild(legendBottom);
+                const own = Math.ceil(legendBottom.getBoundingClientRect().height);
+                legendBottom.remove();
+                chart.legendRoom = Math.max(gained, own);
+                legendBottom.style.height = `${chart.legendRoom}px`;
+            }
+            const paintAll = () => yieldFor(() => { plot.replaceChildren(...(yTitleEl ? [yTitleEl] : [])); this.marks = []; return paint(plot, rows, paintOptions()); });
+            paintAll();
+            if (legendBottom) {
+                const stripSvg = plot.querySelector(".fg-strip");
+                if (stripSvg) plot.insertBefore(legendBottom, stripSvg);
+                else {
+                    chart.legendRoom = 0;
+                    Object.assign(legendBottom.style, { order: "1", margin: "", boxSizing: "", alignContent: "", height: "" });
+                    content.insertBefore(legendBottom, plot);
+                    paintAll();
+                }
+            }
             this.wire(plot);
             // "Flare colour only": one flare-coloured glow, as before. "All selected colours": each mark glows in its own colour
             // (an SVG blur of the plot itself), so the selected series colours are never tinted by the flare.

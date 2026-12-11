@@ -60,6 +60,8 @@ export interface ChartOpts {
     events: EventPlot | null;
     shifts: ShiftPlot | null;
     strip: StripPlot | null;
+    /** Card #1190: px kept free between the chart and the staffing strip for the legend at Bottom (0 or absent: none). */
+    legendRoom?: number;
 }
 export interface AreaFill { color: string; opacity: number; gradient: boolean }
 /** Card #1184 (G4): an event note per painted row (null: none). Pins carry their number (1-based, in date order). */
@@ -71,6 +73,8 @@ export interface StripPlot {
     on: (number | null)[]; off: (number | null)[]; scheduled: (number | null)[]; status: (string | null)[];
     colors: { on: string; off: string; scheduled: string }; pct: number; text: (n: number) => string;
     names: { title: string; on: string; off: string; scheduled: string; status: string };
+    /** Card #1190: where the key sits: beside the title (top, as 1.0.0.7), under the strip (bottom), or not drawn (off). */
+    key?: "top" | "bottom" | "off";
 }
 export const DEFAULT_CHART: ChartOpts = {
     actualWidth: 2, forecastWidth: 1.6, forecastDash: "4 3", actualMarkers: "auto", forecastMarkers: "auto", markerShape: "circle", markerSize: null,
@@ -408,8 +412,11 @@ function plotPlan(rows: PaintedRow[], p: PlanOptions): PlotPlan {
     // item 5: nor at least 24 px: a plot under plotNeeds().any is never painted (the visual shows its summary).
     const c = p.chart ?? DEFAULT_CHART;
     // Card #1184 (G4): the staffing strip takes its share of the plot box's bottom; the chart is planned in what is left.
-    const strip = stripHeight(c, Math.floor(p.height));
-    const width = Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, Math.floor(p.height) - strip);
+    // Card #1190: with the legend at Bottom over a strip, the legend's room comes off the box first, so the chart and the
+    // strip are planned exactly as they were with the legend under the whole plot (0: the box as before).
+    const box = Math.floor(p.height) - Math.max(0, Math.round(c.legendRoom ?? 0));
+    const strip = stripHeight(c, box);
+    const width = Math.max(PLOT_MIN_W, Math.floor(p.width)), height = Math.max(1, box - strip);
     const columns = p.style === "columns", font = p.font, lineH = Math.ceil(font * 1.3), n = rows.length;
     const xf = c.xFont ?? font, xfam = c.xFamily ?? FAM, xLineH = Math.ceil(xf * 1.3), yf = c.yFont ?? font, yfam = c.yFamily ?? FAM;
     const vals: number[] = [];
@@ -900,7 +907,12 @@ export function stripHeight(c: ChartOpts, height: number): number {
 function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q: PlotPlan, st: StripPlot): void {
     const h = q.strip, f = Math.max(8, Math.round(Math.min(q.yf, q.font) * .85));
     const svg = node(parent, "svg", { width: q.width, height: h, role: "group", "aria-label": st.names.title, class: "fg-strip" });
-    const top = Math.ceil(f * 1.3) + 2, bottom = h - 3;
+    // Card #1190: Key position. Bottom keeps a key row (the title row's height) under the bars; Off draws no key. The key
+    // is chrome: on a strip too short to keep the bars' two ticks apart with that row taken, the Bottom key is left out
+    // (as a Top key item that does not fit is), never the axis.
+    const top = Math.ceil(f * 1.3) + 2, row = Math.ceil(f * 1.3) + 2;
+    const keyAt = st.key === "bottom" && h - 3 - row - top < Math.ceil(f * 1.35) + 1 ? "off" : st.key ?? "top";
+    const keyRow = keyAt === "bottom" ? row : 0, bottom = h - 3 - keyRow;
     const totals = rows.map((r, i) => (st.on[i] ?? 0) + (st.off[i] ?? 0));
     const max = Math.max(0, ...totals, ...st.scheduled.map(v => v ?? 0));
     const hi = max > 0 ? niceTicks(0, max, 2).ticks.slice(-1)[0] || max : 1;
@@ -910,18 +922,19 @@ function paintStrip(parent: HTMLElement, rows: PaintedRow[], p: PaintOptions, q:
     // Review fix (card #1184 G6): a key for the strip's three marks beside its title, each item kept only while it fits.
     const titleW = measure(st.names.title, f);
     label(svg, st.names.title, q.chartLeft, f, { cls: "fg-strip-title", color: p.textMuted, font: f, anchor: "start", maxWidth: q.chartRight - q.chartLeft, bounds: [0, q.width] });
-    let kx = q.chartLeft + titleW + f;
+    let kx = keyAt === "bottom" ? q.chartLeft : q.chartLeft + titleW + f;
+    const ky = keyAt === "bottom" ? h - 2 - Math.ceil(f * 1.3) : 0;
     // Per-well renders (coordinator 2026-12-10): a series whose well is empty has no key item.
     const has = (v: (number | null)[]) => v.some(x => x !== null);
     const keyItems = ([[st.names.on, st.colors.on, false, has(st.on)], [st.names.off, st.colors.off, false, has(st.off)],
-        [st.names.scheduled, st.colors.scheduled, true, has(st.scheduled)]] as [string, string, boolean, boolean][]).filter(k => k[3]);
+        [st.names.scheduled, st.colors.scheduled, true, has(st.scheduled)]] as [string, string, boolean, boolean][]).filter(k => k[3] && keyAt !== "off");
     for (const [name, colour, line] of keyItems) {
         const w = f * .9 + 4 + measure(name, f);
         if (kx + w > q.chartRight) break;
         const k = node(svg, "g", { class: "fg-strip-key" });
-        if (line) node(k, "line", { x1: kx, x2: kx + f * .9, y1: f * .62, y2: f * .62, stroke: colour, "stroke-width": 1.5 });
-        else node(k, "rect", { x: kx, y: f * .2, width: f * .9, height: f * .8, fill: colour });
-        label(k, name, kx + f * .9 + 4, f, { cls: "fg-strip-key-text", color: p.textMuted, font: f, anchor: "start", bounds: [0, q.width] });
+        if (line) node(k, "line", { x1: kx, x2: kx + f * .9, y1: ky + f * .62, y2: ky + f * .62, stroke: colour, "stroke-width": 1.5 });
+        else node(k, "rect", { x: kx, y: ky + f * .2, width: f * .9, height: f * .8, fill: colour });
+        label(k, name, kx + f * .9 + 4, ky + f, { cls: "fg-strip-key-text", color: p.textMuted, font: f, anchor: "start", bounds: [0, q.width] });
         kx += w + f;
     }
     label(svg, st.text(hi), q.chartLeft - 4, y(hi) + f * .35, { cls: "fg-strip-tick", color: p.textMuted, font: f, anchor: "end", numeric: true, bounds: [0, q.width] });

@@ -1500,6 +1500,29 @@
           "type": {
             "numeric": true
           }
+        },
+        "keyPosition": {
+          "displayName": "Key position",
+          "displayNameKey": "staffing_keyPosition",
+          "type": {
+            "enumeration": [
+              {
+                "value": "top",
+                "displayName": "Top",
+                "displayNameKey": "staffing_keyPosition_top"
+              },
+              {
+                "value": "bottom",
+                "displayName": "Bottom",
+                "displayNameKey": "staffing_keyPosition_bottom"
+              },
+              {
+                "value": "off",
+                "displayName": "Off",
+                "displayNameKey": "staffing_keyPosition_off"
+              }
+            ]
+          }
         }
       }
     }

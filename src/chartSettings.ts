@@ -136,6 +136,9 @@ export class StaffingCard extends f.SimpleCard {
     offQueueColor = new f.ColorPicker({ name: "offQueueColor", displayName: "Off-queue colour", value: { value: "#7f8a9c" } });
     scheduledColor = new f.ColorPicker({ name: "scheduledColor", displayName: "Scheduled colour", value: { value: "#242433" } });
     height = new f.NumUpDown({ name: "height", displayName: "Height (%)", value: 22, options: range(10, 40) });
+    // Card #1190: where the strip's key (On queue / Off queue / Scheduled) sits. "Top" is where 1.0.0.7 drew it, beside
+    // the strip's title, so an unsaved report draws exactly what it drew.
+    keyPosition = new f.ItemDropdown({ name: "keyPosition", displayName: "Key position", items: [{ value: "top", displayName: "Top" }, { value: "bottom", displayName: "Bottom" }, { value: "off", displayName: "Off" }], value: { value: "top", displayName: "Top" } });
     topLevelSlice = this.show;
-    slices: f.Slice[] = [this.onQueueColor, this.offQueueColor, this.scheduledColor, this.height];
+    slices: f.Slice[] = [this.onQueueColor, this.offQueueColor, this.scheduledColor, this.height, this.keyPosition];
 }
