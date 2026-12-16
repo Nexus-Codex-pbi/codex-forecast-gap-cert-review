@@ -145,7 +145,9 @@ export function standardFormat(raw: string, locale: string | undefined): Standar
     const letter = m[1].toUpperCase(), given = m[2] !== undefined, n = given ? Math.min(20, Number(m[2])) : -1;
     const frac = (d: number) => d > 0 ? "." + "0".repeat(d) : "";
     switch (letter) {
-        case "C": return { format: currencyFormat(locale, given ? n : 2), currency: true };
+        // v1.0.0.10 (Neil 2026-12-16, "no symbol"): a bare C prints as Desktop 2.159 measured ("-431.00", the shared
+        // c-prints-number rule), so it names no currency and never raises the currency notice. C0..C20 are unchanged.
+        case "C": return given ? { format: currencyFormat(locale, n), currency: true } : { format: "0.00" };
         case "D": return { format: "0".repeat(Math.max(1, given ? n : 1)) };
         case "E": return { format: `0${frac(given ? n : 6)}${m[1]}+000` };
         case "F": return { format: `0${frac(given ? n : 2)}` };

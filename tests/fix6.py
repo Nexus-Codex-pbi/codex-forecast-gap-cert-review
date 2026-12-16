@@ -78,7 +78,9 @@ SYM = {"en-US": "$", "en-GB": "£", "en-AU": "$"}
 # ("D" 1234.5678 -> "1234.5678"); X prints a fraction in hexadecimal ("X" 1234.5678 -> "4D2.915B573EAB4"). Ticks keep
 # this file's patterns (axis ticks stay on format.ts's own digits).
 STD = [
-    ("C", "{s}1,234.50", "{s}1,000.00", r"^−?{s}[\d,]+\.\d\d$"),
+    # v1.0.0.10 (Neil 2026-12-16, "no symbol"): a bare C prints as Desktop 2.159 measured 2026-11-24 ("-431.00"),
+    # no symbol and no thousands separator (_shared numberFormat.ts c-prints-number). C0 and c2 keep the symbol.
+    ("C", "1234.50", "1000.00", r"^−?\d+\.\d\d$"),
     ("C0", "{s}1,235", "{s}1,000", r"^−?{s}[\d,]+$"),
     ("c2", "{s}1,234.50", "{s}1,000.00", r"^−?{s}[\d,]+\.\d\d$"),
     ("N2", "1,234.50", "1,000.00", r"^−?[\d,]+\.\d\d$"),
@@ -231,8 +233,11 @@ def item5(page):
             mount(page, cfg("lines", (720, 400), rows=rows, locale=loc, formats={"actual": fmt, "forecast": fmt}))
             got = fields(aria_of(page)[0]).get("Actual")
             notice = page.evaluate("document.querySelector('.forecast-gap').innerText.includes('currency')")
-            if got != want or notice != unknown:
-                bad.append((loc, fmt, got, want, "notice", notice, unknown))
+            # v1.0.0.10 (Neil 2026-12-16, "no symbol"): a bare C names no currency, so it prints "12.50" in every locale
+            # (Desktop 2.159 measurement, _shared numberFormat.ts c-prints-number) and raises no currency notice.
+            w, u = ("12.50", False) if fmt == "C" else (want, unknown)
+            if got != w or notice != u:
+                bad.append((loc, fmt, got, w, "notice", notice, u))
     readme = (ROOT / "README.md").read_text()
     if "host locale" not in readme or "Currency" not in readme:
         bad.append(("README does not state the currency rule",))

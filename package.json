@@ -1,7 +1,7 @@
 {
   "name": "pbi-forecast-gap",
   "description": "Codex Forecast Gap",
-  "version": "1.0.0.9",
+  "version": "1.0.0.10",
   "license": "MIT",
   "scripts": {
     "pbiviz": "pbiviz",

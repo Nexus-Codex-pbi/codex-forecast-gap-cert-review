@@ -10,7 +10,7 @@ Known design choice: every style's value axis always includes zero (Shaded gap l
 
 ## Number formats
 
-Currency: when the model's format names Currency (or a .NET standard `C`/`C0`/`c2` string) without a symbol of its own, the symbol comes from the host locale Power BI passes to the visual, by that locale's stated region only (en-US and en-AU pay dollars, en-GB pays pounds). A locale with no region (plain `en`) is never guessed into a country: the value prints as a general number and the visual shows a notice that the currency is unknown. For a fixed currency regardless of the viewer, write the symbol into the format string (for example `"£"#,0.00`).
+Currency: when the model's format names Currency (or a .NET standard string with digits, such as `C0` or `c2`) without a symbol of its own, the symbol comes from the host locale Power BI passes to the visual, by that locale's stated region only (en-US and en-AU pay dollars, en-GB pays pounds). A locale with no region (plain `en`) is never guessed into a country: the value prints as a general number and the visual shows a notice that the currency is unknown. For a fixed currency regardless of the viewer, write the symbol into the format string (for example `"£"#,0.00`). A bare `C` with no digits prints as Power BI Desktop prints it: a plain number with two decimals and no symbol (`-431.00`, measured in Desktop 2.159).
 
 Standard .NET format strings (`C`, `D`, `E`, `F`, `G`, `N`, `P`, `X`, each with optional precision digits) render through the same paths as the named formats. `X` (hexadecimal) applies to integers; an axis in `X` labels its integer ticks only.
 

@@ -62,8 +62,11 @@ const SYM = { "en-US": "$", "en-GB": "£", "en-AU": "$" };
 // "-£1,234,567.89"), P puts a space before the percent sign, and Gn keeps n significant digits ("G6" at 9876543.21
 // prints "9.87654e+6" in the oracle).
 const NEG = { "en-US": ["(", ")"], "en-GB": ["−", ""], "en-AU": ["−", ""] };
+// v1.0.0.10: the two bare "C" rows follow the canonical _shared numberFormat.ts (c-prints-number). MEASURED (owner, Power BI
+// Desktop 2.159, 2026-11-24): a measure formatted "C" at -431 prints "-431.00" in the built-in Table, no symbol, no brackets;
+// the shared file infers no thousands separator. C0, c2 and C3 are unchanged.
 const STD = [
-    ["C", 1234.5, "{s}1,234.50"], ["C0", 1234.5, "{s}1,235"], ["c2", 1234.5, "{s}1,234.50"], ["C", -1234.5, "{n}{s}1,234.50{/n}"],
+    ["C", 1234.5, "1234.50"], ["C0", 1234.5, "{s}1,235"], ["c2", 1234.5, "{s}1,234.50"], ["C", -1234.5, "−1234.50"],
     ["C3", 0.5, "{s}0.500"],
     ["N2", 1234.5, "1,234.50"], ["N0", 1234.5, "1,235"], ["N", 1234567.891, "1,234,567.89"], ["n1", -1234.56, "−1,234.6"],
     ["F2", 1234.5, "1234.50"], ["F", 0.125, "0.13"], ["F0", 2.5, "3"], ["f3", 1234567.5, "1234567.500"],
@@ -94,7 +97,9 @@ for (const loc of Object.keys(SYM)) {
     ok(new Fm.NumberFormat("C", FL).currencyKnown, `std ${loc} C currency known`);
 }
 // Item 5: the currency is the host locale's own region, never a guessed one: "en" has none, so C and Currency say so.
-ok(!new Fm.NumberFormat("C", new Fm.Formatters("en")).currencyKnown, "std en C: no region, currency unknown");
+// v1.0.0.10 (Neil 2026-12-16, "no symbol"): a bare C names no currency (Desktop 2.159 prints "-431.00"), so no notice in any locale.
+ok(new Fm.NumberFormat("C", new Fm.Formatters("en")).currencyKnown, "std en C: bare C names no currency, no notice");
+ok(!new Fm.NumberFormat("C2", new Fm.Formatters("en")).currencyKnown, "std en C2: no region, currency unknown");
 ok(!new Fm.NumberFormat("Currency", new Fm.Formatters("en")).currencyKnown, "named en Currency: no region, currency unknown");
 ok(new Fm.NumberFormat("Currency", new Fm.Formatters("en")).text(12.5) === "12.5", `named en Currency prints the general form: ${new Fm.NumberFormat("Currency", new Fm.Formatters("en")).text(12.5)}`);
 ok(new Fm.NumberFormat("Currency", new Fm.Formatters("en-GB")).text(12.5) === "£12.50", "named en-GB Currency: pounds");
