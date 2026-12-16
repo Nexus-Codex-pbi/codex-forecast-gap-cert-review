@@ -1,10 +1,10 @@
-// Card #1184, G1: the three-card format layout keeps every saved setting.
+// Card #1184, G1: the grouped format layout keeps every saved setting.
 //
 //   node tests/pane-layout.cjs
 //
 // Loads the production src/settings.ts and the 1.0.0.1 settings.ts (git archive of BASE, read-only, into a temp dir),
 // builds both formatting models with the visual's own powerbi-visuals-utils-formattingmodel, and checks:
-//   P1  the top level is exactly Appearance, Chart settings, Nexus Codex, with the named groups;
+//   P1  the top level is exactly Appearance (Theme first), Chart settings, Licence, with the named groups;
 //   P2  every (objectName, propertyName) pair the 1.0.0.1 pane wrote is still written, and every pair the new pane writes
 //       is in capabilities.json (additions are allowed, a rename or a removal fails);
 //   P3  every revert-to-default descriptor names a 1.0.0.1 pair or a capabilities pair, never a composite card's name;
@@ -128,14 +128,15 @@ function synthetic(flip) {
 const checks = [];
 const check = (name, fn) => checks.push({ name, fn });
 
-check("P1-three-top-level-cards", () => {
+check("P1-top-level-cards", () => {
     const m = service.buildFormattingModel(new NewSettings());
     const cards = m.cards.map(c => c.uid);
-    assert(JSON.stringify(cards) === JSON.stringify(["appearance-card", "chartSettings-card", "nexusCodex-card"]), () => `cards ${JSON.stringify(cards)}`);
-    const groups = Object.fromEntries(m.cards.map(c => [c.uid, c.groups.map(g => g.displayName)]));
-    assert(JSON.stringify(groups["appearance-card"]) === JSON.stringify(["titleSettings", "background", "visualBorder", "cardSignature", "contentPadding"]), () => `appearance ${JSON.stringify(groups["appearance-card"])}`);
+    assert(JSON.stringify(cards) === JSON.stringify(["appearance-card", "chartSettings-card", "licence-card"]), () => `cards ${JSON.stringify(cards)}`);
+    const groups = Object.fromEntries(m.cards.map(c => [c.uid, (c.groups || []).map(g => g.displayName)]));
+    assert(JSON.stringify(groups["appearance-card"]) === JSON.stringify(["appearanceTheme", "titleSettings", "background", "visualBorder", "cardSignature", "appearancePadding"]), () => `appearance ${JSON.stringify(groups["appearance-card"])}`);
     assert(groups["chartSettings-card"][0] === "comparison", () => `chart ${JSON.stringify(groups["chartSettings-card"])}`);
-    assert(JSON.stringify(groups["nexusCodex-card"]) === JSON.stringify(["codexTheme", "licence"]), () => `codex ${JSON.stringify(groups["nexusCodex-card"])}`);
+    const licence = m.cards[2].groups.flatMap(g => g.slices.map(sl => `${sl.control.properties.descriptor.objectName}.${sl.control.properties.descriptor.propertyName}`));
+    assert(JSON.stringify(licence) === JSON.stringify(["licence.key"]), () => `licence ${JSON.stringify(licence)}`);
     const uids = []; JSON.stringify(m, (k, v) => { if (k === "uid") uids.push(v); return v; });
     assert(new Set(uids).size === uids.length, () => `duplicate uids ${uids.filter((u, i) => uids.indexOf(u) !== i)}`);
     console.log(`  cards ${cards.join(", ")}; ${uids.length} uids, all unique`);

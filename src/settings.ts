@@ -104,11 +104,11 @@ export class Settings extends f.Model {
      *  object (paneLayout.ts), whichever pane card shows it. */
     objectCards: f.SimpleCard[] = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence,
         this.summary, this.lines, this.xAxis, this.yAxis, this.gridlines, this.legend, this.dataLabels, this.events, this.shiftBands, this.staffing];
-    // Card #1184 (G1): three top-level cards. Built in the constructor, after the display-name keys are set.
+    // Card #1184 (G1): Appearance (Theme first), Chart settings, then the Licence card last. Built in the constructor,
+    // after the display-name keys are set. Pane only: every slice stays on its own capabilities object.
     appearance!: PaneCard;
     chartSettings!: PaneCard;
-    nexusCodex!: PaneCard;
-    cards: f.CompositeCard[] = [];
+    cards: (f.SimpleCard | f.CompositeCard)[] = [];
     constructor() {
         super();
         for (const card of this.objectCards) {
@@ -128,11 +128,12 @@ export class Settings extends f.Model {
             if (card.topLevelSlice && !card.slices.includes(card.topLevelSlice)) visit(card.topLevelSlice);
         }
         this.appearance = new PaneCard("appearance", "Appearance", [
+            groupFromCard(this.codexTheme, { name: "appearanceTheme", displayName: "Theme", displayNameKey: "appearanceTheme" }),
             groupFromCard(this.titleSettings, { name: "appearanceTitle", toggle: this.titleSettings.showTitle }),
             groupFromCard(this.background, { name: "appearanceBackground", toggle: this.background.show }),
             groupFromCard(this.visualBorder, { name: "appearanceBorder" }),
             groupFromCard(this.cardSignature, { name: "appearanceCornerAccents" }),
-            groupFromCard(this.contentPadding, { name: "appearancePadding" })
+            groupFromCard(this.contentPadding, { name: "appearancePadding", displayName: "Padding", displayNameKey: "appearancePadding" })
         ]);
         this.chartSettings = new PaneCard("chartSettings", "Chart settings", [
             groupFromCard(this.comparison, { name: "chartComparison" }),
@@ -147,11 +148,8 @@ export class Settings extends f.Model {
             groupFromCard(this.shiftBands, { name: "chartShiftBands" }),
             groupFromCard(this.staffing, { name: "chartStaffing" })
         ]);
-        this.nexusCodex = new PaneCard("nexusCodex", "Nexus Codex", [
-            groupFromCard(this.codexTheme, { name: "nexusCodexTheme" }),
-            groupFromCard(this.licence, { name: "nexusCodexLicence" })
-        ]);
-        this.cards = [this.appearance, this.chartSettings, this.nexusCodex];
+        // The licence card is its own object's card, shown as-is (licence.key), last.
+        this.cards = [this.appearance, this.chartSettings, this.licence];
     }
 }
 export function bound(value: unknown, fallback: number, min: number, max: number): number {

@@ -1,7 +1,7 @@
 import { formattingSettings as f, FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import powerbi from "powerbi-visuals-api";
 
-// Card #1184 (G1), the three-card format layout pilot: Appearance, Chart settings and Nexus Codex.
+// Card #1184 (G1), the grouped format layout: Appearance (Theme first), Chart settings, the visual's own cards, Licence.
 //
 // powerbi-visuals-utils-formattingmodel resolves EVERY slice inside a CompositeCard against the composite card's own
 // name (FormattingSettingsService.populateFormattingSettingsModel calls slice.setPropertiesValues(dataViewObjects,
@@ -43,6 +43,8 @@ export const objectOf = (slice: Slice): string | undefined => (slice as PinnedSl
 export interface GroupOptions {
     /** Unique pane-only name (groups do not exist in capabilities). */
     name: string;
+    /** Group heading; the card's own display name by default. */
+    displayName?: string;
     /** Resource key of the group heading; the card's own key by default, so the heading reads as the card always did. */
     displayNameKey?: string;
     /** Lift this slice of the card to the group header as its on/off switch. */
@@ -56,7 +58,7 @@ export function groupFromCard(card: f.SimpleCard, options: GroupOptions): f.Grou
     const lifted = options.toggle ?? card.topLevelSlice;
     const group = new f.Group({
         name: options.name,
-        displayName: card.displayName,
+        displayName: options.displayName ?? card.displayName,
         displayNameKey: options.displayNameKey ?? card.displayNameKey ?? objectName,
         collapsible: options.collapsible ?? true,
         topLevelSlice: lifted ? pinObject(lifted as Slice, objectName) as f.SimpleSlice<boolean> as f.ToggleSwitch : undefined,
