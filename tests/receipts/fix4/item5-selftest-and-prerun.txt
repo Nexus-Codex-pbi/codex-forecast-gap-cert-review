@@ -1,0 +1,42 @@
+--- self-test (python3 -B tests/mutate.py --self-test)
+SELF-TEST 14/14 injected controls classified as expected; wrong []; selection controls ok; classification controls ok; exit-code controls ok
+LEGACY RULE (any nonzero exit = caught) would have counted 8 harness errors as kills: ['st-build-failure', 'st-fix4-harness-exception', 'st-syntax-error', 'st-browser-harness-exception', 'st-fix2-harness-exception', 'st-unit-harness-exception', 'st-model-harness-exception', 'st-unknown-case']
+--- pre-run of the 29 new and re-anchored mutants (before the full catalogue)
+control survived FIX1 12/12 checks passed; 0 harness errors
+F2-page-ink-ignored killed FAIL F2-background-off-contrast: AssertionError: 451 findings, first [('#101020', 'auto', 'lines', 'text', 'MAPE 74.9%', 'rgb(36, 36, 51)', 1.23), ('#
+F10-toLocaleString-back killed FAIL F10-rows-1000-timing-and-formatters: AssertionError: Number.toLocaleString called 4010 times in one render
+ITEM9-gap-unsigned killed FAIL ITEM9-signs-and-wording: AssertionError: 4 findings: [('columns', 'signed gap labels', ['141', '−67', '−61', '−36', '28', '21', '18', '14', '3', 
+ITEM9-hyphen-minus-back killed FAIL ITEM9-signs-and-wording: AssertionError: 13 findings: [('columns', 'signed gap labels', ['+141', '-67', '-61', '-36', '+28', '+21', '+18', '+14',
+DEV-text-pointer-events-back killed FAIL DEV-labels-do-not-intercept-mark-clicks: AssertionError: [('lines', ['+141', '−67', '−61', '−36', '+28']), ('columns', ['+141', '−67', '−61', '−3
+exp-threshold-1e30 survived FIX2 1/1 checks passed; 0 harness errors
+I5-scaled-percent-overflows killed FAIL U5-percent-extreme-finite-text: 24 wrong: [["scaled 0.0%",1e+308,"∞e+NaN%"],["scaled 0.0%",5e+307,"∞e+NaN%"],["scaled 0.0%",-5e+307,"−∞e+NaN%"],[
+I5-single-percent-overflows killed FAIL U5-percent-extreme-finite-text: 24 wrong: [["scaled 0.0%",1e+308,"∞%"],["scaled 0.0%",5e+307,"∞%"],["scaled 0.0%",-5e+307,"−∞%"],["scaled 0.0%",1
+I5-scaled-percent-overflows-browser killed FAIL ITEM5-percent-extreme-no-infinity: [('lines', (300, 200), '∞e+NaN%'), ('lines', (300, 200), '+∞e+NaN%'), ('lines', (300, 200), 'P1: Actual ∞e+NaN
+I2-tiny-tick-exponent-off killed FAIL ITEM2-small-domain-ticks-distinct-and-exact: 7 wrong: [('subnormal', 'lines', (720, 400), 'no tick labels'), ('subnormal', 'lines', (300, 200), '
+MUT4-tooltip-coordinates-zero killed FAIL MUT4-tooltip-coordinates: ('pointer', {'items': [['Period', 'P2'], ['Actual', '12'], ['Forecast', '22'], ['Gap', '−10'], ['Absolute percentage er
+MUT4-keyboard-select-single killed FAIL MUT4-keyboard-ctrl-enter-multiselects: [{'keys': ['cat:0'], 'isArray': False, 'multi': False}, {'keys': ['cat:1'], 'isArray': False, 'multi': Fal
+MUT4-root-menu-not-cancelled killed FAIL MUT4-root-context-menu-cancelled: ('native menu not cancelled', {'root': False, 'mark': False})
+MUT4-gap-tooltip-shows-actual killed FAIL MUT4-tooltip-rows-arithmetic: [('lines', 0, {'Period': 'P1', 'Actual': '12.5', 'Forecast': '40.0', 'Gap': '12.5', 'Absolute percentage error': '2
+MUT4-idle-escape-swallowed killed FAIL MUT4-idle-escape-reaches-host: {'prevented': [True, True, True], 'reachedDocument': 0}
+I1F-percent-unscaled killed FAIL ITEM1-custom-formats-every-surface: 177 wrong: [('en-US', '0.0%', 'lines', 'aria', 0, 'Actual', '42.5%', '4250.0%'), ('en-US', '0.0%', 'lines', '
+I1F-quoted-percent-scales killed FAIL ITEM1-custom-formats-every-surface: 177 wrong: [('en-US', '0.0"%"', 'lines', 'aria', 0, 'Actual', '4250.0%', '42.5%'), ('en-US', '0.0"%"', 'lines
+I1F-scaling-comma-ignored killed FAIL ITEM1-scaled-masked-exponent-fallback: 24 wrong: [('0,,.0"M"', 'lines', 'aria', '1250000.0M', '1000000.0M', '1.3M', '1.0M'), ('0,,.0"M"', 'lines'
+I1F-negative-section-ignored killed FAIL ITEM1-custom-formats-every-surface: 270 wrong: [('en-US', '0.0;(0.0);"No activity"', 'lines', 'aria', 1, 'Actual', '−42.5', '(42.5)'), ('en-US', 
+I1F-currency-tag-dropped killed FAIL ITEM1-custom-formats-every-surface: 249 wrong: [('en-US', '[$€-407]0.00', 'lines', 'aria', 0, 'Actual', '42.50', '€42.50'), ('en-US', '[$€-407]0.
+I1F-fraction-form-accepted killed FAIL ITEM1-scaled-masked-exponent-fallback: 6 wrong: [('# ?/?', 'lines', 'aria', '43 ?/?', '30 ?/?', '42.5', '30'), ('# ?/?', 'lines', 'tooltip', '43 
+I1F-huge-drops-unit killed FAIL ITEM1-scaled-masked-exponent-fallback: 12 wrong: [('$0.0', 'lines', 'aria', '1.000e+16', '5.000e+15', '$1.000e+16', '$5.000e+15'), ('$0.0', 'line
+I2F-shared-labels-kept killed FAIL ITEM1-custom-formats-every-surface: 9 wrong: [('en-US', '"Confidential"', 'lines', 'text-only format drew tick labels', ['Confidential', '−Confid
+I3F-blend-off killed FAIL ITEM3-default-contrast-background-off: 1032 failing: [('light/dark/theme', False, 'lines', (720, 400), 'mark', 'line:stroke', 'rgb(190, 164, 237)
+I3F-paint-opacity-ignored killed FAIL ITEM3-default-contrast-background-off: 364 failing: [('light/dark/theme', False, 'columns', (720, 400), 'mark', 'fg-bar', 'rgb(221, 113, 150)', 2
+I3F-ink-fallback-off killed FAIL ITEM3-default-contrast-background-off: 132 failing: [('grey/auto/host-default', False, 'lines', (720, 400), 'text', 'MAPE 27.2%', 'rgb(242, 242, 
+I3F-bracket-unblended survived FIX4 1/1 checks passed; 0 harness errors
+I3F-fill-on-blended killed FAIL ITEM3-fill-on-defaults-unchanged: [('dark', '#ffffff', ['#f2f2f7', ['#f2f2f7', '#f2f2f7', '#f2f2f7', '#f2f2f7']]), ('light', '#15151e', ['#242433
+I4F-less-form-off killed FAIL ITEM4-tiny-gap-not-zero: [('$0.0', 1e-06, 5e-07, 'columns', ['$0.0'], '+$<0.1', '$0.0000005', '$0.0000005'), ('$0.0', 1e-06, 5e-07, 'rows', ['$0.
+I1-negative-zero-back killed FAIL U1-non-latin-sign-and-value: 24 wrong: [["en-US","model $0.0",-0.04,"−$0.0","negative true != false"],["en-US","model 0.0",-0.04,"−0.0","negative
+MUTATIONS 28/30 killed; survived ['exp-threshold-1e30', 'I3F-bracket-unblended']; harness errors 0 []; control passed
+EXIT 1
+control survived FIX1 12/12 checks passed; 0 harness errors
+exp-threshold-1e30 killed FAIL ITEM1-scaled-masked-exponent-fallback: 12 wrong: [('$0.0', 'lines', 'aria', '$10000000000000000.0', '$5000000000000000.0', '$1.000e+16', '$5.000e
+I3F-bracket-unblended killed FAIL ITEM3-default-contrast-background-off: 144 failing: [('green/auto/theme', False, 'lines', (720, 400), 'chrome', 'bracket', 'rgb(190, 164, 237)', 
+MUTATIONS 2/2 killed; survived []; harness errors 0 []; control passed
+EXIT 0

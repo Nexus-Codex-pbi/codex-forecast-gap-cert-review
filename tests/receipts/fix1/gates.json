@@ -1,0 +1,122 @@
+[
+  {
+    "name": "typecheck",
+    "command": "npx --no-install tsc --noEmit -p tsconfig.json",
+    "exit": 0,
+    "elapsedMs": 5706,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "eslint",
+    "command": "npx --no-install eslint src",
+    "exit": 0,
+    "elapsedMs": 3552,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "audit",
+    "command": "npm audit --cache .tmp/npm-cache",
+    "exit": 0,
+    "elapsedMs": 1168,
+    "stdout": "found 0 vulnerabilities\n",
+    "stderr": ""
+  },
+  {
+    "name": "schema",
+    "command": "node tests/schema-check.cjs",
+    "exit": 0,
+    "elapsedMs": 295,
+    "stdout": "SCHEMA OK: API 5.11.0; 3 roles; 1 mapping; 1000-row window; canonical vendors byte-identical\n",
+    "stderr": "$ref: keywords ignored in schema at path \"#/properties/rule\"\n"
+  },
+  {
+    "name": "model-mutations",
+    "command": "node tests/model-tests.cjs --mutations",
+    "exit": 0,
+    "elapsedMs": 4983,
+    "stdout": "MODEL 68/68 independent fixtures passed; worst mape/bias distance 2 ulps (tolerance 2)\nCAUGHT gap-sign: business.rows[0].gap: 36.3 != -36.3 (9260611176273595596 ulps)\nCAUGHT ape-signed: business.rows[0].ape: -88.53658536585365 != 88.53658536585365 (9271861250525687108 ulps)\nCAUGHT bias-sign: business.bias: 8.753709198813056 != -8.753709198813056 (9242235036480987840 ulps)\nCAUGHT above-direction: business.above: 4 != 6 (2251799813685248 ulps)\nCAUGHT skip-count: blank-actual.skipped: 0 != 1 (4607182418800017408 ulps)\nCAUGHT zero-count: zero-actual.zeroActual: 0 != 1 (4607182418800017408 ulps)\nCAUGHT mean-denominator: business.mape: 68.11872891590178 != 74.93060180749195 (479342940879073 ulps)\nCAUGHT text-coercion: blank-actual.rows[0].gap: -10 != null\nCAUGHT ratio-precision-49: business.rows[0].ape: 88.53658536585348 != 88.53658536585365 (12 ulps)\nCAUGHT negative-sum-flag: all-zero.negativeSum: true != false\nCAUGHT bias-signed-denominator: negative.bias: -50 != 50 (9264467383454531584 ulps)\nMUTATIONS 11/11 caught; 0 harness errors\n",
+    "stderr": ""
+  },
+  {
+    "name": "preflight",
+    "command": "python3 -B ../scripts/preflight-cert-invariants.py",
+    "exit": 0,
+    "elapsedMs": 154,
+    "stdout": "ok   pbiAnnotatedTrend\nok   pbiBulletChart\n       resubmission version bump: ADVISORY: staged 1.0.0.25 matches what Partner Center already has — bump before any resubmission\nok   pbiCallbackCard\n       resubmission version bump: ADVISORY: staged 1.1.0.31 matches what Partner Center already has — bump before any resubmission\nok   pbiControlChart\nok   pbiDistributionComparison\nok   pbiEqualiserBar\n       resubmission version bump: ADVISORY: staged 1.0.0.10 matches what Partner Center already has — bump before any resubmission\nok   pbiForecastGap\nok   pbiHeatmapMatrix\n       resubmission version bump: ADVISORY: staged 1.1.0.37 matches what Partner Center already has — bump before any resubmission\nok   pbiIconGauge\n       resubmission version bump: ADVISORY: staged 1.0.0.10 matches what Partner Center already has — bump before any resubmission\nok   pbiInsightCard\nok   pbiKpiCard\n       resubmission version bump: ADVISORY: staged 1.1.0.26 matches what Partner Center already has — bump before any resubmission\nok   pbiKpiDriverTree\nok   pbiKpiSparklineCard\nok   pbiKpiWall\n       resubmission version bump: ADVISORY: staged 1.1.0.8 matches what Partner Center already has — bump before any resubmission\nok   pbiNowVsThen\n       resubmission version bump: ADVISORY: staged 1.1.0.30 matches what Partner Center already has — bump before any resubmission\nok   pbiProgressBarCard\n       resubmission version bump: ADVISORY: staged 1.0.0.16 matches what Partner Center already has — bump before any resubmission\nok   pbiSlicerBar\n       resubmission version bump: ADVISORY: staged 1.1.1.15 matches what Partner Center already has — bump before any resubmission\nok   pbiSparklineTable\n       resubmission version bump: ADVISORY: staged 1.0.0.24 matches what Partner Center already has — bump before any resubmission\nok   pbiStatusTimeline\nok   pbiTimeBreakdown\n       resubmission version bump: ADVISORY: staged 1.1.0.15 matches what Partner Center already has — bump before any resubmission\nok   pbiVarianceWaterfall\n       resubmission version bump: ADVISORY: staged 1.0.0.19 matches what Partner Center already has — bump before any resubmission\nok   pbiZoneGauge\n----------------------------------------------------------------------\nnote: no submitted-version record for 7 visual(s) — the version-bump rule was skipped for them (pbiAnnotatedTrend, pbiControlChart, pbiDistributionComparison, pbiForecastGap …)\nAll 22 clean against 5 known findings.\n",
+    "stderr": ""
+  },
+  {
+    "name": "package",
+    "command": "npm run package",
+    "exit": 0,
+    "elapsedMs": 13816,
+    "stdout": "\n> pbi-forecast-gap@1.0.0 package\n> pbiviz package\n\n info   powerbi-visuals-tools version - 7.0.2\n info   Running lint check...\n info   Lint check completed.\n info   Certificate is valid.\n info   Start preparing plugin template\n info   Finish preparing plugin template\n info   Start packaging...\n info   Package compression enabled\n info   Package created!\n info   Finish packaging\nWebpack Bundle Analyzer saved report to /home/harmsolo/projects/active/pbi-visuals/pbiForecastGap/webpack.statistics.prod.html\n \n done   Build completed successfully\n \n \n info   Visual can be improved by adding 9 more optional features.\n \n info   Run `pbiviz package` with --verbose flag to see more details.\n \n",
+    "stderr": " warn   Using recommended eslint config.\n warn   Visual doesn't support some features recommended for all custom visuals:\n warn   Highlight Data - https://learn.microsoft.com/en-us/power-bi/developer/visuals/highlight\n"
+  },
+  {
+    "name": "package-check",
+    "command": "python3 -B tests/package-check.py",
+    "exit": 0,
+    "elapsedMs": 80,
+    "stdout": "PACKAGE content keys ['css', 'iconBase64', 'js']; css length 2776\nPACKAGE OK: codexForecastGapd71ce671a71c4c1e810739a9e2104c30.1.0.0.0.pbiviz; 3 archive entries; styles/licence/resources/GUID present; no harness sentinel\n",
+    "stderr": ""
+  },
+  {
+    "name": "build",
+    "command": "node tests/build.cjs",
+    "exit": 0,
+    "elapsedMs": 6431,
+    "stdout": "{\"head\":\"be158490b5b2ba9c24518422b203e3eb09c66291\",\"version\":\"1.0.0.0\",\"modules\":17,\"output\":\"/home/harmsolo/projects/active/pbi-visuals/pbiForecastGap/tests/out/bundle\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "load-before",
+    "command": "uptime",
+    "exit": 0,
+    "elapsedMs": 6,
+    "stdout": " 01:14:51 up 49 days, 10:40, 11 users,  load average: 24.36, 25.69, 27.07\n",
+    "stderr": ""
+  },
+  {
+    "name": "browser",
+    "command": "python3 -B tests/browser.py",
+    "exit": 0,
+    "elapsedMs": 102710,
+    "stdout": "{\n  \"layoutCases\": 345,\n  \"overlapFindings\": [],\n  \"pageErrors\": [],\n  \"captures\": 60,\n  \"timingMs\": {\n    \"lines\": [\n      64.7999997138977,\n      78.2000002861023,\n      61.5,\n      62.19999980926514,\n      89.69999980926514\n    ],\n    \"columns\": [\n      110.30000019073486,\n      99.69999980926514,\n      92,\n      93.40000009536743,\n      92\n    ],\n    \"rows\": [\n      148.5,\n      144.5,\n      177.5,\n      141.90000009536743,\n      145\n    ]\n  }\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "load-after",
+    "command": "uptime",
+    "exit": 0,
+    "elapsedMs": 5,
+    "stdout": " 01:16:33 up 49 days, 10:41, 11 users,  load average: 26.55, 26.60, 27.29\n",
+    "stderr": ""
+  },
+  {
+    "name": "fix1",
+    "command": "python3 -B tests/fix1.py",
+    "exit": 0,
+    "elapsedMs": 43102,
+    "stdout": "PASS F1-stylesheet-from-entry\nPASS F2-background-off-contrast\nPASS F2-background-on-paints\nPASS F2-keep-report-colours\nPASS F3-negative-sum-bias\nPASS F3-notice-only-when-sum-negative\nPASS F4-no-ellipsis-in-numbers\nPASS F4-auto-display-units\nPASS F5-overlap-big-values-font-24\nPASS F6-small-sizes-no-nested-scroll-axis-visible\nPASS F6-rows-compress-before-scroll\nPASS F6-rows-narrow-miss-on-row-line\nPASS F7-row-limit-notice-only-on-segment\nPASS F8-percent-formatting\nPASS F9-date-format-string\n    F10 rows x1000 update ms [218.4, 204.7, 172.9, 199.6, 201.2, 186.2, 174.7] median 199.6; uptime: 01:17:08 up 49 days, 10:42, 11 users,  load average: 24.77, 26.14, 27.11\nPASS F10-rows-1000-timing-and-formatters\nPASS LOW-roving-tabindex\nPASS LOW-last-period-label-columns-centred\nPASS LOW-legend-swatches\nPASS LOW-no-unused-resource-keys\nPASS LOW-docs-no-exact-claim\nPASS DRAWN-mape-lead-and-bias-phrase\nPASS DRAWN-nice-ticks\nPASS DRAWN-A-last-dot-sign-coloured-bold-label\nPASS DRAWN-B-forecast-caption-on-zero-line\nPASS DRAWN-C-bold-miss-legend-scale-visible\nPASS DRAWN-shading-opacity-dark\nPASS MUT-polarity-bad\nPASS MUT-negative-bias-notice\nPASS MUT-padding-and-bracket-clearance\nPASS MUT-show-bias\nPASS MUT-label-last\nPASS MUT-crossing-split\nPASS PANE-states\nFIX1 34/34 checks passed\n",
+    "stderr": ""
+  },
+  {
+    "name": "fix1-mutations",
+    "command": "python3 -B tests/mutate.py",
+    "exit": 0,
+    "elapsedMs": 281517,
+    "stdout": "{\"name\": \"control\", \"gate\": [\"F1\", \"F2\", \"F7\", \"MUT-\"], \"build\": 0, \"caught\": false, \"why\": [\"FIX1 12/12 checks passed\"], \"secs\": 21}\n{\"name\": \"polarity-bad-ignored\", \"gate\": [\"MUT-polarity-bad\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-polarity-bad: AssertionError: ['#b52a65', '#b52a65', '#b52a65', '#217a40']\"], \"secs\": 8}\n{\"name\": \"rowcap-always\", \"gate\": [\"F7-row-limit\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F7-row-limit-notice-only-on-segment: AssertionError: row-limit notice without metadata.segment\"], \"secs\": 8}\n{\"name\": \"negbias-notice-gone\", \"gate\": [\"MUT-negative-bias-notice\", \"F3-notice\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-negative-bias-notice: AssertionError: \"], \"secs\": 8}\n{\"name\": \"bg-show-ignored\", \"gate\": [\"F2-background-off\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F2-background-off-contrast: AssertionError: 532 findings, first [('#e8f0e0', 'auto', 'lines', 'root painted', 'rgb(255, 255, 255)'), ('#e8f0e0', 'auto', 'lines', 'text', 'Bias -8.8%, forecast ran low', 'rgb(113, 113\"], \"secs\": 13}\n{\"name\": \"padding-setting-ignored\", \"gate\": [\"MUT-padding\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-padding-and-bracket-clearance: AssertionError: (0, [14, 14])\"], \"secs\": 8}\n{\"name\": \"bracket-clearance-gone\", \"gate\": [\"MUT-padding\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-padding-and-bracket-clearance: AssertionError: (0, [0, 0])\"], \"secs\": 8}\n{\"name\": \"showbias-ignored\", \"gate\": [\"MUT-show-bias\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-show-bias: AssertionError: MAPE 74.9%\"], \"secs\": 8}\n{\"name\": \"keep-report-colours-ignored\", \"gate\": [\"F2-keep-report-colours\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F2-keep-report-colours: AssertionError: ('dark keep on', '#f2f2f7')\"], \"secs\": 9}\n{\"name\": \"labellast-ignored\", \"gate\": [\"MUT-label-last\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-label-last: AssertionError: \"], \"secs\": 8}\n{\"name\": \"ratio-precision-49\", \"gate\": \"model\", \"build\": 0, \"caught\": true, \"why\": [\"business.rows[0].ape: 88.53658536585348 != 88.53658536585365 (12 ulps)\", \"above.mape: 16.66666666666663 != 16.666666666666668 (11 ulps)\", \"text.mape: 66.66666666666652 != 66.66666666666667 (11 ulps)\"], \"secs\": 2}\n{\"name\": \"crossing-split-off\", \"gate\": [\"MUT-crossing-split\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL MUT-crossing-split: AssertionError: ['#b52a65', '#b52a65', '#b52a65', '#217a40', '#217a40', '#217a40', '#217a40', '#217a40', '#b52a65']\"], \"secs\": 8}\n{\"name\": \"F1-stylesheet-import-gone\", \"gate\": [\"F1\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F1-stylesheet-from-entry: AssertionError: no .forecast-gap rule reached the page from the entry point\"], \"secs\": 10}\n{\"name\": \"F2-page-ink-ignored\", \"gate\": [\"F2-background-off\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F2-background-off-contrast: AssertionError: 435 findings, first [('#101020', 'auto', 'lines', 'text', 'MAPE 74.9%', 'rgb(36, 36, 51)', 1.23), ('#101020', 'auto', 'lines', 'text', 'Bias -8.8%, forecast ran low', 'rgb\"], \"secs\": 13}\n{\"name\": \"F2-sign-text-guard-off\", \"gate\": [\"F2\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F2-background-off-contrast: AssertionError: 35 findings, first [('#e8f0e0', 'auto', 'columns', 'text', 'Forecast', 'rgb(128, 86, 207)', 4.33), ('#e8f0e0', 'light', 'columns', 'text', 'Forecast', 'rgb(128, 86, 207)',\"], \"secs\": 14}\n{\"name\": \"F2-mark-guard-off\", \"gate\": [\"F2\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F2-keep-report-colours: AssertionError: ('dark keep off kept an invisible colour', '#202030')\"], \"secs\": 14}\n{\"name\": \"F3-bias-signed-denominator\", \"gate\": \"model\", \"build\": 0, \"caught\": true, \"why\": [\"negative.bias: -50 != 50 (9264467383454531584 ulps)\", \"negative-sum-forecast-high.bias: -20 != 20 (9252645434432684032 ulps)\", \"negative-sum-forecast-high.bias: -20 != hand-computed 20\"], \"secs\": 2}\n{\"name\": \"F4-numbers-ellipsised\", \"gate\": [\"F4-no-ellipsis\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F4-no-ellipsis-in-numbers: AssertionError: [('columns', (300, 200), None, '-\\u2026-0.05M'), ('columns', (300, 200), None, '0\\u20260.23M'), ('columns', (300, 200), None, '0\\u20260.37M'), ('columns', (300, 200), None, '0\\u20260.51M'), ('\"], \"secs\": 15}\n{\"name\": \"F4-auto-units-off\", \"gate\": [\"F4-auto-display-units\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F4-auto-display-units: AssertionError: ['0', '500,000', '1,000,000', '1,500,000', '2,000,000', '2,500,000']\"], \"secs\": 8}\n{\"name\": \"F6-rows-always-scroll\", \"gate\": [\"F6-rows-compress\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F6-rows-compress-before-scroll: AssertionError: ((440, 300), {'overflowY': 'auto', 'n': 10, 'outside': 0})\"], \"secs\": 9}\n{\"name\": \"F6-rows-never-compress\", \"gate\": [\"F6-rows-compress\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F6-rows-compress-before-scroll: AssertionError: ((440, 300), {'overflowY': 'hidden', 'n': 10, 'outside': 5})\"], \"secs\": 8}\n{\"name\": \"F6-compact-off\", \"gate\": [\"F6-small-sizes\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F6-small-sizes-no-nested-scroll-axis-visible: AssertionError: [('columns', (200, 150), 'no visible axis label')]\"], \"secs\": 9}\n{\"name\": \"F6-plot-scrolls\", \"gate\": [\"F6-small-sizes\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F6-small-sizes-no-nested-scroll-axis-visible: AssertionError: [('rows', (300, 200), 'nested', {'scrolling': ['fg-rowbody'], 'containers': 2, 'nested': 1}), ('rows', (200, 150), 'nested', {'scrolling': ['fg-rowbody']\"], \"secs\": 9}\n{\"name\": \"F8-tiny-floor-gone\", \"gate\": [\"F8\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F8-percent-formatting: AssertionError: MAPE 0%\"], \"secs\": 8}\n{\"name\": \"F9-date-format-ignored\", \"gate\": [\"F9\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F9-date-format-string: AssertionError: ['1/1/2026', '2/1/2026', '3/1/2026']\"], \"secs\": 8}\n{\"name\": \"F10-toLocaleString-back\", \"gate\": [\"F10\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL F10-rows-1000-timing-and-formatters: AssertionError: Number.toLocaleString called 4000 times in one render\"], \"secs\": 12}\n{\"name\": \"LOW-roving-off\", \"gate\": [\"LOW-roving\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL LOW-roving-tabindex: AssertionError: 10\"], \"secs\": 7}\n{\"name\": \"DRAWN-nice-ticks-off\", \"gate\": [\"DRAWN-nice-ticks\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL DRAWN-nice-ticks: AssertionError: ('lines', [0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0])\"], \"secs\": 7}\n{\"name\": \"DRAWN-last-dot-ink\", \"gate\": [\"DRAWN-A\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL DRAWN-A-last-dot-sign-coloured-bold-label: AssertionError: #242433\"], \"secs\": 8}\n{\"name\": \"DRAWN-shading-faint\", \"gate\": [\"DRAWN-shading\"], \"build\": 0, \"caught\": true, \"why\": [\"FAIL DRAWN-shading-opacity-dark: AssertionError: [['#b52a65', '0.08'], ['#b52a65', '0.08'], ['#b52a65', '0.08'], ['#217a40', '0.08'], ['#217a40', '0.08'], ['#217a40', '0.08'], ['#217a40', '0.08'], ['#217a40', '0.08'], ['\"], \"secs\": 8}\nMUTATIONS 29/29 caught; survived []; anchor errors []; control passed\n",
+    "stderr": ""
+  },
+  {
+    "name": "load-end",
+    "command": "uptime",
+    "exit": 0,
+    "elapsedMs": 4,
+    "stdout": " 01:21:58 up 49 days, 10:47, 11 users,  load average: 24.78, 26.52, 27.02\n",
+    "stderr": ""
+  }
+]

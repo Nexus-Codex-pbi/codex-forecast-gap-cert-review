@@ -1,0 +1,7 @@
+# 1281945 src/format.ts with the reviewer's minus-zero-strip-gone edit applied, run against this tests/fix2-unit.cjs.
+# The 4 failures are fix-2 APIs absent at 1281945; the fuzz line is the equivalence evidence.
+FIX2-UNIT 8/12 checks passed; percent fuzz 80808 values, zero-looking outputs 0
+segment through a box must hit
+segment below a box must miss
+signed gap -36
+signed gap +141

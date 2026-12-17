@@ -1,0 +1,3 @@
+# run at 1281945 (git archive copy) with this commit's tests/fix2.py
+FAIL ITEM10-columns-legend-swatches-distinct: AssertionError: [('hc', 'legend swatches identical', ['#ffffff|#ffffff|', '#ffffff|#ffffff|']), ('neutral', 'legend swatches identical', ['#a36309|none|', '#a36309|none|'])]
+FIX2 0/1 checks passed

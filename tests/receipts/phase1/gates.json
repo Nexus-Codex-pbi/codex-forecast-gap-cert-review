@@ -1,0 +1,98 @@
+[
+  {
+    "name": "typecheck",
+    "command": "npx --no-install tsc --noEmit -p tsconfig.json",
+    "exit": 0,
+    "elapsedMs": 5000,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "eslint",
+    "command": "npx --no-install eslint src",
+    "exit": 0,
+    "elapsedMs": 3287,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "audit",
+    "command": "npm audit --cache .tmp/npm-cache",
+    "exit": 0,
+    "elapsedMs": 1175,
+    "stdout": "found 0 vulnerabilities\n",
+    "stderr": ""
+  },
+  {
+    "name": "schema",
+    "command": "node tests/schema-check.cjs",
+    "exit": 0,
+    "elapsedMs": 257,
+    "stdout": "SCHEMA OK: API 5.11.0; 3 roles; 1 mapping; 1000-row window; canonical vendors byte-identical\n",
+    "stderr": "$ref: keywords ignored in schema at path \"#/properties/rule\"\n"
+  },
+  {
+    "name": "model-mutations",
+    "command": "node tests/model-tests.cjs --mutations",
+    "exit": 0,
+    "elapsedMs": 1207,
+    "stdout": "MODEL 20/20 independent fixtures passed\nCAUGHT gap-sign: business.rows[0].gap: 36.3 != -36.3\nCAUGHT ape-signed: business.rows[0].ape: -88.53658536585365 != 88.53658536585365\nCAUGHT bias-sign: business.bias: 8.753709198813056 != -8.753709198813056\nCAUGHT above-direction: business.above: 4 != 6\nCAUGHT skip-count: blank-actual.skipped: 0 != 1\nCAUGHT zero-count: zero-actual.zeroActual: 0 != 1\nCAUGHT mean-denominator: business.mape: 68.11872891590178 != 74.93060180749195\nCAUGHT text-coercion: blank-actual.rows[0].gap: -10 != null\nMUTATIONS 8/8 caught; 0 harness errors\n",
+    "stderr": ""
+  },
+  {
+    "name": "preflight",
+    "command": "python3 -B ../scripts/preflight-cert-invariants.py",
+    "exit": 0,
+    "elapsedMs": 195,
+    "stdout": "ok   pbiAnnotatedTrend\nok   pbiBulletChart\n       resubmission version bump: ADVISORY: staged 1.0.0.25 matches what Partner Center already has — bump before any resubmission\nok   pbiCallbackCard\n       resubmission version bump: ADVISORY: staged 1.1.0.31 matches what Partner Center already has — bump before any resubmission\nok   pbiControlChart\nok   pbiDistributionComparison\nok   pbiEqualiserBar\n       resubmission version bump: ADVISORY: staged 1.0.0.10 matches what Partner Center already has — bump before any resubmission\nok   pbiForecastGap\nok   pbiHeatmapMatrix\n       resubmission version bump: ADVISORY: staged 1.1.0.37 matches what Partner Center already has — bump before any resubmission\nok   pbiIconGauge\n       resubmission version bump: ADVISORY: staged 1.0.0.10 matches what Partner Center already has — bump before any resubmission\nok   pbiInsightCard\nok   pbiKpiCard\n       resubmission version bump: ADVISORY: staged 1.1.0.26 matches what Partner Center already has — bump before any resubmission\nok   pbiKpiSparklineCard\nok   pbiKpiWall\n       resubmission version bump: ADVISORY: staged 1.1.0.8 matches what Partner Center already has — bump before any resubmission\nok   pbiNowVsThen\n       resubmission version bump: ADVISORY: staged 1.1.0.30 matches what Partner Center already has — bump before any resubmission\nok   pbiProgressBarCard\n       resubmission version bump: ADVISORY: staged 1.0.0.16 matches what Partner Center already has — bump before any resubmission\nok   pbiSlicerBar\n       resubmission version bump: ADVISORY: staged 1.1.1.15 matches what Partner Center already has — bump before any resubmission\nok   pbiSparklineTable\n       resubmission version bump: ADVISORY: staged 1.0.0.24 matches what Partner Center already has — bump before any resubmission\nok   pbiStatusTimeline\nok   pbiTimeBreakdown\n       resubmission version bump: ADVISORY: staged 1.1.0.15 matches what Partner Center already has — bump before any resubmission\nok   pbiVarianceWaterfall\n       resubmission version bump: ADVISORY: staged 1.0.0.19 matches what Partner Center already has — bump before any resubmission\nok   pbiZoneGauge\n----------------------------------------------------------------------\nnote: no submitted-version record for 6 visual(s) — the version-bump rule was skipped for them (pbiAnnotatedTrend, pbiControlChart, pbiDistributionComparison, pbiForecastGap …)\nAll 21 clean against 5 known findings.\n",
+    "stderr": ""
+  },
+  {
+    "name": "package",
+    "command": "npm run package",
+    "exit": 0,
+    "elapsedMs": 13489,
+    "stdout": "\n> pbi-forecast-gap@1.0.0 package\n> pbiviz package\n\n info   powerbi-visuals-tools version - 7.0.2\n info   Running lint check...\n info   Lint check completed.\n info   Certificate is valid.\n info   Start preparing plugin template\n info   Finish preparing plugin template\n info   Start packaging...\n info   Package compression enabled\n info   Package created!\n info   Finish packaging\nWebpack Bundle Analyzer saved report to /home/harmsolo/projects/active/pbi-visuals/pbiForecastGap/webpack.statistics.prod.html\n \n done   Build completed successfully\n \n \n info   Visual can be improved by adding 9 more optional features.\n \n info   Run `pbiviz package` with --verbose flag to see more details.\n \n",
+    "stderr": " warn   Using recommended eslint config.\n warn   Visual doesn't support some features recommended for all custom visuals:\n warn   Highlight Data - https://learn.microsoft.com/en-us/power-bi/developer/visuals/highlight\n"
+  },
+  {
+    "name": "package-check",
+    "command": "python3 -B tests/package-check.py",
+    "exit": 0,
+    "elapsedMs": 91,
+    "stdout": "PACKAGE OK: codexForecastGapd71ce671a71c4c1e810739a9e2104c30.1.0.0.0.pbiviz; 3 archive entries; styles/licence/resources/GUID present; no harness sentinel\n",
+    "stderr": ""
+  },
+  {
+    "name": "build",
+    "command": "node tests/build.cjs",
+    "exit": 0,
+    "elapsedMs": 6208,
+    "stdout": "{\"head\":\"not-a-git-checkout\",\"version\":\"1.0.0.0\",\"modules\":16,\"output\":\"/home/harmsolo/projects/active/pbi-visuals/pbiForecastGap/tests/out/bundle\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "load-before",
+    "command": "uptime",
+    "exit": 0,
+    "elapsedMs": 6,
+    "stdout": " 23:50:10 up 49 days,  9:15, 11 users,  load average: 25.81, 22.72, 22.44\n",
+    "stderr": ""
+  },
+  {
+    "name": "browser",
+    "command": "python3 -B tests/browser.py",
+    "exit": 0,
+    "elapsedMs": 51232,
+    "stdout": "{\n  \"layoutCases\": 120,\n  \"overlapFindings\": [],\n  \"pageErrors\": [],\n  \"captures\": 24,\n  \"timingMs\": {\n    \"lines\": [\n      385.09999990463257,\n      409.6000003814697,\n      493.19999980926514,\n      364.19999980926514,\n      440.1000003814697\n    ],\n    \"columns\": [\n      432.7000002861023,\n      404.59999990463257,\n      379.2999997138977,\n      397.80000019073486,\n      450.69999980926514\n    ],\n    \"rows\": [\n      1014.2999997138977,\n      785,\n      836.9000000953674,\n      785.3000001907349,\n      806\n    ]\n  }\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "load-after",
+    "command": "uptime",
+    "exit": 0,
+    "elapsedMs": 10,
+    "stdout": " 23:51:01 up 49 days,  9:16, 11 users,  load average: 28.72, 24.13, 22.95\n",
+    "stderr": ""
+  }
+]

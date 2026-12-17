@@ -1,0 +1,70 @@
+BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+PASS ITEM1-custom-formats-every-surface
+PASS ITEM1-scaled-masked-exponent-fallback
+PASS ITEM2-small-domain-ticks-distinct-and-exact
+PASS ITEM3-default-contrast-background-off
+PASS ITEM3-author-colours-verbatim-on-grey
+PASS ITEM4-tiny-gap-not-zero
+PASS MUT4-tooltip-coordinates
+PASS MUT4-keyboard-ctrl-enter-multiselects
+PASS MUT4-root-context-menu-cancelled
+PASS MUT4-tooltip-rows-arithmetic
+PASS MUT4-idle-escape-reaches-host
+PASS ITEM6-density-setting-declared-clamped-and-defaulted
+    ITEM6 counts lines   sample   200x150: density 0/50/100 -> 0/2/3 of 10
+    ITEM6 counts lines   sample   300x200: density 0/50/100 -> 0/3/6 of 10
+    ITEM6 counts lines   sample   440x300: density 0/50/100 -> 0/5/9 of 10
+    ITEM6 counts lines   sample   720x400: density 0/50/100 -> 0/9/10 of 10
+    ITEM6 counts lines   sample   1280x720: density 0/50/100 -> 0/10/10 of 10
+    ITEM6 counts lines   sales18  200x150: density 0/50/100 -> 0/1/1 of 18
+    ITEM6 counts lines   sales18  300x200: density 0/50/100 -> 0/2/2 of 18
+    ITEM6 counts lines   sales18  440x300: density 0/50/100 -> 0/4/7 of 18
+    ITEM6 counts lines   sales18  720x400: density 0/50/100 -> 0/7/8 of 18
+    ITEM6 counts lines   sales18  1280x720: density 0/50/100 -> 0/12/18 of 18
+    ITEM6 counts lines   dense48  200x150: density 0/50/100 -> 0/2/4 of 48
+    ITEM6 counts lines   dense48  300x200: density 0/50/100 -> 0/4/7 of 48
+    ITEM6 counts lines   dense48  440x300: density 0/50/100 -> 0/7/11 of 48
+    ITEM6 counts lines   dense48  720x400: density 0/50/100 -> 0/11/17 of 48
+    ITEM6 counts lines   dense48  1280x720: density 0/50/100 -> 0/21/26 of 48
+    ITEM6 counts columns sample   200x150: density 0/50/100 -> 0/0/0 of 10
+    ITEM6 counts columns sample   300x200: density 0/50/100 -> 0/3/6 of 10
+    ITEM6 counts columns sample   440x300: density 0/50/100 -> 0/5/10 of 10
+    ITEM6 counts columns sample   720x400: density 0/50/100 -> 0/9/10 of 10
+    ITEM6 counts columns sample   1280x720: density 0/50/100 -> 0/10/10 of 10
+    ITEM6 counts columns sales18  200x150: density 0/50/100 -> 0/0/0 of 18
+    ITEM6 counts columns sales18  300x200: density 0/50/100 -> 0/0/0 of 18
+    ITEM6 counts columns sales18  440x300: density 0/50/100 -> 0/0/0 of 18
+    ITEM6 counts columns sales18  720x400: density 0/50/100 -> 0/4/4 of 18
+    ITEM6 counts columns sales18  1280x720: density 0/50/100 -> 0/13/18 of 18
+    ITEM6 counts columns dense48  200x150: density 0/50/100 -> 0/0/0 of 48
+    ITEM6 counts columns dense48  300x200: density 0/50/100 -> 0/0/0 of 48
+    ITEM6 counts columns dense48  440x300: density 0/50/100 -> 0/0/0 of 48
+    ITEM6 counts columns dense48  720x400: density 0/50/100 -> 0/0/0 of 48
+    ITEM6 counts columns dense48  1280x720: density 0/50/100 -> 0/22/43 of 48
+PASS ITEM6-density-monotone-zero-none-largest-first
+    ITEM6 glyph check: 280 renders, 7384 text elements, 0 failing
+PASS ITEM6-glyph-no-overlap-every-size
+PASS ITEM6-period-axis-keeps-first-and-last
+--- item 6 mutants (two runs; the three survivors of the first were redundant guards, removed, plus a plateau fixture)
+control survived FIX1 12/12 checks passed; 0 harness errors
+I6D-quota-ignored killed FAIL ITEM6-density-monotone-zero-none-largest-first: [('lines', 'sample', (200, 150), 'density 0 drew', [2]), ('lines', 'sample', (300, 200), 'density 0 drew', 
+I6D-zero-density-draws survived FIX4 1/1 checks passed; 0 harness errors
+I6D-largest-first-off killed FAIL ITEM6-density-monotone-zero-none-largest-first: [('lines', 'sample', (300, 200), 'not the largest gaps first at', 10, [1], [2, 1, 6, 7, 8]), ('lines', 'sam
+I6D-density-over-100 survived FIX4 1/1 checks passed; 0 harness errors
+I6D-setting-unbounded killed FAIL ITEM6-density-setting-declared-clamped-and-defaulted: [('columns', 'abc', 0, 4), ('lines', 'abc', 0, 12)]
+I6D-line-avoid-off killed FAIL ITEM6-glyph-no-overlap-every-size: [('lines', 'sample', (200, 150), 50, 'light', 'hit', ['fg-gaplabel:+141', 'fg-gaplabel:−67']), ('lines', 'sample', (200,
+I6D-gap-placer-off killed FAIL ITEM6-glyph-no-overlap-every-size: [('lines', 'sample', (200, 150), 50, 'light', 'overlap', [['fg-gaplabel:−67', 'fg-gaplabel:−61']]), ('lines', 'sample', 
+I6D-vertical-bounds-off survived FIX4 1/1 checks passed; 0 harness errors
+I6D-first-period-off killed FAIL ITEM6-period-axis-keeps-first-and-last: [('lines', 'sales18', (720, 400), ['P02', 'P04'], ['P16', 'P18']), ('lines', 'dense48', (720, 400), ['W03', 'W06'],
+I6D-gaplabel-takes-clicks killed FAIL DEV-labels-do-not-intercept-mark-clicks: AssertionError: [('lines', ['+141', '−67', '−61', '−36', '+28'])]
+MUTATIONS 7/10 killed; survived ['I6D-zero-density-draws', 'I6D-density-over-100', 'I6D-vertical-bounds-off']; harness errors 0 []; control passed
+EXIT 1
+control survived FIX1 12/12 checks passed; 0 harness errors
+I6D-line-avoid-off killed FAIL ITEM6-glyph-no-overlap-every-size: [('lines', 'sample', (200, 150), 50, 'light', 'hit', ['fg-gaplabel:+141', 'fg-gaplabel:−67']), ('lines', 'sample', (200,
+I6D-top-edge-off survived FIX4 1/1 checks passed; 0 harness errors
+MUTATIONS 1/2 killed; survived ['I6D-top-edge-off']; harness errors 0 []; control passed
+EXIT 1
+control survived FIX1 12/12 checks passed; 0 harness errors
+I6D-top-edge-off killed FAIL ITEM6-glyph-no-overlap-every-size: [('lines', 'plateau', (200, 150), 50, 'light', 'half', ['fg-gaplabel:−3', 'fg-gaplabel:−3', 'fg-gaplabel:−3']), ('lines'
+MUTATIONS 1/1 killed; survived []; harness errors 0 []; control passed
+EXIT 0

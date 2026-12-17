@@ -1,16 +1,18 @@
 import powerbi from "powerbi-visuals-api";
 import "./../style/visual.less";
-import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import { Settings, bound } from "./settings";
+import { PaneFormattingService } from "./paneLayout";
 import { compute, GapRow } from "./model";
-import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions } from "./renderers";
+import { paint, plotNeeds, plotComplete, plotCounts, PaintedRow, PaintOptions, ChartOpts, MarkerMode } from "./renderers";
 import { Formatters, NumberFormat, modelNumber, chooseUnits, decimalsFor, percentFn, percentOneDecimal, dateFn, tickTexts } from "./format";
 import { LicenseGate } from "./shared/licensing";
-import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, neonFilter, backgroundColorIsUnset, forcedInk, neonColorFor, flareHexFor } from "./shared/codexThemeSettings";
 import { hueKeptInk, cssHex, keepName } from "./textInk";
 import { toRgba, surfaceTone, contrastRatio, contrastInk, mutedInk } from "./shared/colorHelpers";
 import { mix } from "./shared/designTokens";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
+import { applyCardSignature } from "./shared/cardSignatureSettings";
+import { applyBorder } from "./shared/borderSettings";
 import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import VisualUpdateOptions = powerbi.extensibility.visual.VisualUpdateOptions;
@@ -21,6 +23,7 @@ import VisualTooltipDataItem = powerbi.extensibility.VisualTooltipDataItem;
 type ColorKey = "actualColor" | "forecastColor" | "positiveColor" | "negativeColor" | "neutralColor";
 interface Mark { node: SVGElement; id: ISelectionId; row: PaintedRow }
 const SVG_NS = "http://www.w3.org/2000/svg";
+let glowInstances = 0; // own-colour neon glow filter ids (cert: no Math.random)
 /** Fix round 14, F5 (owner, 2026-11-21): ctrl, cmd or shift adds to the selection, as in Power BI's own visuals. */
 const multi = (e: MouseEvent | KeyboardEvent) => e.ctrlKey || e.metaKey || e.shiftKey;
 /** Fix round 7, finding 1: every header text the fit keeps whole (the plot's own text is paint's). */
@@ -39,17 +42,21 @@ export class Visual implements IVisual {
     private root: HTMLElement;
     private host: IVisualHost;
     private settings = new Settings();
-    private service: FormattingSettingsService;
+    private service: PaneFormattingService;
     private gate: LicenseGate;
     private selection: powerbi.extensibility.ISelectionManager;
     private loc: powerbi.extensibility.ILocalizationManager;
     private last?: VisualUpdateOptions;
     private destroyed = false;
+    /** Card #1184 (G3): cross-highlight from another visual (supportsHighlight). Per mark, true = not highlighted. */
+    private hlDim: boolean[] | null = null;
     private tooltipOpen = false;
     private hovered = -1;
     private focusIndex = 0;
     private cleanup: (() => void)[] = [];
     private marks: Mark[] = [];
+    // Per-instance id for the own-colour neon glow filter, so two Forecast Gaps on one page never share a filter.
+    private readonly glowId = String(++glowInstances);
     private tooltipFor: (row: PaintedRow) => VisualTooltipDataItem[] = () => [];
     /** Fix round 14, F2: the formatters outlive one update while the locale and the format strings stay the same. Both
      *  are pure caches of their inputs (Intl formatters per option set; a format's parse and the shared formatter's text
@@ -112,7 +119,7 @@ export class Visual implements IVisual {
         this.root = options.element; this.host = options.host;
         this.root.classList.add("forecast-gap");
         this.loc = this.host.createLocalizationManager();
-        this.service = new FormattingSettingsService(this.loc);
+        this.service = new PaneFormattingService(this.loc);
         this.selection = this.host.createSelectionManager();
         this.selection.registerOnSelectCallback?.(() => this.applySelection());
         this.root.addEventListener("contextmenu", this.context);
@@ -192,11 +199,13 @@ export class Visual implements IVisual {
         if (this.destroyed) return;
         const selected = this.selection.getSelectionIds() as ISelectionId[];
         const dim: boolean[] = [];
-        for (const mark of this.marks) {
+        const hl = !selected.length && this.hlDim ? this.hlDim : null;
+        for (const [k, mark] of this.marks.entries()) {
             const active = selected.length > 0 && selected.some(id => id.equals(mark.id));
             mark.node.setAttribute("aria-pressed", String(active));
-            mark.node.style.opacity = selected.length && !active ? ".35" : "";
-            dim.push(selected.length > 0 && !active);
+            const off = selected.length > 0 ? !active : !!hl?.[k];
+            mark.node.style.opacity = off ? ".35" : "";
+            dim.push(off);
         }
         // Fix round 6, item 7: a data label (gap, value or last-actual label, and a Columns leader) sits outside its mark's
         // group, so it takes its mark's opacity here; data-row is the mark index (paint binds one mark per row, in order).
@@ -208,7 +217,7 @@ export class Visual implements IVisual {
             el.style.opacity = dim[k] ? ".35" : "";
         });
         this.root.querySelectorAll<SVGElement>(".fg-plot .fg-actual-line, .fg-plot .fg-forecast-line").forEach(el => {
-            el.style.opacity = selected.length ? ".35" : "";
+            el.style.opacity = selected.length || hl ? ".35" : "";
         });
     }
     private select(i: number, multi: boolean): void {
@@ -226,6 +235,34 @@ export class Visual implements IVisual {
         target.focus();
     }
     /** One listener set on the plot serves every mark (1,000 rows would otherwise carry 6,000). */
+    /** A glow in each mark's own colour: blur the plot's own pixels (two radii, alpha scaled by the glow budget exactly as
+     *  shared neonFilter's two drop-shadows) and lay the sharp marks back on top. Returns the CSS filter for the plot. */
+    private ownColourGlow(plot: HTMLElement, glow: number): string {
+        if (glow <= 0) return "none";
+        const id = "fg-neon-own-" + this.glowId;
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("width", "0"); svg.setAttribute("height", "0"); svg.setAttribute("aria-hidden", "true");
+        svg.style.position = "absolute"; svg.style.width = "0"; svg.style.height = "0"; svg.style.overflow = "hidden";
+        const f = document.createElementNS(SVG_NS, "filter");
+        for (const [k, val] of [["id", id], ["x", "-50%"], ["y", "-50%"], ["width", "200%"], ["height", "200%"], ["color-interpolation-filters", "sRGB"]]) f.setAttribute(k, val);
+        const add = (parent: Element, tag: string, attrs: Record<string, string>): Element => {
+            const e = document.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e;
+        };
+        const halo = (std: string, pct: number, result: string): void => {
+            add(f, "feGaussianBlur", { in: "SourceGraphic", stdDeviation: std, result: result + "b" });
+            const ct = add(f, "feComponentTransfer", { in: result + "b", result });
+            add(ct, "feFuncA", { type: "linear", slope: String(Math.round(pct) / 100) });
+        };
+        halo("2", glow, "core"); halo("6", glow * 0.45, "wide");
+        const m = add(f, "feMerge", {});
+        for (const n of ["wide", "core", "SourceGraphic"]) add(m, "feMergeNode", { in: n });
+        svg.appendChild(f);
+        plot.parentElement?.querySelector("svg.fg-neon-defs")?.remove();
+        svg.setAttribute("class", "fg-neon-defs");
+        plot.parentElement?.appendChild(svg);
+        return `url(#${id})`;
+    }
+
     private wire(plot: HTMLElement): void {
         const on = <K extends keyof HTMLElementEventMap>(name: K, fn: (e: HTMLElementEventMap[K]) => void) => {
             plot.addEventListener(name, fn); this.cleanup.push(() => plot.removeEventListener(name, fn));
@@ -259,10 +296,13 @@ export class Visual implements IVisual {
     public update(options: VisualUpdateOptions): void {
         if (this.destroyed) return;
         this.last = options;
+        this.hlDim = null;
         this.host.eventService.renderingStarted(options);
         let failed = false;
         try {
             this.clear();
+            // Format parity 2026-12-03: no Border card until the settings are read (a licence-blocked frame paints none).
+            applyBorder(this.root, undefined);
             const vw = Math.max(0, options.viewport.width), vh = Math.max(0, options.viewport.height);
             this.root.style.width = `${vw}px`;
             this.root.style.height = `${vh}px`;
@@ -299,16 +339,35 @@ export class Visual implements IVisual {
                 return ink;
             };
             const muted = hc ? ink : mutedInk(ink, surface, 4.5);
+            // Format parity 2026-12-03 (Neil: every text colour adjustable): Comparison > Text and Secondary text. Unset,
+            // text keeps `ink` / `muted` exactly as before (the marks still use them); set, Automatic paints the colour as
+            // set and a forced Codex Theme mode guards it at 4.5:1 on its surface, as the title colour is guarded. High
+            // contrast always wins.
+            const textObjs = dv?.metadata.objects?.comparison;
+            const textLever = (key: "textColor" | "secondaryTextColor", fallback: string) => {
+                if (hc || !textObjs?.[key]) return fallback;
+                const user = s.comparison[key].value.value;
+                return keepName(user, forcedInk(cssHex(user), fallback, theme, false, surface));
+            };
+            const textInk = textLever("textColor", ink), textMuted = textLever("secondaryTextColor", muted);
             const grid = hc ? ink : chromeOn(ink, surface);
             this.root.style.background = hc ? surface : bgOn ? toRgba(theme.bgHex, theme.transparencyPct) : "transparent";
-            this.root.style.color = ink;
+            this.root.style.color = textInk;
             this.root.style.setProperty("--fg-ink", ink);
-            this.root.style.setProperty("--fg-muted", muted);
+            this.root.style.setProperty("--fg-muted", textMuted);
             this.root.style.setProperty("--fg-surface", surface);
             this.root.style.setProperty("--fg-scroll", grid);
             const accent = reach(dark ? "#bea4ed" : "#8056cf", 1.3);
-            this.signature = makeCornerBrackets(this.root, hc ? ink : theme.neon ? theme.neonColor : accent,
-                { size: 20, thickness: 2, cardRadius: 0, glowMix: 0, highContrast: hc });
+            // Neon scope (Neil 2026-12-05: "ignoring the all selected colours"): only "Flare colour only" repaints the accents in
+            // the flare; "All selected colours" keeps the user's colours and glows them. Same helpers as the rest of the suite.
+            this.signature = makeCornerBrackets(this.root, hc ? ink : neonColorFor(accent, theme),
+                { cardRadius: 0, glowMix: 0, highContrast: hc });
+            // Format parity 2026-12-03 (Neil: the corner accents looked hard-coded): the brackets are drawn only through
+            // the Corner Accents card. Its defaults (on, Corner Brackets, Auto Color, both corners, radius 10 = keep this
+            // visual's 0) repaint exactly the bracket above; Neon's flare outranks Auto and a custom colour, as suite-wide.
+            applyCardSignature(this.signature, s.cardSignature, { autoHex: accent, flareHex: flareHexFor(theme),
+                hcActive: hc, hcColor: ink, glowMix: 0, mirror: true, cardRadius: 0, muted: false });
+            applyBorder(this.root, s.visualBorder, { hcActive: hc, hcColor: pageFg, palette, metadataObjects: dv?.metadata.objects });
             const content = document.createElement("div"); content.className = "fg-content"; this.root.appendChild(content);
             const pad = s.contentPadding;
             // PA1: padding is measured inside the 2px corner-bracket stroke.
@@ -342,13 +401,15 @@ export class Visual implements IVisual {
             const categories = dv.categorical?.categories?.filter(c => c.source.roles?.period) || [];
             const actuals = dv.categorical?.values?.filter(c => c.source.roles?.actual) || [];
             const forecasts = dv.categorical?.values?.filter(c => c.source.roles?.forecast) || [];
-            if (categories.length > 1 || actuals.length > 1 || forecasts.length > 1) { notice("ambiguous"); return; }
+            // Card #1184 (G3): Period is a drill-down role, so "Expand to next level" sends one category column per level
+            // (outermost first). The innermost level is the period; the outer ones prefix its label.
+            if (actuals.length > 1 || forecasts.length > 1) { notice("ambiguous"); return; }
             let missing = false;
             for (const [length, message] of [[categories.length, "missingPeriod"], [actuals.length, "missingActual"], [forecasts.length, "missingForecast"]] as [number, string][]) {
                 if (!length) { notice(message); missing = true; }
             }
             if (missing) return;
-            const category = categories[0], actual = actuals[0], forecast = forecasts[0];
+            const category = categories[categories.length - 1], outer = categories.slice(0, -1), actual = actuals[0], forecast = forecasts[0];
             if (!category.values.length) { notice("empty"); return; }
             const count = Math.min(1000, category.values.length);
             const model = compute(Array.from({ length: count }, (_, i) => ({ actual: actual.values[i], forecast: forecast.values[i] })));
@@ -377,23 +438,41 @@ export class Visual implements IVisual {
             const actualText = exact(actualFormat), forecastText = exact(forecastFormat);
             const units = String(s.comparison.displayUnits.value?.value ?? "auto");
             const fmtDigits = actualFormat.positive.fracMin;
+            // Card #1184 (G2): an option that only matters once saved (a font, a colour, a typed bound, decimals) is read from
+            // the report's saved objects, so a report that never set it renders exactly as 1.0.0.1 did.
+            const objs: powerbi.DataViewObjects = dv.metadata.objects ?? {};
+            const saved = (o: string, k: string) => objs[o]?.[k] !== undefined && objs[o]?.[k] !== null;
+            const num = (o: string, k: string, v: unknown) => saved(o, k) && typeof v === "number" && Number.isFinite(v) ? v : null;
+            const yDecimals = num("yAxis", "decimals", s.yAxis.decimals.value);
+            const dlDecimals = num("dataLabels", "decimals", s.dataLabels.decimals.value);
             const axis = (maxAbs: number, step: number) => {
                 const u = chooseUnits(units, maxAbs, !actualFormat.unitsAllowed, k => this.t(k));
                 const stepDigits = decimalsFor(step * Math.pow(10, actualFormat.shift) / u.divisor);
-                const ticks = (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0);
+                const fixed = yDecimals === null ? -1 : Math.round(bound(yDecimals, 0, 0, 9));
+                const ticks = fixed < 0 ? (values: number[], at: number) => tickTexts(actualFormat, values, at, u, u.divisor === 1 ? fmtDigits : 0) :
+                    (values: number[]) => values.map(t => actualFormat.text(t, { digits: [fixed, fixed], divisor: u.divisor, unit: u.suffix, mode: "plain", compact: true }));
                 const short: [number, number] = [0, Math.min(3, stepDigits + 1)];
                 // Desktop fix round 1 (owner ruling 2026-11-22): the last value and the gap labels are in-plot text, compact
                 // under display units ("$62.01K", "+$12.5K", "($18K)"); tooltips and accessible names keep 2 decimals.
                 const value = u.divisor === 1 ? (n: number) => actualText(n) : (n: number) => actualFormat.text(n, { digits: short, divisor: u.divisor, unit: u.suffix, mode: "less", compact: true });
                 // Item 9 (round 2) / item 4 (round 4): gap labels share the ticks' convention and always carry a sign; a
                 // nonzero gap that would round to zero prints a "<" form in the measure's format.
-                const gap = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: true });
-                return { ticks, value, gap };
+                const gap0 = (n: number) => actualFormat.text(n, u.divisor === 1 ? { signed: true, mode: "less" } : { digits: short, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: true });
+                // Card #1184 (G3): Data labels > Decimal places, once saved, fixes the in-plot labels' digits.
+                const dl = dlDecimals === null ? -1 : Math.round(bound(dlDecimals, 0, 0, 9));
+                if (dl >= 0) {
+                    const digits: [number, number] = [dl, dl];
+                    return { ticks, value: (n: number) => actualFormat.text(n, { digits, divisor: u.divisor, unit: u.suffix, mode: "less", compact: u.divisor !== 1 }),
+                        gap: (n: number) => actualFormat.text(n, { digits, divisor: u.divisor, unit: u.suffix, signed: true, mode: "less", compact: u.divisor !== 1 }) };
+                }
+                return { ticks, value, gap: gap0 };
             };
             const catFormat = category.source.format;
             const asDate = dateFn(catFormat, F), asNumber = catFormat ? modelNumber(catFormat, F) : null;
             const labelOf = (v: unknown) => v instanceof Date ? asDate(v) : typeof v === "number" && asNumber ? asNumber(v) :
                 v === null || v === undefined ? unavailable : String(v);
+            const outerOf = (i: number) => outer.map(c => { const v = c.values[i]; return v instanceof Date ? asDate(v) : v === null || v === undefined ? unavailable : String(v); });
+            const periodLabel = (i: number) => outer.length ? [...outerOf(i), labelOf(category.values[i])].join(" ") : labelOf(category.values[i]);
 
             // ---- colours ----
             const explicit = dv.metadata.objects?.comparison;
@@ -417,21 +496,6 @@ export class Visual implements IVisual {
                 negative: mark("negativeColor"), neutral: mark("neutralColor") };
             const textColors = { positive: asText("positiveColor", colors.positive), negative: asText("negativeColor", colors.negative),
                 neutral: asText("neutralColor", colors.neutral) };
-            // The small Shaded gap lines labels sit in the plain band above the series, not on the fill.
-            // At Desktop zoom, the 4.5:1 threshold has no margin for antialiasing. Give colours that
-            // needed correction more headroom against the actual composited band, not the theme token.
-            // Do not re-tint colours that already read. On atypical mid-tones reduce the target so the
-            // solver can retain hue rather than going straight to black/white.
-            const bandInk = (key: "positiveColor" | "negativeColor", markColor: string, fallback: string): string => {
-                if (!forced || !set(key)) return fallback;
-                const authoredInk = cssHex(markColor);
-                if (contrastRatio(authoredInk, surface) >= 4.5) return fallback;
-                const endpoint = contrastInk(surface, "#000000", "#ffffff");
-                const target = Math.max(4.5, Math.min(7, contrastRatio(endpoint, surface) * .85));
-                return hueKeptInk(authoredInk, contrastRatio(fallback, surface) >= target ? fallback : endpoint, surface, target);
-            };
-            const bandColors = { positive: bandInk("positiveColor", colors.positive, textColors.positive),
-                negative: bandInk("negativeColor", colors.negative, textColors.negative), neutral: textColors.neutral };
             const polarity = String(s.comparison.polarity.value?.value ?? "good");
             const sign = (r: GapRow): "positive" | "negative" | "neutral" => r.actual === null || r.forecast === null || r.actual === r.forecast || polarity === "neutral" ? "neutral" :
                 ((r.actual > r.forecast) !== (polarity === "bad")) ? "positive" : "negative";
@@ -444,41 +508,161 @@ export class Visual implements IVisual {
             const style = ["lines", "columns", "rows"].includes(String(s.comparison.style.value?.value)) ? String(s.comparison.style.value?.value) : "lines";
             // Fix round 5, item 6: Label density governs Lines and Columns gap labels only; Rows always shows its Gap column.
             s.comparison.labelDensity.visible = style !== "rows";
+            // ---- Card #1184 (G2): Summary, Lines, X axis, Y axis, Gridlines, gap label position ----
+            const plotted = style !== "rows";
+            s.comparison.labelPosition.visible = plotted;
+            s.lines.visible = style === "lines";
+            s.xAxis.visible = s.yAxis.visible = s.gridlines.visible = plotted;
+            const labelFont = bound(s.comparison.fontSize.value, 12, 9, 24);
+            // An axis font size that was never saved follows Label font size, and the pane shows the size in use.
+            if (!saved("xAxis", "fontSize")) s.xAxis.fontSize.value = labelFont;
+            if (!saved("yAxis", "fontSize")) s.yAxis.fontSize.value = labelFont;
+            const opacityOf = (transparency: number) => Math.round(1000 - transparency * 10) / 1000;
+            const pick = (sl: { value?: { value?: powerbi.EnumMemberValue } }, d: string) => String(sl.value?.value ?? d);
+            const userColor = (o: string, k: string, sl: { value: { value: string } }) => !hc && saved(o, k) && sl.value?.value ? sl.value.value : null;
+            const family = (o: string, k: string, v: string) => saved(o, k) && v ? v : null;
+            const marks3 = (v: string): MarkerMode => v === "on" || v === "off" ? v : "auto";
+            const shape = pick(s.lines.markerShape, "circle");
+            const area = (key: "actual" | "forecast", base: string) => !hc && s.lines[`${key}Area`].value === true ? {
+                color: userColor("lines", `${key}AreaColor`, s.lines[`${key}AreaColor`]) ?? base,
+                opacity: opacityOf(bound(s.lines[`${key}AreaTransparency`].value, 80, 0, 100)),
+                gradient: s.lines[`${key}AreaGradient`].value === true } : null;
+            // Card #1184 (G4): the optional roles, read per model row (its category index). An empty field gives null, and
+            // a null option draws nothing: with every new field empty the visual renders as it did without them.
+            const roleCol = (r: string) => dv.categorical?.values?.find(col => col.source.roles?.[r]);
+            const textAt = (col: powerbi.DataViewValueColumn | undefined, i: number) => {
+                const v = col?.values[i]; return v === null || v === undefined || String(v).trim() === "" ? null : String(v);
+            };
+            const numAt = (col: powerbi.DataViewValueColumn | undefined, i: number) => { const v = col?.values[i]; return typeof v === "number" && Number.isFinite(v) ? v : null; };
+            const noteCol = roleCol("eventNote"), typeCol = roleCol("eventType"), shiftCol = roleCol("shift");
+            const onCol = roleCol("onQueue"), offCol = roleCol("offQueue"), schedCol = roleCol("scheduled"), statusCol = roleCol("staffStatus");
+            const noteOf = (i: number) => { const t = textAt(noteCol, i); if (!t) return null; const ty = textAt(typeCol, i); return ty ? `${ty}: ${t}` : t; };
+            const notes = noteCol ? model.rows.map(r => noteOf(r.index)) : [];
+            const shiftNames = shiftCol ? model.rows.map(r => textAt(shiftCol, r.index)) : [];
+            const staffCols = [onCol, offCol, schedCol];
+            const staffHas = staffCols.some(col => col && model.rows.some(r => numAt(col, r.index) !== null));
+            const events: ChartOpts["events"] = style !== "rows" && s.events.show.value !== false && notes.some(Boolean) ?
+                { notes, color: hc ? ink : userColor("events", "color", s.events.color) ?? muted, numbered: pick(s.events.style, "pins") === "list" } : null;
+            const shifts: ChartOpts["shifts"] = style !== "rows" && !hc && s.shiftBands.show.value !== false && shiftNames.some(Boolean) ? {
+                names: shiftNames, opacity: opacityOf(bound(s.shiftBands.transparency.value, 88, 0, 100)), labels: s.shiftBands.showLabels.value !== false,
+                colors: [userColor("shiftBands", "color1", s.shiftBands.color1) ?? (marksDark ? "#8a90a6" : "#9aa0b4"), userColor("shiftBands", "color2", s.shiftBands.color2) ?? (marksDark ? "#b8bdcc" : "#5f6478")]
+            } : null;
+            const staffNf = F.nf(0, 1);
+            const strip: ChartOpts["strip"] = style !== "rows" && s.staffing.show.value === true && staffHas ? {
+                on: model.rows.map(r => numAt(onCol, r.index)), off: model.rows.map(r => numAt(offCol, r.index)),
+                scheduled: model.rows.map(r => numAt(schedCol, r.index)), status: model.rows.map(r => textAt(statusCol, r.index)),
+                colors: { on: hc ? ink : userColor("staffing", "onQueueColor", s.staffing.onQueueColor) ?? (marksDark ? "#6fb3d2" : "#2f6f8f"),
+                    off: hc ? muted : userColor("staffing", "offQueueColor", s.staffing.offQueueColor) ?? (marksDark ? "#5d6675" : "#7f8a9c"),
+                    scheduled: hc ? ink : userColor("staffing", "scheduledColor", s.staffing.scheduledColor) ?? ink },
+                pct: bound(s.staffing.height.value, 22, 10, 40), text: n => staffNf.format(n),
+                names: { title: this.t("staffingTitle"), on: this.t("staffOn"), off: this.t("staffOff"), scheduled: this.t("staffSched"), status: this.t("staffStatus") },
+                // Card #1190: Key position (Top, beside the title, is where 1.0.0.7 drew it).
+                key: pick(s.staffing.keyPosition, "top") as "top" | "bottom" | "off"
+            } : null;
+            const chart: ChartOpts = {
+                actualWidth: style === "lines" ? bound(s.lines.actualWidth.value, 2, .5, 10) : 2,
+                forecastWidth: style === "lines" ? bound(s.lines.forecastWidth.value, 1.6, .5, 10) : 1.6,
+                forecastDash: ({ dashed: "4 3", solid: "none", dotted: "1.5 3" } as Record<string, string>)[pick(s.lines.forecastStyle, "dashed")] ?? "4 3",
+                actualMarkers: marks3(pick(s.lines.actualMarkers, "auto")), forecastMarkers: marks3(pick(s.lines.forecastMarkers, "auto")),
+                markerShape: shape === "square" || shape === "diamond" ? shape : "circle",
+                markerSize: num("lines", "markerSize", s.lines.markerSize.value) === null ? null : bound(s.lines.markerSize.value, 3, 1, 10),
+                xShow: s.xAxis.show.value !== false, xFont: saved("xAxis", "fontSize") ? bound(s.xAxis.fontSize.value, 12, 6, 40) : null,
+                xFamily: family("xAxis", "fontFamily", s.xAxis.fontFamily.value), xColor: userColor("xAxis", "color", s.xAxis.color),
+                yShow: s.yAxis.show.value !== false, yFont: saved("yAxis", "fontSize") ? bound(s.yAxis.fontSize.value, 12, 6, 40) : null,
+                yFamily: family("yAxis", "fontFamily", s.yAxis.fontFamily.value), yColor: userColor("yAxis", "color", s.yAxis.color),
+                yStart: num("yAxis", "start", s.yAxis.start.value), yEnd: num("yAxis", "end", s.yAxis.end.value), invert: s.yAxis.invert.value === true,
+                gridShow: s.gridlines.show.value !== false, gridColor: userColor("gridlines", "color", s.gridlines.color),
+                gridWidth: bound(s.gridlines.width.value, 1, .5, 4),
+                gridDash: ({ dashed: "2 4", solid: "none", dotted: "1 3" } as Record<string, string>)[pick(s.gridlines.style, "dashed")] ?? "2 4",
+                gridOpacity: opacityOf(bound(s.gridlines.transparency.value, 0, 0, 100)),
+                along: pick(s.comparison.labelPosition, "top") === "along",
+                actualArea: style === "lines" ? area("actual", colors.actual) : null,
+                forecastArea: style === "lines" ? area("forecast", colors.forecast) : null,
+                shadeOpacity: style === "lines" && saved("lines", "gapTransparency") ? opacityOf(bound(s.lines.gapTransparency.value, 70, 0, 100)) : null,
+                // Card #1184 (G3): Data labels. Family and colour apply once saved; the background is off by default and, when
+                // on, takes the card's surface unless a colour was saved. High contrast keeps the system colours and no box.
+                labelFamily: family("dataLabels", "fontFamily", s.dataLabels.fontFamily.value),
+                labelColor: userColor("dataLabels", "color", s.dataLabels.color),
+                labelBg: !hc && s.dataLabels.background.value === true ? { color: userColor("dataLabels", "backgroundColor", s.dataLabels.backgroundColor) ?? surface,
+                    opacity: opacityOf(bound(s.dataLabels.backgroundTransparency.value, 20, 0, 100)) } : null,
+                events, shifts, strip
+            };
+            // The headline measure: MAPE (1.0.0.1) or WAPE = sum |A - F| / sum |A|.
+            const wape = pick(s.summary.metric, "mape") === "wape";
+            const errValue = wape ? model.wape : model.mape;
+            const errLabel = this.t(wape ? "wapeHeadline" : "mapeHeadline"), errDef = this.t(wape ? "wapeDefinition" : "mapeDefinition");
+            // Fix round (card #1184, Lyra's spec): Show as Error | Accuracy. Display only: the error is computed as before;
+            // accuracy = 100 - the chosen error, floored at 0 (the tooltip then gives the real error), and blank (not 0%)
+            // when the error cannot be computed. With Error (the default) every text below is the error's, as before.
+            const asAcc = pick(s.summary.showAs, "error") === "accuracy";
+            const errShort = this.t(wape ? "wapeHeadlineShort" : "mapeHeadlineShort");
+            const errOk = errValue !== null && Number.isFinite(errValue);
+            const headLabel = asAcc ? this.t(wape ? "wapeAccuracyHeadline" : "mapeAccuracyHeadline") : errLabel;
+            const headShort = asAcc ? this.t("accuracyHeadlineShort") : errShort;
+            const headValue = !asAcc ? pct1(errValue) : errOk ? pct1(Math.max(0, 100 - (errValue as number))) : "";
+            const headDef = !asAcc ? errDef : `${!errOk ? this.t("accuracyUnavailable", errShort) : (errValue as number) > 100 ?
+                this.t("accuracyFloored", errShort, pct1(errValue)) : this.t("accuracyDefinition", errShort, pct1(errValue))}\n${errDef}`;
+            const headText = (label: string) => headValue ? `${label} ${headValue}` : label;
+            const absBias = model.bias === null ? null : Math.abs(model.bias);
+            const styleText = (els: HTMLElement[], o: "headline" | "sub") => {
+                const fam = family("summary", `${o}FontFamily`, s.summary[`${o}FontFamily`].value);
+                const size = num("summary", `${o}FontSize`, s.summary[`${o}FontSize`].value);
+                const color = userColor("summary", `${o}Color`, s.summary[`${o}Color`]);
+                for (const el of els) {
+                    if (fam) el.style.fontFamily = fam;
+                    if (size !== null) el.style.fontSize = `${bound(size, 12, 6, 48)}px`;
+                    if (saved("summary", `${o}Bold`)) el.style.fontWeight = s.summary[`${o}Bold`].value ? "700" : "400";
+                    if (color) el.style.color = color;
+                }
+            };
 
             // ---- summary: MAPE leads, bias reads as a phrase (drawn look) ----
             const summary = document.createElement("div"); summary.className = "fg-summary"; content.appendChild(summary);
             const span = (parent: HTMLElement, cls: string, text: string, tag = "span") => {
                 const el = document.createElement(tag); el.className = cls; el.textContent = text; parent.appendChild(el); return el;
             };
-            const phrase = model.bias === null ? "" : model.bias > 0 ? this.t("ranHigh") : model.bias < 0 ? this.t("ranLow") : this.t("onTarget");
             const biasDef = this.t("biasDefinition");
             const showBias = s.comparison.showBias.value !== false;
             let sub: HTMLElement | undefined;
-            const short = model.bias === null ? "" : model.bias > 0 ? this.t("ranHighShort") : model.bias < 0 ? this.t("ranLowShort") : this.t("onTargetShort");
             // Fix round 11, R3: built again in the compact form where the expanded one would leave an incomplete plot.
             const buildSummary = () => {
                 summary.replaceChildren(); summary.className = "fg-summary"; sub = undefined;
                 if (style === "columns" && !compact) {
                     summary.classList.add("fg-scorecard");
-                    const metric = (label: string, value: string, cls = "") => {
+                    // A tile reads as one phrase ("Forecast ran high by 10.4%") in its tooltip and its text, so a label
+                    // ellipsised on a narrow card keeps its direction (fix9 A2). The space between the two flex items
+                    // is not laid out (a whitespace-only flex item is not rendered).
+                    const metric = (label: string, value: string, cls = "", def = "") => {
                         const el = span(summary, `fg-metric ${cls}`.trim(), "", "div");
-                        span(el, "fg-metric-label", label); span(el, "fg-metric-value", value, "strong");
+                        span(el, "fg-metric-label", label); el.appendChild(document.createTextNode(" "));
+                        span(el, "fg-metric-value", value, "strong");
+                        el.title = def ? `${label} ${value}\n${def}` : `${label} ${value}`;
                         return el;
                     };
-                    metric(this.t("mape"), pct1(model.mape));
-                    if (showBias) metric(phrase ? this.t("biasLabel", phrase) : this.t("bias"), biasPct(model.bias), "fg-bias").title = biasDef;
+                    metric(headLabel, headValue, "", headDef);
+                    // Card #1184 (G2): "Forecast ran high by" 3.2%.
+                    if (showBias) metric(model.bias === null ? this.t("bias") : model.bias > 0 ? this.t("biasRanHighLabel") : model.bias < 0 ? this.t("biasRanLowLabel") : this.t("biasOnTarget"),
+                        model.bias === null ? biasPct(model.bias) : pct1(absBias), "fg-bias", biasDef);
                     metric(this.t("above"), this.t("aboveOf", count0(model.above), count0(model.paired)));
                 } else {
                     summary.classList.add("fg-leadline");
-                    span(summary, "fg-lead-value", `${this.t("mape")} ${pct1(model.mape)}`, "strong");
+                    // The tooltip leads with the headline itself, so an ellipsised headline still shows in full on hover (fix7 F1).
+                    // On a compact card the headline names the measure by its abbreviation (MAPE / WAPE): the long label
+                    // wrapped to two lines there and took the height from the plot (fix12 R10, 318 cells under the floor).
+                    const lead = headText(compact ? headShort : headLabel);
+                    span(summary, "fg-lead-value", lead, "strong").title = `${lead}\n${headDef}`;
                     sub = span(summary, "fg-sub", "", "div");
                     if (showBias) {
-                        const b = span(sub, "fg-bias", !phrase ? `${this.t("bias")} ${biasPct(model.bias)}` :
-                            compact ? this.t("biasCompact", biasPct(model.bias), short) : this.t("biasLine", biasPct(model.bias), phrase));
-                        b.title = biasDef;
+                        // Card #1184 (G2): "Forecast ran high by 3.2%" ("Ran high by 3.2%" compact).
+                        const b = span(sub, "fg-bias", model.bias === null ? `${this.t("bias")} ${biasPct(model.bias)}` :
+                            this.t(model.bias > 0 ? (compact ? "biasRanHighShort" : "biasRanHigh") : model.bias < 0 ? (compact ? "biasRanLowShort" : "biasRanLow") :
+                                compact ? "biasOnTargetShort" : "biasOnTarget", pct1(absBias)));
+                        b.title = `${b.textContent}\n${biasDef}`;
                     }
                     if (!compact) span(sub, "fg-above", this.t("aboveLine", count0(model.above), count0(model.paired)));
                 }
+                styleText(Array.from(summary.querySelectorAll<HTMLElement>(".fg-lead-value, .fg-metric-value")), "headline");
+                styleText(Array.from(summary.querySelectorAll<HTMLElement>(".fg-sub, .fg-metric-label")), "sub");
             };
             buildSummary();
             // Item 4: at compact sizes the notices fold into one marker on the summary line; every notice
@@ -499,6 +683,13 @@ export class Visual implements IVisual {
             // fits at no cost), so the title, drawn only with it, never swaps with it at a fixed height threshold.
             if (s.comparison.showLegend.value !== false && (style === "rows" || innerH >= 230)) {
                 const legend = legendEl = document.createElement("div"); legend.className = "fg-legend"; content.appendChild(legend);
+                // Card #1184 (G3): Legend card. Font, size and colour apply once saved; Bottom moves the legend below the plot.
+                if (saved("legend", "fontSize")) legend.style.fontSize = `${bound(s.legend.fontSize.value, 11, 6, 40)}px`;
+                const legendFamily = family("legend", "fontFamily", s.legend.fontFamily.value);
+                if (legendFamily) legend.style.fontFamily = legendFamily;
+                const legendColor = userColor("legend", "color", s.legend.color);
+                if (legendColor) legend.style.color = legendColor;
+                if (pick(s.legend.position, "top") === "bottom") { legend.style.order = "1"; legend.classList.add("fg-legend-bottom"); }
                 const key = (text: string, draw: (svg: SVGSVGElement) => void) => {
                     const item = span(legend, "fg-key", "");
                     const svg = document.createElementNS(SVG_NS, "svg"); svg.setAttribute("width", "18"); svg.setAttribute("height", "10");
@@ -521,6 +712,21 @@ export class Visual implements IVisual {
                 }
             }
             const plot = document.createElement("div"); plot.className = `fg-plot fg-plot-${style}`; content.appendChild(plot);
+            // Card #1184 (G2): axis titles, outside the svg: the X title under the plot (the plot box is that much shorter),
+            // the Y title in a column at the plot's left (the svg that much narrower). Each in its axis's font and colour.
+            const axisTitle = (cls: string, text: string, fam: string | null, size: number, color: string | null) => {
+                const el = document.createElement("div"); el.className = `fg-axis-title ${cls}`; el.textContent = text; el.title = text;
+                if (fam) el.style.fontFamily = fam;
+                el.style.fontSize = `${size}px`; if (color) el.style.color = color;
+                return el;
+            };
+            const yTitleEl = plotted && chart.yShow && s.yAxis.showTitle.value === true ? axisTitle("fg-axis-title-y",
+                style === "columns" ? this.t("gap") : `${actual.source.displayName} / ${forecast.source.displayName}`, chart.yFamily, chart.yFont ?? labelFont, chart.yColor) : null;
+            const xTitleEl = plotted && chart.xShow && s.xAxis.showTitle.value === true ? axisTitle("fg-axis-title-x", category.source.displayName, chart.xFamily, chart.xFont ?? labelFont, chart.xColor) : null;
+            const yTitleW = yTitleEl ? Math.ceil((chart.yFont ?? labelFont) * 1.5) : 0;
+            if (xTitleEl) content.appendChild(xTitleEl);
+            if (yTitleEl) { yTitleEl.style.width = `${yTitleW}px`; plot.style.paddingLeft = `${yTitleW}px`; plot.appendChild(yTitleEl); }
+            const plotW = () => Math.max(0, plot.clientWidth - yTitleW);
             const font = bound(s.comparison.fontSize.value, 12, 9, 24);
             const density = Math.round(bound(s.comparison.labelDensity.value, 50, 0, 100));
             // Fix round 5, item 5: a short card sheds in order, never half-drawing: the title first, then the axis labels
@@ -530,17 +736,38 @@ export class Visual implements IVisual {
             // everything else. The card is laid out without them first (summary form, header fit, plot or no plot); each
             // returns below only where the plot it leaves is complete and still shows everything the card shows without it.
             const needs = plotNeeds(style, font);
+            // Card #1184 (G4): "Pins and a list": the numbered notes under the plot, as many whole lines as leave the plot its
+            // full frame (at most 4; the rest counted), each note's full text in its own tooltip.
+            let eventList: HTMLElement | null = null;
+            if (events?.numbered) {
+                const list = eventList = document.createElement("ol"); list.className = "fg-events";
+                list.setAttribute("aria-label", this.t("eventsTitle"));
+                const all = model.rows.map((r, k) => [periodLabel(r.index), notes[k]] as const).filter(([, t]) => !!t);
+                const lineH = Math.ceil(labelFont * 1.35);
+                const fit = Math.max(0, Math.min(4, all.length, Math.floor((plot.clientHeight - needs.any - 40) / lineH)));
+                const shown = fit < all.length ? Math.max(0, fit - 1) : fit;
+                all.slice(0, shown).forEach(([when, t], k) => {
+                    const li = document.createElement("li"); li.className = "fg-event";
+                    li.textContent = `${k + 1}. ${when}: ${t}`; li.title = li.textContent; list.appendChild(li);
+                });
+                if (shown < all.length && shown > 0) { const li = document.createElement("li"); li.className = "fg-event fg-event-more"; li.textContent = this.t("eventMore", count0(all.length - shown)); list.appendChild(li); }
+                list.style.fontSize = `${labelFont}px`;
+                if (shown > 0) content.insertBefore(list, plot.nextSibling); else eventList = null;
+            }
             const titleProto = titleEl, legendProto = legendEl;
             let shedTitle = titleProto ? titleProto.textContent || "" : "";
             if (titleEl) { titleEl.remove(); titleEl = null; }
             legendEl?.remove();
-            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: labelOf(category.values[r.index]) }));
+            const rows: PaintedRow[] = model.rows.map(r => ({ ...r, label: periodLabel(r.index) }));
+            // Card #1184 (G3): cross-highlight. Values stay the full figures; a period with neither value highlighted dims.
+            const hlA = actual.highlights, hlF = forecast.highlights;
+            this.hlDim = hlA || hlF ? rows.map(r => (hlA?.[r.index] ?? null) === null && (hlF?.[r.index] ?? null) === null) : null;
             // Fix round 10, fix 3: a Rows card uses the expanded summary (the Above forecast line) only where the plot it
             // leaves still draws every row whole with its headings, scale and Miss; elsewhere the compact summary, so the
             // extra line never costs a row, a heading or a row value (and a taller card never trades it back for one).
             // Fix round 11, R3: the same rule for Columns (the scorecard) and Lines (the Above forecast line): the expanded
             // summary only over a complete plot (plotComplete, which is rowsComplete for Rows); elsewhere the compact form.
-            if (!compact && !plotComplete(style, rows, { width: plot.clientWidth, height: plot.clientHeight, font, axis, percent: n => miss1(n), text: key => this.t(key),
+            if (!compact && !plotComplete(style, rows, { width: plotW(), height: plot.clientHeight, font, axis, chart, percent: n => miss1(n), text: key => this.t(key),
                 density, labelLast: s.comparison.labelLast.value !== false })) {
                 compact = true; content.classList.add("fg-compact");
                 buildSummary();
@@ -599,7 +826,10 @@ export class Visual implements IVisual {
                 { displayName: actual.source.displayName, value: actualText(row.actual) },
                 { displayName: forecast.source.displayName, value: forecastText(row.forecast) },
                 { displayName: this.t("gap"), value: gapText(row.gap) },
-                { displayName: this.t("ape"), value: pct2(row.ape) }
+                { displayName: this.t("ape"), value: pct2(row.ape) },
+                // Card #1184 (G4): the period's event note, shift and staffing in its tooltip.
+                ...(noteOf(row.index) ? [{ displayName: this.t("eventsTitle"), value: noteOf(row.index) as string }] : []),
+                ...(textAt(shiftCol, row.index) ? [{ displayName: this.t("role_shift"), value: textAt(shiftCol, row.index) as string }] : [])
             ];
             const allow = this.host.hostCapabilities?.allowInteractions !== false;
             this.focusIndex = 0;
@@ -614,20 +844,23 @@ export class Visual implements IVisual {
                 if (!allow) node.setAttribute("aria-disabled", "true");
             };
             if (plot.clientHeight < needs.any) {
+                xTitleEl?.remove(); yTitleEl?.remove(); eventList?.remove(); plot.style.paddingLeft = "";
                 // Too short for any plot: the summary line stands alone, and a compact element in the plot's place
                 // carries the shed title and the series in its accessible name and its tooltip.
                 plot.className = "fg-noplot";
                 plot.setAttribute("role", "img"); plot.setAttribute("tabindex", "0");
                 const items = [
                     ...(shedTitle ? [{ displayName: this.t("titleShed"), value: shedTitle }] : []),
-                    { displayName: this.t("mape"), value: pct1(model.mape) },
-                    ...(showBias ? [{ displayName: this.t("bias"), value: biasPct(model.bias) }] : []),
+                    { displayName: headLabel, value: headValue },
+                    // Card #1184 (G2): the bias in the summary's own words ("Forecast ran low by 8.8%").
+                    ...(showBias ? [{ displayName: this.t("bias"), value: model.bias === null ? biasPct(model.bias) :
+                        this.t(model.bias > 0 ? "biasRanHigh" : model.bias < 0 ? "biasRanLow" : "biasOnTarget", pct1(absBias)) }] : []),
                     { displayName: this.t("above"), value: this.t("aboveOf", count0(model.above), count0(model.paired)) },
                     { displayName: this.t("periods"), value: count0(rows.length) },
                     // Fix round 7, finding 1: the notes ride in the compact summary's tooltip too.
                     ...(noticeTexts.length ? [{ displayName: noteCount(), value: noticeTexts.join("\n") }] : [])
                 ];
-                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), `${this.t("mape")} ${pct1(model.mape)}`)));
+                plot.setAttribute("aria-label", titled(this.t("plotHidden", count0(rows.length), headText(headLabel))));
                 const show = (point?: [number, number]) => {
                     const box = plot.getBoundingClientRect();
                     this.host.tooltipService.show({ coordinates: point ?? [box.left + box.width / 2, box.top + box.height / 2], isTouchEvent: false, dataItems: items, identities: [] });
@@ -648,11 +881,10 @@ export class Visual implements IVisual {
                 probe.appendChild(document.createElement("div")).style.height = "40px";
                 plot.appendChild(probe); scrollbar = probe.offsetWidth - probe.clientWidth; probe.remove();
             }
-            const paintOptions = (): PaintOptions => ({ width: plot.clientWidth, height: plot.clientHeight, font, style, hc, ink, muted, surface, grid, scrollbar,
+            const paintOptions = (): PaintOptions => ({ chart, width: plotW(), height: plot.clientHeight, font, style, hc, ink, muted, textInk, textMuted, surface, grid, scrollbar,
                 forecast: colors.forecast, actual: colors.actual, forecastText: asText("forecastColor", colors.forecast),
                 labelLast: s.comparison.labelLast.value !== false, density, hollowBelow: twin,
-                color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)],
-                textColor: r => (style === "lines" ? bandColors : textColors)[sign(r)],
+                color: r => colors[sign(r)], shadeAlpha: r => authored(sign(r)) ? .3 : shade[sign(r)], textColor: r => textColors[sign(r)],
                 axis, percent: n => miss1(n), text: key => this.t(key), bind });
             // Fix round 8, finding 1: Rows lacks `need` px to show Miss whole beside the category. The saved side padding
             // gives way first (split right and left, never under the 2 px bracket stroke) and the plot is painted again at
@@ -749,9 +981,39 @@ export class Visual implements IVisual {
                     if (pick?.[0] === "line" && el.scrollWidth <= el.clientWidth + .5) { el.classList.remove("fg-title-line"); el.removeAttribute("title"); }
                 }
             }
-            yieldFor(() => { plot.replaceChildren(); this.marks = []; return paint(plot, rows, paintOptions()); });
+            // Card #1190 (Neil 2026-12-11): a legend at Bottom sits under the main chart's period axis, above the staffing
+            // strip, not under the strip. The arrangement above was chosen with the legend under the whole plot; here it
+            // moves into the plot between the chart and the strip, and the plan keeps the room it took (legendRoom), so the
+            // chart and the strip keep the sizes the arrangement was judged at. Where no strip is painted (none bound, Rows,
+            // too short) the legend stays where it was: only legend Bottom with a strip drawn changes.
+            const legendBottom = chart.strip ? content.querySelector<HTMLElement>(".fg-legend.fg-legend-bottom") : null;
+            if (legendBottom) {
+                const h0 = plot.clientHeight;
+                legendBottom.remove();
+                const gained = plot.clientHeight - h0;
+                Object.assign(legendBottom.style, { order: "", margin: "0", boxSizing: "border-box", alignContent: "center" });
+                plot.appendChild(legendBottom);
+                const own = Math.ceil(legendBottom.getBoundingClientRect().height);
+                legendBottom.remove();
+                chart.legendRoom = Math.max(gained, own);
+                legendBottom.style.height = `${chart.legendRoom}px`;
+            }
+            const paintAll = () => yieldFor(() => { plot.replaceChildren(...(yTitleEl ? [yTitleEl] : [])); this.marks = []; return paint(plot, rows, paintOptions()); });
+            paintAll();
+            if (legendBottom) {
+                const stripSvg = plot.querySelector(".fg-strip");
+                if (stripSvg) plot.insertBefore(legendBottom, stripSvg);
+                else {
+                    chart.legendRoom = 0;
+                    Object.assign(legendBottom.style, { order: "1", margin: "", boxSizing: "", alignContent: "", height: "" });
+                    content.insertBefore(legendBottom, plot);
+                    paintAll();
+                }
+            }
             this.wire(plot);
-            if (theme.neon && !hc) plot.style.filter = neonFilter(theme.neonColor, theme.glow);
+            // "Flare colour only": one flare-coloured glow, as before. "All selected colours": each mark glows in its own colour
+            // (an SVG blur of the plot itself), so the selected series colours are never tinted by the flare.
+            if (theme.neon && !hc) plot.style.filter = theme.neonScope === "flare" ? neonFilter(theme.neonColor, theme.glow) : this.ownColourGlow(plot, theme.glow);
             this.applySelection();
         } catch (error) {
             failed = true;

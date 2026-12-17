@@ -1,0 +1,26 @@
+{
+ "source": "/mnt/plex-media/codex-pbiviz/SAMPLE-HINTS-1180231-2026-12-01/CodexForecastGap_Sample.pbix",
+ "sha256": "086ff64c96b1fe6c6d7a08d918f89602f765c10f0befe05cacc4ccf7e5368b8d",
+ "visuals": [
+  {
+   "page": "2962383e549136933612",
+   "objects": {
+    "comparison": {
+     "style": "columns"
+    }
+   }
+  },
+  {
+   "page": "42f37e668df0a88eb73e",
+   "objects": {
+    "comparison": {
+     "style": "rows"
+    }
+   }
+  },
+  {
+   "page": "d93bc43dd56b5ad283a9",
+   "objects": {}
+  }
+ ]
+}

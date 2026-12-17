@@ -1,0 +1,3 @@
+# run at 1281945 (git archive copy) with this commit's tests/fix2.py
+FAIL DEV-labels-do-not-intercept-mark-clicks: AssertionError: [('columns', ['-36', '-61', '-67', '14', '18'])]
+FIX2 0/1 checks passed

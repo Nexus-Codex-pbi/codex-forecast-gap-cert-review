@@ -4,6 +4,10 @@ import { CodexThemeSettings } from "./shared/codexThemeSettings";
 import { BackgroundSettings } from "./shared/backgroundSettings";
 import { TitleSettings } from "./shared/titleSettings";
 import { LicenceSettings } from "./shared/licenceSettings";
+import { BorderSettings } from "./shared/borderSettings";
+import { CardSignatureSettings } from "./shared/cardSignatureSettings";
+import { PaneCard, groupFromCard } from "./paneLayout";
+import { SummaryCard, LinesCard, XAxisCard, YAxisCard, GridlinesCard, LegendCard, DataLabelsCard, EventsCard, ShiftBandsCard, StaffingCard } from "./chartSettings";
 const toggle = (name: string, displayName: string, value: boolean) => new f.ToggleSwitch({ name, displayName, value });
 const numeric = (name: string, displayName: string, value: number, min: number, max: number) => new f.NumUpDown({
     name, displayName, value, options: {
@@ -36,6 +40,10 @@ class Comparison extends f.SimpleCard {
             maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 100 },
             unitSymbol: "%"
         } });
+    // Card #1184 (G2): Top band (1.0.0.1) or beside each gap.
+    labelPosition = new f.ItemDropdown({ name: "labelPosition", displayName: "Gap label position", items: [
+        { value: "top", displayName: "Top band" }, { value: "along", displayName: "Along the lines" }
+    ], value: { value: "top", displayName: "Top band" } });
     displayUnits = new f.ItemDropdown({ name: "displayUnits", displayName: "Display units", items: [
         { value: "auto", displayName: "Auto" }, { value: "none", displayName: "None" },
         { value: "thousands", displayName: "Thousands" }, { value: "millions", displayName: "Millions" },
@@ -46,8 +54,13 @@ class Comparison extends f.SimpleCard {
     positiveColor = color("positiveColor", "Positive", "#217a40");
     negativeColor = color("negativeColor", "Negative", "#b52a65");
     neutralColor = color("neutralColor", "Neutral", "#a36309");
-    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.displayUnits,
-        this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor];
+    // Format parity 2026-12-03 (Neil: no text colour that cannot be adjusted). Unset, each keeps the theme-derived ink it
+    // always had (visual.ts `ink` / `muted`); set, it is painted as set under Automatic and contrast-guarded under a
+    // forced Codex Theme mode, as the title colour is. High contrast still wins. The swatch defaults are the light-theme inks.
+    textColor = color("textColor", "Text", "#242433");
+    secondaryTextColor = color("secondaryTextColor", "Secondary text", "#61616f");
+    slices = [this.style, this.polarity, this.showBias, this.showLegend, this.labelLast, this.fontSize, this.labelDensity, this.labelPosition, this.displayUnits,
+        this.actualColor, this.forecastColor, this.positiveColor, this.negativeColor, this.neutralColor, this.textColor, this.secondaryTextColor];
 }
 class Background extends BackgroundSettings {
     show = toggle("show", "Show background", true);
@@ -68,11 +81,37 @@ export class Settings extends f.Model {
     background = new Background();
     titleSettings = new TitleSettings();
     contentPadding = new Padding();
+    // Format parity 2026-12-03: the suite's Border and Corner Accents cards. Border is off by default (nothing drawn, as
+    // before). Corner Accents stays on by default: this visual has always drawn its corner brackets on every render, so
+    // saved reports keep them; the card can now turn them off or recolour them.
+    visualBorder = new BorderSettings();
+    cardSignature = new CardSignatureSettings();
     licence = new LicenceSettings();
-    cards = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.licence];
+    // Card #1184 (G2): new objects, additions only.
+    summary = new SummaryCard();
+    lines = new LinesCard();
+    xAxis = new XAxisCard();
+    yAxis = new YAxisCard();
+    gridlines = new GridlinesCard();
+    // Card #1184 (G3): native parity. Legend on/off stays Comparison > Show legend; data label size stays Label font size.
+    legend = new LegendCard();
+    dataLabels = new DataLabelsCard();
+    // Card #1184 (G4): the optional roles' cards (each draws nothing until its field is bound; the strip is off by default).
+    events = new EventsCard();
+    shiftBands = new ShiftBandsCard();
+    staffing = new StaffingCard();
+    /** The cards that own capabilities objects, in their 1.0.0.1 order. Every slice of each is bound to that card's
+     *  object (paneLayout.ts), whichever pane card shows it. */
+    objectCards: f.SimpleCard[] = [this.comparison, this.codexTheme, this.background, this.titleSettings, this.contentPadding, this.cardSignature, this.visualBorder, this.licence,
+        this.summary, this.lines, this.xAxis, this.yAxis, this.gridlines, this.legend, this.dataLabels, this.events, this.shiftBands, this.staffing];
+    // Card #1184 (G1): Appearance (Theme first), Chart settings, then the Licence card last. Built in the constructor,
+    // after the display-name keys are set. Pane only: every slice stays on its own capabilities object.
+    appearance!: PaneCard;
+    chartSettings!: PaneCard;
+    cards: (f.SimpleCard | f.CompositeCard)[] = [];
     constructor() {
         super();
-        for (const card of this.cards) {
+        for (const card of this.objectCards) {
             card.displayNameKey = card.name;
             const visit = (item: object) => {
                 if (!item || typeof item !== "object") return;
@@ -86,7 +125,31 @@ export class Settings extends f.Model {
                 }
             };
             card.slices.forEach(visit);
+            if (card.topLevelSlice && !card.slices.includes(card.topLevelSlice)) visit(card.topLevelSlice);
         }
+        this.appearance = new PaneCard("appearance", "Appearance", [
+            groupFromCard(this.codexTheme, { name: "appearanceTheme", displayName: "Theme", displayNameKey: "appearanceTheme" }),
+            groupFromCard(this.titleSettings, { name: "appearanceTitle", toggle: this.titleSettings.showTitle }),
+            groupFromCard(this.background, { name: "appearanceBackground", toggle: this.background.show }),
+            groupFromCard(this.visualBorder, { name: "appearanceBorder" }),
+            groupFromCard(this.cardSignature, { name: "appearanceCornerAccents" }),
+            groupFromCard(this.contentPadding, { name: "appearancePadding", displayName: "Padding", displayNameKey: "appearancePadding" })
+        ]);
+        this.chartSettings = new PaneCard("chartSettings", "Chart settings", [
+            groupFromCard(this.comparison, { name: "chartComparison" }),
+            groupFromCard(this.summary, { name: "chartSummary" }),
+            groupFromCard(this.lines, { name: "chartLines" }),
+            groupFromCard(this.xAxis, { name: "chartXAxis" }),
+            groupFromCard(this.yAxis, { name: "chartYAxis" }),
+            groupFromCard(this.gridlines, { name: "chartGridlines" }),
+            groupFromCard(this.legend, { name: "chartLegend" }),
+            groupFromCard(this.dataLabels, { name: "chartDataLabels" }),
+            groupFromCard(this.events, { name: "chartEvents" }),
+            groupFromCard(this.shiftBands, { name: "chartShiftBands" }),
+            groupFromCard(this.staffing, { name: "chartStaffing" })
+        ]);
+        // The licence card is its own object's card, shown as-is (licence.key), last.
+        this.cards = [this.appearance, this.chartSettings, this.licence];
     }
 }
 export function bound(value: unknown, fallback: number, min: number, max: number): number {

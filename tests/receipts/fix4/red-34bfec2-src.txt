@@ -1,0 +1,268 @@
+BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+    ITEM1 2487 strings compared over 3 locales x 14 formats x 3 styles; wrong 1977
+FAIL ITEM1-custom-formats-every-surface: 1977 wrong: [('en-US', '0.0"%"', 'lines', 'aria', 0, 'Actual', '4250.0%', '42.5%'), ('en-US', '0.0"%"', 'lines', 'aria', 0, 'Forecast', '3000.0%', '30.0%'), ('en-US', '0.0"%"', 'lines', 'aria', 0, 'Gap', '1250.0%', '12.5%'), ('en-US', '0.0"%"', 'lines', 'tooltip', 0, 'Actual', '4250.0%', '42.5%'), ('en-US', '0.0"%"', 'lines', 'tooltip', 0, 'Forecast', '3000.0%', '30.0%'), ('en-US', '0.0"%"', 'lines', 'tooltip', 0, 'Gap', '1250.0%', '12.5%'), ('en-US', '0.0"%"', 'lines', 'aria', 1, 'Actual', '−4250.0%', '−42.5%'), ('en-US', '0.0"%"', 'lines', 'aria', 1, 'Forecast', '−3000.0%', '−30.0%')]
+    ITEM1b 27 renders; wrong 57
+FAIL ITEM1-scaled-masked-exponent-fallback: 57 wrong: [('#,0.0,,"M"', 'lines', 'aria', '1,250,000.0', '1,000,000.0', '1.3M', '1.0M'), ('#,0.0,,"M"', 'lines', 'tooltip', '1,250,000.0', '1,000,000.0', '1.3M', '1.0M'), ('#,0.0,,"M"', 'columns', 'aria', '1,250,000.0', '1,000,000.0', '1.3M', '1.0M'), ('#,0.0,,"M"', 'columns', 'tooltip', '1,250,000.0', '1,000,000.0', '1.3M', '1.0M'), ('#,0.0,,"M"', 'rows', 'aria', '1,250,000.0', '1,000,000.0', '1.3M', '1.0M'), ('#,0.0,,"M"', 'rows', 'tooltip', '1,250,000.0', '1,000,000.0', '1.3M', '1.0M'), ('0.00,', 'lines', 'aria', '1,250,000.00', '1,000,000.00', '1250.00', '1000.00'), ('0.00,', 'lines', 'tooltip', '1,250,000.00', '1,000,000.00', '1250.00', '1000.00')]
+    ITEM2 0 tick labels over 4 fixtures; wrong 24
+FAIL ITEM2-small-domain-ticks-distinct-and-exact: 24 wrong: [('micro', 'lines', (720, 400), 'tick without data-v', [[None, '$0.000000'], [None, '$2.0e−7'], [None, '$4.0e−7']]), ('micro', 'lines', (300, 200), 'tick without data-v', [[None, '$0.000000'], [None, '$2.5e−7'], [None, '$0.000001']]), ('micro', 'columns', (720, 400), 'tick without data-v', [[None, '$0.000000'], [None, '$1.0e−7'], [None, '$2.0e−7']]), ('micro', 'columns', (300, 200), 'tick without data-v', [[None, '$0.000000'], [None, '$2.0e−7'], [None, '$4.0e−7']]), ('micro', 'rows', (720, 400), 'tick without data-v', [[None, '$0.000000'], [None, '$2.0e−7'], [None, '$4.0e−7']]), ('micro', 'rows', (300, 200), 'tick without data-v', [[None, '$0.000000'], [None, '$0.000001'], [None, '$0.000001']]), ('micro-neg', 'lines', (720, 400), 'tick without data-v', [[None, '0.000000'], [None, '−0.000003'], [None, '−0.000002']]), ('micro-neg', 'lines', (300, 200), 'tick without data-v', [[None, '0.000000'], [None, '−0.000004'], [None, '−0.000002']])]
+      failing ('dark/light/theme', 'mark', 'fg-bar', 'rgb(181, 42, 101)') worst 2.646
+      failing ('dark/light/theme', 'mark', 'fg-bar', 'rgb(33, 122, 64)') worst 2.971
+      failing ('dark/light/theme', 'mark', 'line:stroke', 'rgb(181, 42, 101)') worst 2.479
+      failing ('dark/light/theme', 'mark', 'line:stroke', 'rgb(33, 122, 64)') worst 2.78
+      failing ('grey/auto/host-default', 'mark', 'circle', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/host-default', 'mark', 'circle', 'rgb(237, 198, 93)') worst 2.737
+      failing ('grey/auto/host-default', 'mark', 'circle', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/auto/host-default', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/auto/host-default', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 2.539
+      failing ('grey/auto/host-default', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 2.505
+      failing ('grey/auto/host-default', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 1.685
+      failing ('grey/auto/host-default', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/auto/host-default', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/host-default', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/auto/host-default', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/host-default', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 2.424
+      failing ('grey/auto/host-default', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/auto/host-default', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 2.395
+      failing ('grey/auto/host-default', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 1.633
+      failing ('grey/auto/host-default', 'mark', 'rect', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/host-default', 'mark', 'rect', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/auto/host-default', 'text', '+30', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '+35', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '0', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '0%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '10', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '100', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '120', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '125', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '150', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '2 of 5', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '2 of 5 above forecast', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '20', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '25', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '25%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '27.2%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '30', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '33.3%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '37.5%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '40', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '40%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '50', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '60', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '75', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '80', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Above forecast', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Actual', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Actual above forecast', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Actual below forecast', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Bias −3.8% (low)', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Bias −3.8%, forecast ran low', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Bias, forecast ran low', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Forecast', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Gap', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'MAPE', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'MAPE 27.2%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Miss', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Month 1', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Month 2', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Month 3', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Month 4', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', 'Month 5', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '−10', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '−20', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '−25', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '−3.8%', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '−30', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/host-default', 'text', '−50', 'rgb(242, 242, 247)') worst 4.013
+      failing ('grey/auto/theme', 'mark', 'circle', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/theme', 'mark', 'circle', 'rgb(237, 198, 93)') worst 2.737
+      failing ('grey/auto/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/auto/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/auto/theme', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 2.539
+      failing ('grey/auto/theme', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 2.505
+      failing ('grey/auto/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 1.685
+      failing ('grey/auto/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/auto/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/auto/theme', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/theme', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 2.424
+      failing ('grey/auto/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/auto/theme', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 2.395
+      failing ('grey/auto/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 1.633
+      failing ('grey/auto/theme', 'mark', 'rect', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/auto/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/dark/theme', 'mark', 'circle', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/dark/theme', 'mark', 'circle', 'rgb(237, 198, 93)') worst 2.737
+      failing ('grey/dark/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/dark/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/dark/theme', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 2.539
+      failing ('grey/dark/theme', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 2.505
+      failing ('grey/dark/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 1.685
+      failing ('grey/dark/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/dark/theme', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/dark/theme', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 2.424
+      failing ('grey/dark/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.073
+      failing ('grey/dark/theme', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 2.395
+      failing ('grey/dark/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 1.633
+      failing ('grey/dark/theme', 'mark', 'rect', 'rgb(163, 221, 85)') worst 2.779
+      failing ('grey/dark/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 1.793
+      failing ('grey/light/theme', 'chrome', 'line', 'rgb(128, 86, 207)') worst 1.13
+      failing ('grey/light/theme', 'chrome', 'line', 'rgb(33, 122, 64)') worst 1.196
+      failing ('grey/light/theme', 'mark', 'circle', 'rgb(163, 99, 9)') worst 1.079
+      failing ('grey/light/theme', 'mark', 'circle', 'rgb(181, 42, 101)') worst 1.346
+      failing ('grey/light/theme', 'mark', 'circle', 'rgb(33, 122, 64)') worst 1.196
+      failing ('grey/light/theme', 'mark', 'circle:stroke', 'rgb(128, 86, 207)') worst 1.13
+      failing ('grey/light/theme', 'mark', 'fg-bar', 'rgb(163, 99, 9)') worst 1.081
+      failing ('grey/light/theme', 'mark', 'fg-bar', 'rgb(181, 42, 101)') worst 1.354
+      failing ('grey/light/theme', 'mark', 'fg-bar', 'rgb(33, 122, 64)') worst 1.186
+      failing ('grey/light/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(128, 86, 207)') worst 1.13
+      failing ('grey/light/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(181, 42, 101)') worst 1.346
+      failing ('grey/light/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(33, 122, 64)') worst 1.196
+      failing ('grey/light/theme', 'mark', 'fg-last-dot', 'rgb(33, 122, 64)') worst 1.196
+      failing ('grey/light/theme', 'mark', 'line:stroke', 'rgb(128, 86, 207)') worst 1.13
+      failing ('grey/light/theme', 'mark', 'line:stroke', 'rgb(163, 99, 9)') worst 1.081
+      failing ('grey/light/theme', 'mark', 'line:stroke', 'rgb(181, 42, 101)') worst 1.353
+      failing ('grey/light/theme', 'mark', 'line:stroke', 'rgb(33, 122, 64)') worst 1.181
+      failing ('grey/light/theme', 'mark', 'rect', 'rgb(181, 42, 101)') worst 1.346
+      failing ('grey/light/theme', 'mark', 'rect', 'rgb(33, 122, 64)') worst 1.196
+      failing ('grey60/auto/host-default', 'mark', 'circle', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/auto/host-default', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/auto/host-default', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 2.304
+      failing ('grey60/auto/host-default', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/auto/host-default', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/auto/host-default', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/auto/host-default', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 2.202
+      failing ('grey60/auto/host-default', 'mark', 'rect', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/auto/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/auto/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/auto/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 2.304
+      failing ('grey60/auto/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/auto/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/auto/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/auto/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 2.202
+      failing ('grey60/auto/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/dark/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/dark/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/dark/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 2.304
+      failing ('grey60/dark/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/dark/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.911
+      failing ('grey60/dark/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 2.202
+      failing ('grey60/dark/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 2.518
+      failing ('grey60/light/theme', 'chrome', 'line', 'rgb(128, 86, 207)') worst 1.243
+      failing ('grey60/light/theme', 'chrome', 'line', 'rgb(181, 42, 101)') worst 1.043
+      failing ('grey60/light/theme', 'chrome', 'line', 'rgb(33, 122, 64)') worst 1.175
+      failing ('grey60/light/theme', 'mark', 'circle', 'rgb(163, 99, 9)') worst 1.301
+      failing ('grey60/light/theme', 'mark', 'circle', 'rgb(181, 42, 101)') worst 1.043
+      failing ('grey60/light/theme', 'mark', 'circle', 'rgb(33, 122, 64)') worst 1.175
+      failing ('grey60/light/theme', 'mark', 'circle:stroke', 'rgb(128, 86, 207)') worst 1.243
+      failing ('grey60/light/theme', 'mark', 'fg-bar', 'rgb(163, 99, 9)') worst 1.258
+      failing ('grey60/light/theme', 'mark', 'fg-bar', 'rgb(181, 42, 101)') worst 1.008
+      failing ('grey60/light/theme', 'mark', 'fg-bar', 'rgb(33, 122, 64)') worst 1.146
+      failing ('grey60/light/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(128, 86, 207)') worst 1.243
+      failing ('grey60/light/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(181, 42, 101)') worst 1.043
+      failing ('grey60/light/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(33, 122, 64)') worst 1.175
+      failing ('grey60/light/theme', 'mark', 'fg-last-dot', 'rgb(33, 122, 64)') worst 1.175
+      failing ('grey60/light/theme', 'mark', 'line:stroke', 'rgb(128, 86, 207)') worst 1.243
+      failing ('grey60/light/theme', 'mark', 'line:stroke', 'rgb(163, 99, 9)') worst 1.238
+      failing ('grey60/light/theme', 'mark', 'line:stroke', 'rgb(181, 42, 101)') worst 1.008
+      failing ('grey60/light/theme', 'mark', 'line:stroke', 'rgb(33, 122, 64)') worst 1.132
+      failing ('grey60/light/theme', 'mark', 'rect', 'rgb(181, 42, 101)') worst 1.043
+      failing ('grey60/light/theme', 'mark', 'rect', 'rgb(33, 122, 64)') worst 1.175
+      failing ('grey80/auto/host-default', 'mark', 'circle', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/host-default', 'mark', 'circle', 'rgb(237, 198, 93)') worst 2.414
+      failing ('grey80/auto/host-default', 'mark', 'circle', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/auto/host-default', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/auto/host-default', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 2.26
+      failing ('grey80/auto/host-default', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 2.231
+      failing ('grey80/auto/host-default', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 1.501
+      failing ('grey80/auto/host-default', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/auto/host-default', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/host-default', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/auto/host-default', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/host-default', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 2.169
+      failing ('grey80/auto/host-default', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/auto/host-default', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 2.142
+      failing ('grey80/auto/host-default', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 1.463
+      failing ('grey80/auto/host-default', 'mark', 'rect', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/host-default', 'mark', 'rect', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/auto/theme', 'mark', 'circle', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/theme', 'mark', 'circle', 'rgb(237, 198, 93)') worst 2.414
+      failing ('grey80/auto/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/auto/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/auto/theme', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 2.26
+      failing ('grey80/auto/theme', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 2.231
+      failing ('grey80/auto/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 1.501
+      failing ('grey80/auto/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/auto/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/auto/theme', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/theme', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 2.169
+      failing ('grey80/auto/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/auto/theme', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 2.142
+      failing ('grey80/auto/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 1.463
+      failing ('grey80/auto/theme', 'mark', 'rect', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/auto/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/dark/theme', 'mark', 'circle', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/dark/theme', 'mark', 'circle', 'rgb(237, 198, 93)') worst 2.414
+      failing ('grey80/dark/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/dark/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/dark/theme', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 2.26
+      failing ('grey80/dark/theme', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 2.231
+      failing ('grey80/dark/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 1.501
+      failing ('grey80/dark/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/dark/theme', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/dark/theme', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 2.169
+      failing ('grey80/dark/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 1.828
+      failing ('grey80/dark/theme', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 2.142
+      failing ('grey80/dark/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 1.463
+      failing ('grey80/dark/theme', 'mark', 'rect', 'rgb(163, 221, 85)') worst 2.451
+      failing ('grey80/dark/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 1.582
+      failing ('grey80/light/theme', 'chrome', 'line', 'rgb(128, 86, 207)') worst 1.281
+      failing ('grey80/light/theme', 'mark', 'circle', 'rgb(163, 99, 9)') worst 1.223
+      failing ('grey80/light/theme', 'mark', 'circle', 'rgb(181, 42, 101)') worst 1.526
+      failing ('grey80/light/theme', 'mark', 'circle', 'rgb(33, 122, 64)') worst 1.356
+      failing ('grey80/light/theme', 'mark', 'circle:stroke', 'rgb(128, 86, 207)') worst 1.281
+      failing ('grey80/light/theme', 'mark', 'fg-bar', 'rgb(163, 99, 9)') worst 1.211
+      failing ('grey80/light/theme', 'mark', 'fg-bar', 'rgb(181, 42, 101)') worst 1.517
+      failing ('grey80/light/theme', 'mark', 'fg-bar', 'rgb(33, 122, 64)') worst 1.328
+      failing ('grey80/light/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(128, 86, 207)') worst 1.281
+      failing ('grey80/light/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(181, 42, 101)') worst 1.526
+      failing ('grey80/light/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(33, 122, 64)') worst 1.356
+      failing ('grey80/light/theme', 'mark', 'fg-last-dot', 'rgb(33, 122, 64)') worst 1.356
+      failing ('grey80/light/theme', 'mark', 'line:stroke', 'rgb(128, 86, 207)') worst 1.281
+      failing ('grey80/light/theme', 'mark', 'line:stroke', 'rgb(163, 99, 9)') worst 1.203
+      failing ('grey80/light/theme', 'mark', 'line:stroke', 'rgb(181, 42, 101)') worst 1.508
+      failing ('grey80/light/theme', 'mark', 'line:stroke', 'rgb(33, 122, 64)') worst 1.314
+      failing ('grey80/light/theme', 'mark', 'rect', 'rgb(181, 42, 101)') worst 1.526
+      failing ('grey80/light/theme', 'mark', 'rect', 'rgb(33, 122, 64)') worst 1.356
+      failing ('light/dark/theme', 'mark', 'circle', 'rgb(163, 221, 85)') worst 1.612
+      failing ('light/dark/theme', 'mark', 'circle', 'rgb(237, 198, 93)') worst 1.636
+      failing ('light/dark/theme', 'mark', 'circle', 'rgb(246, 125, 167)') worst 2.497
+      failing ('light/dark/theme', 'mark', 'circle:stroke', 'rgb(190, 164, 237)') worst 2.16
+      failing ('light/dark/theme', 'mark', 'fg-bar', 'rgb(163, 221, 85)') worst 1.538
+      failing ('light/dark/theme', 'mark', 'fg-bar', 'rgb(237, 198, 93)') worst 1.556
+      failing ('light/dark/theme', 'mark', 'fg-bar', 'rgb(246, 125, 167)') worst 2.28
+      failing ('light/dark/theme', 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)') worst 2.16
+      failing ('light/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)') worst 1.612
+      failing ('light/dark/theme', 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)') worst 2.497
+      failing ('light/dark/theme', 'mark', 'fg-last-dot', 'rgb(163, 221, 85)') worst 1.612
+      failing ('light/dark/theme', 'mark', 'line:stroke', 'rgb(163, 221, 85)') worst 1.502
+      failing ('light/dark/theme', 'mark', 'line:stroke', 'rgb(190, 164, 237)') worst 2.16
+      failing ('light/dark/theme', 'mark', 'line:stroke', 'rgb(237, 198, 93)') worst 1.518
+      failing ('light/dark/theme', 'mark', 'line:stroke', 'rgb(246, 125, 167)') worst 2.177
+      failing ('light/dark/theme', 'mark', 'rect', 'rgb(163, 221, 85)') worst 1.612
+      failing ('light/dark/theme', 'mark', 'rect', 'rgb(246, 125, 167)') worst 2.497
+    ITEM3 7710 painted items on 5 bare pages; worst mark 1.008, text 4.013, chrome 1.043; failing 1157
+FAIL ITEM3-default-contrast-background-off: 1157 failing: [('light/dark/theme', False, 'lines', (720, 400), 'mark', 'line:stroke', 'rgb(190, 164, 237)', 2.16), ('light/dark/theme', False, 'lines', (720, 400), 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)', 2.497), ('light/dark/theme', False, 'lines', (720, 400), 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)', 1.612), ('light/dark/theme', False, 'lines', (720, 400), 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)', 2.497), ('light/dark/theme', False, 'lines', (720, 400), 'mark', 'fg-gap-tick:stroke', 'rgb(163, 221, 85)', 1.612), ('light/dark/theme', False, 'lines', (720, 400), 'mark', 'fg-forecast-line:stroke', 'rgb(190, 164, 237)', 2.16), ('light/dark/theme', False, 'lines', (720, 400), 'mark', 'fg-last-dot', 'rgb(163, 221, 85)', 1.612), ('light/dark/theme', False, 'lines', (300, 200), 'mark', 'fg-gap-tick:stroke', 'rgb(246, 125, 167)', 2.497)]
+PASS ITEM3-author-colours-verbatim-on-grey
+FAIL ITEM4-tiny-gap-not-zero: [('$0.0', 1e-06, 5e-07, 'columns', ['$0.0'], '+$<0.1', '5.000e−7', '$0.0000005'), ('$0.0', 1e-06, 5e-07, 'rows', ['$0.0'], '+$<0.1', '5.000e−7', '$0.0000005'), ('$0.0', 5e-07, 1e-06, 'columns', ['$0.0'], '−$<0.1', '−5.000e−7', '−$0.0000005'), ('$0.0', 5e-07, 1e-06, 'rows', ['$0.0'], '−$<0.1', '−5.000e−7', '−$0.0000005'), ('0.0', 5e-324, 0, 'columns', ['0.0'], '+<0.1', '4.941e−324', '4.941e−324'), ('0.0', 5e-324, 0, 'rows', ['0.0'], '+<0.1', '4.941e−324', '4.941e−324'), ('0.0;(0.0)', 0.004, 0, 'columns', ['0.0'], '+<0.1', '0.0', '0.004'), ('0.0;(0.0)', 0.004, 0, 'rows', ['0.0'], '+<0.1', '0.0', '0.004'), ('0.0;(0.0)', 0, 0.004, 'columns', ['0.0'], '(<0.1)', '0.0', '(0.004)'), ('0.0;(0.0)', 0, 0.004, 'rows', ['0.0'], '(<0.1)', '0.0', '(0.004)')]
+PASS MUT4-tooltip-coordinates
+PASS MUT4-keyboard-ctrl-enter-multiselects
+PASS MUT4-root-context-menu-cancelled
+PASS MUT4-tooltip-rows-arithmetic
+PASS MUT4-idle-escape-reaches-host
+FIX4 6/11 checks passed; 0 harness errors

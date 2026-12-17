@@ -1,0 +1,30 @@
+# full tests/fix2.py at 374cb45 run against 1281945 (git archive copy)
+FAIL ITEM1-keep-report-colours-default-false: AssertionError: ('default keepReportColours kept an invisible colour', '#202030')
+    ITEM2 40 cases, label shown in 40, struck 30
+FAIL ITEM2-last-label-not-struck-by-lines: AssertionError: 30 of 40 struck: [('sales', (200, 150), 'auto', {'label': '0.86M', 'hits': 134, 'dots': 5}), ('sales', (200, 150), 'none', {'label': '864,700', 'hits': 174, 'dots': 7}), ('sales', (300, 200), 'auto', {'label': '0.865M', 'hits': 160, 'dots': 3}), ('sales', (300, 200), 'none', {'label': '864,700', 'hits': 174, 'dots': 4})]
+FAIL ITEM3-explicit-display-units-honoured: AssertionError: 34 texts in 72 renders: [('lines', (200, 150), 'flat', 'none', '0bn'), ('lines', (200, 150), 'flat', 'none', '1bn'), ('lines', (200, 150), 'flat', 'none', '2bn'), ('lines', (200, 150), 'flat', 'none', '1.2bn'), ('rows', (200, 150), 'big', 'none', '0.0M'), ('rows', (200, 150), 'big', 'none', '1.0M')]
+FAIL ITEM4-compact-notices-fold-plot-keeps-height: AssertionError: 47 findings: [(('lines', (200, 150)), ['clipped by plot: fg-tick -400', 'clipped by plot: fg-last -214', 'clipped by plot: fg-period Oct 2…Oct 2025']), (('lines', (200, 150)), 'plot height', 28.0), (('lines', (200, 150)), 'notices take more than one line', 48.5), (('lines', (200, 150)), 'notice not reachable (text + tooltip)', 'zero actual'), (('lines', (200, 150)), 'notice not reachable (text + tooltip)', 'Actuals sum below zero'), (('lines', (200, 150)), 'no fully visible axis label')]
+FAIL ITEM5-rows-tiny-sizes-fonts-no-clipping: AssertionError: 2 cases: [((200, 150), 24, 0, ['clipped fg-tick 0 65%', 'clipped fg-tick 200 65%', 'clipped fg-tick 400 65%']), ((300, 200), 24, 1, ['clipped fg-tick 0 98%', 'clipped fg-tick 100 98%', 'clipped fg-tick 200 98%', 'clipped fg-tick 300 98%'])]
+FAIL ITEM6-rows-grid-stays-in-track-band: AssertionError: 12 cases: [((200, 150), 12, 'light', 4, ['Jan 2025', '88.5%', 'Feb 2025', '217.9%', 'Mar 2025', '239.3%']), ((200, 150), 18, 'light', 4, ['Ja…Jan 2025', '88.5%', 'Fe…Feb 2025', '217.9%', 'M…Mar 2025', '239.3%']), ((200, 150), 12, 'hc', 4, ['Jan 2025', '88.5%', 'Feb 2025', '217.9%', 'Mar 2025', '239.3%']), ((200, 150), 18, 'hc', 4, ['Ja…Jan 2025', '88.5%', 'Fe…Feb 2025', '217.9%', 'M…Mar 2025', '239.3%']), ((300, 200), 12, 'light', 6, ['Jan 2025', '-36', '88.5%', 'Feb 2025', '-61', '217.9%']), ((300, 200), 18, 'light', 6, ['Jan 2025', '88.5%', 'Feb 2025', '217.9%', 'Mar 2025', '239.3%'])]
+FAIL ITEM7-harness-shows-scrollbars: AssertionError: [('tests/browser.py', ['headless=True']), ('tests/fix1.py', ['headless=True']), ('REPORT.md', 'claims scrollbars were never hidden'), ('REPORT.md', 'does not state the --hide-scrollbars handling'), ('tests/README.md', 'claims scrollbars were never hidden'), ('tests/README.md', 'does not state the --hide-scrollbars handling')]
+FAIL ITEM8-period-labels-all-drawn-when-they-fit: AssertionError: 7 cases: [('lines', (720, 400), 10, 'drawn', 8, ['Feb 2025', 'Mar 2025', 'Apr 2025', 'May 2025', 'Jun 2025', 'Jul 2025', 'Aug 2025', 'Oct 2025']), ('lines', (720, 400), 10, 'anchor/bounds', [('Oct 2025', 'end', True)]), ('lines', (1200, 700), 10, 'anchor/bounds', [('Jan 2025', 'start', True), ('Oct 2025', 'end', True)]), ('lines', (1200, 700), 18, 'drawn', 16, ['Feb 2025', 'Mar 2025', 'Apr 2025', 'May 2025', 'Jun 2025', 'Jul 2025', 'Aug 2025', 'Sep 2025', 'Oct 2025', 'Nov 2025', 'Dec 2025', 'Jan 2026', 'Feb 2026', 'Mar 2026', 'Apr 2026', 'Jun 2026']), ('lines', (1200, 700), 18, 'anchor/bounds', [('Jun 2026', 'end', True)]), ('lines', (200, 150), 'small plot labels', ['Oct 2…Oct 2025'])]
+FAIL ITEM9-signs-and-wording: AssertionError: 19 findings: [('zero-sum notice', ''), ('unstable notice', ''), ('compact tiny bias', 1000000.5, 'Bias <0.1%'), ('compact tiny bias', 999999.5, 'Bias <0.1%'), ('columns', 'signed gap labels', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141']), ('columns', 'unsigned gap label', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141']), ('rows', 'signed gap labels', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141']), ('rows', 'unsigned gap label', ['-36', '-61', '-67', '14', '18', '3', '28', '21', '-2', '141'])]
+FAIL ITEM10-columns-legend-swatches-distinct: AssertionError: [('hc', 'legend swatches identical', ['#ffffff|#ffffff|', '#ffffff|#ffffff|']), ('neutral', 'legend swatches identical', ['#a36309|none|', '#a36309|none|'])]
+FAIL DEV-labels-do-not-intercept-mark-clicks: AssertionError: [('columns', ['-36', '-61', '-67', '14', '18'])]
+FAIL MUT2-background-click-clears-selection: TimeoutError: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("svg [role=button]").nth(3)
+    - locator resolved to <g data-i="3" role="button" tabindex="-1" aria-pressed="false" aria-label="04: Actual 46; Forecast 32; Gap 14; Absolute percentage error 29.78%">…</g>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <text fill="#242433" font-size="12" class="fg-value" font-weight="700" text-anchor="middle" x="262.95000000000005" y="152.84799999999998">14</text> intercepts pointer events
+    - retrying click action
+    - waitin
+PASS MUT2-allow-interactions-false-blocks-keyboard-select
+PASS MUT2-two-digit-year
+PASS MUT2-exponent-from-1e15
+PASS MUT2-row-separators-only-in-two-line-layout
+FIX2 4/16 checks passed

@@ -1,0 +1,390 @@
+{
+  "layoutCases": 120,
+  "overlapFindings": [
+    {
+      "style": "lines",
+      "theme": "light",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "lines",
+      "theme": "dark",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "lines",
+      "theme": "neon",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "lines",
+      "theme": "hc",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "light",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "light",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "light",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "light",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "light",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "dark",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "dark",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "dark",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "dark",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "dark",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "neon",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "neon",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "neon",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "neon",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "neon",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "hc",
+      "size": [
+        440,
+        300
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 1 \u2014 \u2026",
+          "\u671f\u9593 3 \u2014 \u2026"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "hc",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "hc",
+      "size": [
+        720,
+        400
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "hc",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "short",
+      "overlap": [
+        [
+          "03",
+          "-67"
+        ]
+      ]
+    },
+    {
+      "style": "columns",
+      "theme": "hc",
+      "size": [
+        1200,
+        700
+      ],
+      "labels": "long",
+      "overlap": [
+        [
+          "\u671f\u9593 3 \u2014 \u2026",
+          "-67"
+        ]
+      ]
+    }
+  ],
+  "pageErrors": [],
+  "captures": 24,
+  "timingMs": {
+    "lines": [
+      416.40000009536743,
+      415,
+      340.80000019073486,
+      374.7999997138977,
+      326.30000019073486
+    ],
+    "columns": [
+      317.7999997138977,
+      339.80000019073486,
+      322.09999990463257,
+      299.2000002861023,
+      311.5
+    ],
+    "rows": [
+      718.5,
+      704.5,
+      631.7999997138977,
+      655.7000002861023,
+      633.2999997138977
+    ]
+  }
+}

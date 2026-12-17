@@ -1,0 +1,8 @@
+BROWSER 151.0.7922.34 /home/harmsolo/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+    ITEM3 7710 painted items on 5 bare pages; worst mark 3.047, text 4.525, chrome 1.529; failing 0
+PASS ITEM3-default-contrast-background-off
+PASS ITEM3-author-colours-verbatim-on-grey
+FIX4 2/2 checks passed; 0 harness errors
+--- fill-on identity, parent 85f11f2 bundle vs this tree (sha256 of document.body.innerHTML per case)
+IDENTITY-DIFF 0 of 579 fill-on cases (3 styles x 4 sizes x 4 modes x 3 pages x keep x user colours + 3 high contrast)
+CONTROL fill-off 66 of 147 cases differ (the harness detects a change)

@@ -1,0 +1,4 @@
+R8 title falls under the round 11 rule: 197
+  columns yields          rose summary                     80  e.g. ('columns h-ladder w300 {}', (300, 209), (300, 210), ['title'])
+  lines   yields          rose summary                     78  e.g. ("lines h-ladder w300 {'font': 24}", (300, 209), (300, 210), ['title'])
+  rows    yields          rose summary                     39  e.g. ('rows h-ladder w300 {}', (300, 289), (300, 290), ['title'])

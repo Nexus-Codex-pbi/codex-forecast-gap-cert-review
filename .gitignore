@@ -6,3 +6,5 @@ tests/out/
 __pycache__/
 *.log
 webpack.statistics.prod.html
+.old-dist/
+tests/out

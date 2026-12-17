@@ -1,0 +1,15 @@
+Fix round 4: mutants removed from tests/mutate.py, with the reason for each.
+
+Item 5 (English locales only; replaced formatter):
+- I1-currency-ascii-test-back, I1-paren-ascii-test-back, I1-scaled-ascii-test-back: they mutated the round-3
+  currency/paren/scaled branches of src/format.ts, which the token-aware NumberFormat (item 1) replaced. Their
+  intent (zero is decided numerically, never by an ASCII digit test on text) is now pinned by
+  I1-negative-zero-back (unit3 U1) and I4F-less-form-off (fix4 ITEM4).
+- I1-rounding-in-locale-digits: switching roundsToZero from "en-US" to the report locale is equivalent once the
+  locales are en-US, en-GB and en-AU (they share ASCII digits and "." as the decimal separator).
+
+Item 6 (removed with the redundant guards they targeted, before the item 6 commit):
+- I6D-zero-density-draws, I6D-density-over-100: labelQuota repeated the visual's clamp of the setting to 0..100;
+  the guards were removed and the clamp is killed by I6D-setting-unbounded.
+- The original I6D-vertical-bounds-off: its "below the plot" half could not fire; that half was removed, and the
+  top half is I6D-top-edge-off, killed by the plateau fixture.

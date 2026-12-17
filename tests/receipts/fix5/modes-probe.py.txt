@@ -1,0 +1,60 @@
+"""Quirks vs standards: the same renders in both document modes, compared element by element (fix round 5, item 7).
+Usage: FG_OUT=<folder with bundle/> python3 -B fg_fix5_modes.py <out.json>"""
+import os, sys, json
+from pathlib import Path
+R = Path("/home/harmsolo/projects/active/pbi-visuals/pbiForecastGap")
+sys.path.insert(0, str(R / "tests"))
+from fix1 import cfg, mount
+from fix3 import FIVE, THEMES, themed
+from fix4 import SALES18, DENSE48
+from browser import ROWS
+from harness_page import bundle_path
+from playwright.sync_api import sync_playwright
+
+SIG = r"""() => {
+  const root = document.querySelector('.forecast-gap'); const rb = root.getBoundingClientRect();
+  const out = [];
+  for (const e of root.querySelectorAll('*')) {
+    const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    out.push([e.tagName, e.getAttribute('class') || '', (e.childElementCount ? '' : (e.textContent || '').slice(0, 30)),
+      Math.round((r.left - rb.left) * 10) / 10, Math.round((r.top - rb.top) * 10) / 10, Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10,
+      cs.display, cs.visibility, cs.overflowY]);
+  }
+  return {root: [rb.width, rb.height], n: out.length, els: out};
+}"""
+FIX = {"five": FIVE, "sample": ROWS, "sales18": SALES18, "dense48": DENSE48}
+SIZES = ((200, 110), (200, 150), (300, 200), (440, 300), (720, 400), (1280, 720))
+cases = []
+for style in ("lines", "columns", "rows"):
+    for fname in FIX:
+        for size in SIZES:
+            for theme in ("light", "hc", "bare-dark"):
+                cases.append((style, fname, size, theme, None))
+    for size in ((200, 110), (200, 120), (300, 200)):
+        cases.append((style, "five", size, "light", "A long forecast title with many words"))
+result = {}
+with sync_playwright() as pw:
+    b = pw.chromium.launch(headless=True, executable_path=os.environ.get("FG_CHROME"), ignore_default_args=["--hide-scrollbars"])
+    for mode, html in (("quirks", "<html><head></head><body style='margin:0'></body></html>"), ("standards", "<!doctype html><html><head></head><body style='margin:0'></body></html>")):
+        p = b.new_page(viewport={"width": 1400, "height": 800}, device_scale_factor=1)
+        p.set_content(html)
+        p.add_script_tag(path=bundle_path()); p.add_script_tag(path=str(R / "tests/host.js"))
+        result[mode] = {"compat": p.evaluate("document.compatMode"), "renders": {}}
+        for style, fname, size, theme, title in cases:
+            obj = {"titleSettings": {"showTitle": True, "titleText": title}} if title else None
+            mount(p, themed(style, size, theme, rows=FIX[fname], objects=obj))
+            result[mode]["renders"][f"{style}|{fname}|{size[0]}x{size[1]}|{theme}|{'title' if title else ''}"] = p.evaluate(SIG)
+        p.close()
+    b.close()
+q, s = result["quirks"]["renders"], result["standards"]["renders"]
+diffs = []
+for k in q:
+    if q[k] != s[k]:
+        a, c = q[k]["els"], s[k]["els"]
+        first = next((i for i in range(min(len(a), len(c))) if a[i] != c[i]), None)
+        diffs.append(dict(case=k, counts=(len(a), len(c)), first=(a[first], c[first]) if first is not None else None,
+                          changed=sum(1 for x, y in zip(a, c) if x != y)))
+print(f"MODES quirks={result['quirks']['compat']} standards={result['standards']['compat']}; {len(q)} renders compared; differing {len(diffs)}")
+for d in diffs[:40]:
+    print(json.dumps(d))
+Path(sys.argv[1]).write_text(json.dumps(dict(diffs=diffs, cases=len(q)), indent=1))

@@ -1,7 +1,6 @@
 {
     "compilerOptions": {
         "allowJs": false,
-        "types": [],
         "emitDecoratorMetadata": true,
         "experimentalDecorators": true,
         "target": "es2022",
@@ -12,7 +11,8 @@
         "lib": [
             "es2022",
             "dom"
-        ]
+        ],
+        "types": []
     },
     "files": [
         "./src/visual.ts"

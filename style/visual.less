@@ -76,4 +76,12 @@
     .fg-value, .fg-gaplabel, .fg-last, .fg-tick, .fg-zero-caption { pointer-events: none; }
     [role="button"] { cursor: pointer; outline: none; }
     [role="button"]:focus-visible .fg-hit { stroke: var(--fg-ink); stroke-width: 2px; stroke-opacity: 1; }
+    // Card #1184 (G2): axis titles (X under the plot, Y in a column at its left, reading bottom to top).
+    .fg-axis-title { flex: 0 0 auto; color: var(--fg-muted); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+    .fg-axis-title-y { position: absolute; left: 0; top: 0; bottom: 0; writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; justify-content: center; }
+    .fg-range-invalid { pointer-events: none; }
+    // Card #1184 (G4): the event list under the plot (Pins and a list): whole lines, ellipsis, full text in each tooltip.
+    .fg-events { flex: 0 0 auto; margin: 0; padding: 0; list-style: none; color: var(--fg-muted); line-height: 1.35; min-width: 0; }
+    .fg-event { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fg-event-more { font-style: italic; }
 }
